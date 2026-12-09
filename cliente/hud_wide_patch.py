@@ -41,21 +41,32 @@ class X86:
         return bytes(self.data)
 
 
-def hud_code(address, width, height):
+def hud_code(address, width, height, texture_flag=None):
     code = X86(address)
     code.emit('9c60 a19c53d900 85c0')
     code.jump('0f84', 'original')
-    code.emit('3b08')
+    # Solo la camara 2D por defecto del gestor ([+0x9c]). Las pasadas a textura (tele del inicio,
+    # 0x7f3e4e) instalan su propia camara y deben conservar su proyeccion.
+    code.emit('3b889c000000')
     code.jump('0f85', 'original')
     # Reference UI keeps one scale for both axes. Scene/portrait cameras do not match.
     virtual_width = width * 768 / height
-    for offset, value in ((0x1c0, 2 / virtual_width), (0x1d4, -2 / 768),
-                          (0x1f0, -1.0), (0x1f4, 1.0)):
-        code.emit('c781'); code.emit(struct.pack('<If', offset, value))
-    # Refresh composite matrix as well as the projection consumed by Direct3D.
-    for offset in (0x1c0, 0x180, 0x200):
-        code.emit('8d81'); code.emit(struct.pack('<I', offset)); code.emit('50')
-    code.jump('e8', 0x00a32940)  # D3DXMatrixMultiply, stdcall
+    widths = [('wide', virtual_width)]
+    if texture_flag is not None:
+        # La onda de la barra (0x700545) se pinta en una textura de 1024 con la camara por defecto.
+        code.emit('833d'); code.emit(struct.pack('<I', texture_flag)); code.emit('00')
+        code.jump('0f85', 'reference')
+        widths.append(('reference', 1024))
+    for name, projection_width in widths:
+        code.label(name)
+        for offset, value in ((0x1c0, 2 / projection_width), (0x1d4, -2 / 768),
+                              (0x1f0, -1.0), (0x1f4, 1.0)):
+            code.emit('c781'); code.emit(struct.pack('<If', offset, value))
+        # Refresh composite matrix as well as the projection consumed by Direct3D.
+        for offset in (0x1c0, 0x180, 0x200):
+            code.emit('8d81'); code.emit(struct.pack('<I', offset)); code.emit('50')
+        code.jump('e8', 0x00a32940)  # D3DXMatrixMultiply, stdcall
+        code.jump('e9', 'original')
     code.label('original')
     code.emit('619d')
     code.emit(HUD_ORIGINAL)
@@ -202,7 +213,9 @@ def install(source, resolution):
     width,height=resolution
     logical_data = struct.pack('<5f', width*768/height, 768, height/768, 768/height,width*768/height/1024)
     hud_offset = 32
-    hud = hud_code(0x400000+virtual+hud_offset, *resolution)
+    # .lrwide+24: bandera de la pasada a textura de la onda; +28: retorno guardado del envoltorio.
+    texture_flag, saved_return = 0x400000+virtual+24, 0x400000+virtual+28
+    hud = hud_code(0x400000+virtual+hud_offset, *resolution, texture_flag=texture_flag)
     input_offset = align(hud_offset+len(hud),16)
     mouse = input_code(0x400000+virtual+input_offset, *resolution)
     payload = logical_data.ljust(hud_offset,b'\0') + hud
@@ -234,6 +247,20 @@ def install(source, resolution):
         if len(expected)!=5 or expected[0]!=0xe8 or source[offset:offset+5]!=expected:
             raise ValueError('Proyección de personaje no reconocida')
         output[offset:offset+5]=b'\xe8'+struct.pack('<i',0x400000+virtual+world_offset-address-5)
+    # Pasada a textura de la onda azul (TimeLine, 0x700545 -> 0x990020) con proyeccion de 1024.
+    wave_offset=align(len(payload),16)
+    wave=X86(0x400000+virtual+wave_offset)
+    wave.emit('c705'); wave.emit(struct.pack('<II',texture_flag,1))
+    wave.emit('8f05'); wave.emit(struct.pack('<I',saved_return))
+    wave.jump('e8',0x990020)
+    wave.emit('c705'); wave.emit(struct.pack('<II',texture_flag,0))
+    wave.emit('ff35'); wave.emit(struct.pack('<I',saved_return))
+    wave.emit('c3')
+    payload=payload.ljust(wave_offset,b'\x90')+wave.finish()
+    wave_site=image.get_offset_from_rva(0x700545-0x400000)
+    if source[wave_site:wave_site+5]!=bytes.fromhex('e8d6fa2800'):
+        raise ValueError('Pasada de la onda no reconocida')
+    output[wave_site:wave_site+5]=b'\xe8'+struct.pack('<i',0x400000+virtual+wave_offset-0x700545-5)
     intro_offset=align(len(payload),16)
     payload=payload.ljust(intro_offset,b'\x90')+intro_code(0x400000+virtual+intro_offset,width*768/height)
     intro_sites=json.loads((Path(__file__).resolve().parents[1]/'data/hud-intro-calls.json').read_text(encoding='utf-8'))
@@ -285,7 +312,8 @@ def install(source, resolution):
     raw_size = align(len(payload), image.OPTIONAL_HEADER.FileAlignment)
     output.extend(bytes(raw-len(output)))
     output.extend(payload.ljust(raw_size,b'\0'))
-    output[header:header+40] = struct.pack('<8sIIIIIIHHI',b'.lrwide\0',len(payload),virtual,raw_size,raw,0,0,0,0,0x60000020)
+    # Codigo, lectura y escritura: la bandera de la onda (+24) y su retorno guardado (+28) cambian.
+    output[header:header+40] = struct.pack('<8sIIIIIIHHI',b'.lrwide\0',len(payload),virtual,raw_size,raw,0,0,0,0,0xe0000020)
     struct.pack_into('<H',output,image.FILE_HEADER.get_field_absolute_offset('NumberOfSections'),image.FILE_HEADER.NumberOfSections+1)
     struct.pack_into('<I',output,image.OPTIONAL_HEADER.get_field_absolute_offset('SizeOfImage'),align(virtual+len(payload),image.OPTIONAL_HEADER.SectionAlignment))
     struct.pack_into('<I',output,image.OPTIONAL_HEADER.get_field_absolute_offset('SizeOfCode'),image.OPTIONAL_HEADER.SizeOfCode+raw_size)

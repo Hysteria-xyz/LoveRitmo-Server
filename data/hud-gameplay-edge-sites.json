@@ -14,5 +14,13 @@
     "anchor": "fixed",
     "precision": "double",
     "description": "Combo Y = 768/2 - 244 = 140, below top-right score"
+  },
+  {
+    "address": 7270432,
+    "before": "d905c095ac00",
+    "value": 200.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "Countdown circle X (0x6eefd8 -> 0x748ec5, timer_0%d.png); Ready/GO (0x91b708/0x91b7f2) draw 73 units above it. Centred with the note group"
   }
 ]
