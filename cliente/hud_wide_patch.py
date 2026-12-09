@@ -244,7 +244,7 @@ def install(source, resolution):
             raise ValueError('Ruta de presentación no reconocida')
         output[offset:offset+5]=b'\xe8'+struct.pack('<i',0x400000+virtual+intro_offset-address-5)
     edge_sites=[]
-    for name in ('hud-edge-sites.json','hud-menu-extra-sites.json','hud-menu-final-sites.json','hud-gameplay-edge-sites.json','hud-music-edge-sites.json','hud-menu-centered-sites.json'):
+    for name in ('hud-edge-sites.json','hud-menu-extra-sites.json','hud-menu-final-sites.json','hud-gameplay-edge-sites.json','hud-music-edge-sites.json','hud-menu-centered-sites.json','hud-results-sites.json'):
         site_path=Path(__file__).resolve().parents[1]/'data'/name
         if site_path.exists():
             edge_sites.extend(json.loads(site_path.read_text(encoding='utf-8')))
@@ -261,7 +261,7 @@ def install(source, resolution):
         adjustment=(width*768/height-1024)*factors[site['anchor']]
         value=site['value']+adjustment
         precision=site.get('precision','float')
-        if precision not in ('float','double') or expected[0] != (0xdc if precision=='double' else 0xd9):
+        if precision not in ('float','double') or expected[0] not in ((0xdc,0xdd) if precision=='double' else (0xd9,)):
             raise ValueError('Precisión de anclaje incompatible con la instrucción')
         value_offset=align(len(payload),8 if precision=='double' else 4)
         payload=payload.ljust(value_offset,b'\0')+struct.pack('<d' if precision=='double' else '<f',value)

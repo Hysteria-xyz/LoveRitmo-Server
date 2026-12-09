@@ -1,0 +1,322 @@
+[
+  {
+    "address": 7434616,
+    "before": "d9059048af00",
+    "value": 821.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndGameResult ctor: base x of the right-pane bonus/gift list (this+0x20). Every bonus row (Obsequio, Puntos Guerra FAM, Pet, Rare, VIP, GoldenTime, SpecialItem, BonusAcc, Wedding, NewCouple, Event_Bonus...) is built from this base in CRndGameResult setup 0x7173b2 and AddBonus 0x7171b7, so one site moves the whole list"
+  },
+  {
+    "address": 7618387,
+    "before": "d9059048af00",
+    "value": 821.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndResultEvent_SongInfo ctor: song-info billboard +8 x (right black pane)"
+  },
+  {
+    "address": 7618419,
+    "before": "d9057c55ae00",
+    "value": 831.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndResultEvent_SongInfo ctor: second billboard +0xc x"
+  },
+  {
+    "address": 7618508,
+    "before": "d905e0eab500",
+    "value": 830.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndResultEvent_SongInfo ctor: text +0x1c x"
+  },
+  {
+    "address": 7618534,
+    "before": "dd05d8eab500",
+    "value": 1011.0,
+    "anchor": "center",
+    "precision": "double",
+    "description": "CRndResultEvent_SongInfo ctor: right edge for right-aligned texts +0x10 and +0x14 (x = 1011 - width). Opcode DD /0 fld m64: hud_wide_patch.py only accepts DC for precision double, needs a one-line extension"
+  },
+  {
+    "address": 7618582,
+    "before": "dc2dd0eab500",
+    "value": 1010.0,
+    "anchor": "center",
+    "precision": "double",
+    "description": "CRndResultEvent_SongInfo ctor: right edge for right-aligned text +0x18 (x = 1010 - width, fsubr m64)"
+  },
+  {
+    "address": 7596648,
+    "before": "d905d890ac00",
+    "value": 6.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndResult_Single ctor: classicresult_base.png (1014x238 bottom table panel) billboard +0xc x"
+  },
+  {
+    "address": 7596697,
+    "before": "d905dcc9ae00",
+    "value": 713.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndResult_Single ctor: billboard +0x10 x (y 320; texture set elsewhere)"
+  },
+  {
+    "address": 7540628,
+    "before": "d9050020ae00",
+    "value": 69.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndResult_MyInfo ctor: text x (y 550)"
+  },
+  {
+    "address": 7540883,
+    "before": "dc2db8cab000",
+    "value": 258.0,
+    "anchor": "center",
+    "precision": "double",
+    "description": "CRndResult_MyInfo ctor: centered/right-aligned text x = 258 - width (y 580)"
+  },
+  {
+    "address": 7540961,
+    "before": "d90558d4ac00",
+    "value": 31.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndResult_MyInfo ctor: resource id 3 billboard x (y 544)"
+  },
+  {
+    "address": 7541089,
+    "before": "d9054891b000",
+    "value": 281.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndResult_MyInfo ctor: widget x (y 611)"
+  },
+  {
+    "address": 7541267,
+    "before": "dc2dc8dfb500",
+    "value": 273.0,
+    "anchor": "center",
+    "precision": "double",
+    "description": "CRndResult_MyInfo ctor: judgement gauge column x = 273 - i*55 (WOW/BIEN/NORMAL/MAL/UY gauges, y 681)"
+  },
+  {
+    "address": 7541480,
+    "before": "d905a826ae00",
+    "value": 78.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndResult_MyInfo ctor: widget x (y 645), branch A"
+  },
+  {
+    "address": 7541526,
+    "before": "d905a826ae00",
+    "value": 78.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndResult_MyInfo ctor: widget x (y 645), branch B"
+  },
+  {
+    "address": 7541852,
+    "before": "d90530fdac00",
+    "value": 17.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndResult_MyInfo ctor: widget x (y 642), branch A"
+  },
+  {
+    "address": 7541898,
+    "before": "d90530fdac00",
+    "value": 17.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndResult_MyInfo ctor: widget x (y 642), branch B"
+  },
+  {
+    "address": 7542130,
+    "before": "d9057cc6ac00",
+    "value": 30.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndResult_MyInfo ctor: widget x (y 695), branch A"
+  },
+  {
+    "address": 7542176,
+    "before": "d9057cc6ac00",
+    "value": 30.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndResult_MyInfo ctor: widget x (y 695), branch B"
+  },
+  {
+    "address": 7542309,
+    "before": "d90524fdac00",
+    "value": 205.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndResult_MyInfo ctor: widget x (y 700)"
+  },
+  {
+    "address": 7542357,
+    "before": "d90518c3ac00",
+    "value": 250.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndResult_MyInfo ctor: widget x (y 700), branch A"
+  },
+  {
+    "address": 7542428,
+    "before": "d90518c3ac00",
+    "value": 250.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndResult_MyInfo ctor: widget x (y 700), branch B"
+  },
+  {
+    "address": 7542626,
+    "before": "d90530baac00",
+    "value": 148.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndResult_MyInfo ctor: widget x (y 587)"
+  },
+  {
+    "address": 7542855,
+    "before": "dc2d487ab000",
+    "value": 265.0,
+    "anchor": "center",
+    "precision": "double",
+    "description": "CRndResult_MyInfo ctor: gauge percentage text column x = 265 - i*55 (y 687)"
+  },
+  {
+    "address": 7543091,
+    "before": "d9050020ae00",
+    "value": 69.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndResult_MyInfo ctor (alternate path): text x (y 550)"
+  },
+  {
+    "address": 7543346,
+    "before": "dc2db8cab000",
+    "value": 258.0,
+    "anchor": "center",
+    "precision": "double",
+    "description": "CRndResult_MyInfo ctor (alternate path): text x = 258 - width (y 580)"
+  },
+  {
+    "address": 7543538,
+    "before": "d90530baac00",
+    "value": 148.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndResult_MyInfo ctor (alternate path): widget x (y 587)"
+  },
+  {
+    "address": 7588906,
+    "before": "d90568edac00",
+    "value": 318.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndResult_ScoreBoard_Single_Slot ctor: row rank billboard x (y 567+24*row)"
+  },
+  {
+    "address": 7589148,
+    "before": "dc2d481dad00",
+    "value": 352.0,
+    "anchor": "center",
+    "precision": "double",
+    "description": "CRndResult_ScoreBoard_Single_Slot ctor: row text x = 352 - width"
+  },
+  {
+    "address": 7589457,
+    "before": "dc2da0e7b500",
+    "value": 416.0,
+    "anchor": "center",
+    "precision": "double",
+    "description": "CRndResult_ScoreBoard_Single_Slot ctor: row text x = 416 - width"
+  },
+  {
+    "address": 7589630,
+    "before": "dc2d98e7b500",
+    "value": 525.0,
+    "anchor": "center",
+    "precision": "double",
+    "description": "CRndResult_ScoreBoard_Single_Slot ctor: row text x = 525 - width"
+  },
+  {
+    "address": 7589819,
+    "before": "dc2db00bad00",
+    "value": 560.0,
+    "anchor": "center",
+    "precision": "double",
+    "description": "CRndResult_ScoreBoard_Single_Slot ctor: row text x = 560 - width (constant 0xad0bb0 is also used for y at other sites: patch only this instruction)"
+  },
+  {
+    "address": 7590005,
+    "before": "dc2dd0b3b500",
+    "value": 600.0,
+    "anchor": "center",
+    "precision": "double",
+    "description": "CRndResult_ScoreBoard_Single_Slot ctor: row text x = 600 - width"
+  },
+  {
+    "address": 7590115,
+    "before": "d90578d3ac00",
+    "value": 301.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndResult_ScoreBoard_Single_Slot ctor: myranking.png (own-row highlight, 424x22) x"
+  },
+  {
+    "address": 7590207,
+    "before": "d90540d4ac00",
+    "value": 611.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndResult_ScoreBoard_Single_Slot ctor: row icon x 611"
+  },
+  {
+    "address": 7590299,
+    "before": "d905a097b000",
+    "value": 632.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndResult_ScoreBoard_Single_Slot ctor: row icon x 632"
+  },
+  {
+    "address": 7590391,
+    "before": "d90594e7b500",
+    "value": 661.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndResult_ScoreBoard_Single_Slot ctor: row icon x 661"
+  },
+  {
+    "address": 7590483,
+    "before": "d90590e7b500",
+    "value": 683.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndResult_ScoreBoard_Single_Slot ctor: row icon x 683"
+  },
+  {
+    "address": 7500034,
+    "before": "d9053099b000",
+    "value": 738.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndResult_BestPlayerInfo ctor: Jugador estrella panel x (best player.png 263x152 and the avatar render-target billboard, both at 738,569)"
+  },
+  {
+    "address": 7500360,
+    "before": "dc2dc0d7b500",
+    "value": 867.0,
+    "anchor": "center",
+    "precision": "double",
+    "description": "CRndResult_BestPlayerInfo ctor: best-player name text x = 867 - width/2 (y 730)"
+  }
+]
