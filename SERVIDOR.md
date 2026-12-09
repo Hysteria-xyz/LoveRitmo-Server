@@ -13,17 +13,34 @@ Proyecto educativo y de preservación: LoveRitmo cerró sus servidores oficiales
 
 Ambos servidores corren en el mismo proceso por defecto (`--role both`). También pueden ir separados (`--role login` / `--role game`) compartiendo `data/accounts.sqlite`.
 
+## Carpetas
+
+| Carpeta | Contenido |
+|---|---|
+| (raíz) | Los `.bat` de doble clic, la documentación y `server.example.json` |
+| `servidor/` | `main.py` arranca el login server y el game server; `packet_contracts.json` es el registro de paquetes |
+| `servidor/login/` | Cuentas y su administración (`accounts.py`), tickets, Cuenta Eñeños y lista de servidores (`bkg_http.py`) |
+| `servidor/juego/` | Lobby, salas, mensajero, parejas, amigo secreto, personajes, inventario, tienda y bots |
+| `servidor/comun/` | Protocolo, cifrado, configuración y lectura de las tablas del juego |
+| `cliente/` | Lanzador, preparación y parches de la copia del juego, alerta de XIGNCODE y scripts `.ps1` |
+| `herramientas/` | Consola en vivo, informes, auditoría del paquete y firewall |
+| `pruebas/` | Pruebas automáticas |
+| `data/` | Tablas del juego y bases de datos locales (cuentas, personajes, perfiles); las bases no se suben |
+| `evidence/` | Registros y diagnósticos locales; no se sube |
+
+Los `.py` se pueden ejecutar por su ruta desde cualquier carpeta (`.venv\Scripts\python.exe servidor\main.py ...`).
+
 ## Montar el servidor (PC anfitrión)
 
 1. Abre `Launcher.bat` una vez para preparar tu instalación (tablas y música).
 2. Abre `Iniciar_Servidor.bat`. La primera vez crea `server.json`: pon tu IP pública en `public_address` (o la IP de la VPN si usáis una).
 3. Crea las cuentas con `Crear_Cuenta.bat` (la contraseña se pide sin mostrarse y se guarda con scrypt).
 4. Abre los puertos:
-   - Firewall de Windows: ejecuta `abrir_firewall.ps1` **como administrador** (abre 16101, 16102 y 16103).
+   - Firewall de Windows: ejecuta `herramientas\abrir_firewall.ps1` **como administrador** (abre 16101, 16102 y 16103).
    - Router: redirige TCP 16101, 16102 y 16103 a la IP local de este PC.
 5. Vuelve a abrir `Iniciar_Servidor.bat`. El registro queda en `evidence/server-public.ndjson`.
 
-Administración (`.venv\Scripts\python.exe accounts.py --config server.json ...`):
+Administración (`.venv\Scripts\python.exe servidor\login\accounts.py --config server.json ...`):
 
 ```
 accounts.py listar
@@ -46,7 +63,7 @@ accounts.py dar <usuario> --oro 100000 --cash 5000
 
 Cómo funciona (capturado con el juego real): la copia de laboratorio usa el login directo y solo envía el `ID` de `NetSetup.ini`, nunca una contraseña. Por eso el lanzador pide antes un **ticket** a la puerta de tickets (`POST /entrar`), lo escribe como `ID` y abre el juego. El ticket sirve una vez, solo desde tu IP y durante `ticket_ttl_s` segundos (300).
 
-Al arrancar, XIGNCODE intenta actualizarse desde servidores que ya no existen y muestra `SECURITY ALERT` (0xE0191009). El lanzador pulsa **OK** solo (`xigncode_alert.py`) y el juego sigue; no se modifica ningún archivo de XIGNCODE.
+Al arrancar, XIGNCODE intenta actualizarse desde servidores que ya no existen y muestra `SECURITY ALERT` (0xE0191009). El lanzador pulsa **OK** solo (`cliente/xigncode_alert.py`) y el juego sigue; no se modifica ningún archivo de XIGNCODE.
 
 Tu copia de laboratorio (`client\`) se parchea con la IP del servidor; el juego original no se modifica. Para volver a jugar en local, usa el launcher normal.
 
@@ -62,7 +79,7 @@ juego    ── login directo con el ticket como ID (lo escribe el lanzador) ─
 
 - El servidor **solo comprueba la firma** del pase (Ed25519) con la clave pública del portero. No se conecta nunca al portero y no ve la clave de Eñeños.
 - El ticket sirve **una vez**, desde la misma IP que hizo el canje y durante `ticket_ttl_s` segundos (300). Cada pase también se acepta una sola vez.
-- La primera vez se crea una cuenta local `e<Eñeños ID>` sin contraseña; las siguientes veces se vuelve a la misma. Se puede suspender con `accounts.py suspender e10000231`, y `accounts.py enenos` lista los vínculos.
+- La primera vez se crea una cuenta local `e<Eñeños ID>` sin contraseña; las siguientes veces se vuelve a la misma. Se puede suspender con `servidor\login\accounts.py suspender e10000231`, y `accounts.py enenos` lista los vínculos.
 
 **Lo que tiene que hacer el equipo de Eñeños** (es su servicio, no se puede hacer desde aquí):
 1. Añadir el juego `loveritmo` a `JUEGOS_DUENA` en `servidor/portero.py` (su `social.py` ya conoce el nombre «Love Ritmo»), abierto o con aprobación por cuenta.
@@ -103,15 +120,15 @@ Hecho:
   - Ocupación real de los canales (todos los canales comparten un único lobby por ahora).
   - Ver la ficha de otro jugador por su nombre.
   - El hash de contraseñas se calcula en otro hilo: un login no congela al resto.
-- Fase 3 (salas multijugador, preparada): hasta 6 jugadores por sala, dueño y traspaso, chat, canción e inicio solo del dueño, puntuaciones visibles para todos y resultados conjuntos (o tras 15 s si alguien se cuelga). Sin bots en modo público. **Faltan los identificadores** de lista de salas, entrar en sala y aviso de salida: constantes `None` al principio de `rooms.py`.
+- Fase 3 (salas multijugador, preparada): hasta 6 jugadores por sala, dueño y traspaso, chat, canción e inicio solo del dueño, puntuaciones visibles para todos y resultados conjuntos (o tras 15 s si alguien se cuelga). Sin bots en modo público. **Faltan los identificadores** de lista de salas, entrar en sala y aviso de salida: constantes `None` al principio de `servidor/juego/rooms.py`.
 - Cuenta Eñeños: pase firmado → ticket de un solo uso (sección anterior).
 - Login capturado con el juego real (9-dic-2026): paquete 1 de 24 bytes (uint32 + ID de 20 bytes, sin contraseña) y paquete 5 de 48 bytes (siete constantes y la IP local del PC en texto, sin cuenta). El cliente vuelve a entrar al game server al cambiar de canal: la sesión de su IP sigue válida mientras se use.
-- Respuestas del lobby leídas del ejecutable y probadas con el juego: ping del lobby (749 → 750 con latencia de referencia 0: el cliente muestra cinco barras verdes). Avisos que no esperan respuesta y se aceptan en silencio: 183 (`CS_REQ_SAVEITEM`), 774 (`CheckTimeGauge`), 1500 (`CheckRandBox`), 170 (resultado del ping) y 292 selector 5 (inicio de partida). Ver `NOTICES` en `lobby_replies.py`.
-- Mensajero (`messenger.py`, paquetes 500-569): lista de amigos con grupos (Bloqueados, Enviadas, Solicitudes, Amigos y hasta 18 propios), solicitudes por nombre, aceptar y borrar, aviso de conexión y desconexión a los amigos, bloqueos, susurros (536-538) y mensajes instantáneos (541-543). El remitente de un susurro es siempre el personaje de la conexión. El perfil del diario (555: descripción, cumpleaños, fondo, piel y pose) se guarda y aparece en la ficha (554). Máximo 100 amigos. Sin implementar: correo (526-532), gritos y visitar amigo.
-- Parejas (`couple.py`): proponer desde la sala de espera (272/1 → 273/1 al otro jugador), aceptar o rechazar (272/2: **0 acepta, 1 rechaza**), diario de pareja con mensaje (272/5 y 272/6), ruptura normal e inmediata (272/9 y 272/0xb), nivel de pareja (2007 → 2008; hasta 15, +10 de experiencia por partida juntos en la misma sala, 50 × nivel para subir) y juego en pareja (cada nota 147 se reenvía a la sala como 148). Sin implementar: anillos del sistema antiguo (239-244; 245 responde lista vacía), bodas (selectores 0x65 en adelante) y objetos de pareja (272/7 responde inventario vacío).
-- Colgante del destino (`couple.py`): el cuestionario de 30 preguntas que el cliente envía con 269 (mis respuestas y lo que busco) se guarda y se devuelve con 270 → 271; el cliente calcula los corazones de afinidad en la sala.
-- Amigo secreto (`manito.py`, 292/293): pareja asignada al azar entre los personajes sin pareja, medidor con puntos por partida jugada en la misma sala y premio en oro (1000 × nivel) al llenarlo.
-- 58 pruebas automáticas (`test_private_server.py` y `test_distribution.py`), con varios clientes simulados a la vez.
+- Respuestas del lobby leídas del ejecutable y probadas con el juego: ping del lobby (749 → 750 con latencia de referencia 0: el cliente muestra cinco barras verdes). Avisos que no esperan respuesta y se aceptan en silencio: 183 (`CS_REQ_SAVEITEM`), 774 (`CheckTimeGauge`), 1500 (`CheckRandBox`), 170 (resultado del ping) y 292 selector 5 (inicio de partida). Ver `NOTICES` en `servidor/juego/lobby_replies.py`.
+- Mensajero (`servidor/juego/messenger.py`, paquetes 500-569): lista de amigos con grupos (Bloqueados, Enviadas, Solicitudes, Amigos y hasta 18 propios), solicitudes por nombre, aceptar y borrar, aviso de conexión y desconexión a los amigos, bloqueos, susurros (536-538) y mensajes instantáneos (541-543). El remitente de un susurro es siempre el personaje de la conexión. El perfil del diario (555: descripción, cumpleaños, fondo, piel y pose) se guarda y aparece en la ficha (554). Máximo 100 amigos. Sin implementar: correo (526-532), gritos y visitar amigo.
+- Parejas (`servidor/juego/couple.py`): proponer desde la sala de espera (272/1 → 273/1 al otro jugador), aceptar o rechazar (272/2: **0 acepta, 1 rechaza**), diario de pareja con mensaje (272/5 y 272/6), ruptura normal e inmediata (272/9 y 272/0xb), nivel de pareja (2007 → 2008; hasta 15, +10 de experiencia por partida juntos en la misma sala, 50 × nivel para subir) y juego en pareja (cada nota 147 se reenvía a la sala como 148). Sin implementar: anillos del sistema antiguo (239-244; 245 responde lista vacía), bodas (selectores 0x65 en adelante) y objetos de pareja (272/7 responde inventario vacío).
+- Colgante del destino (`servidor/juego/couple.py`): el cuestionario de 30 preguntas que el cliente envía con 269 (mis respuestas y lo que busco) se guarda y se devuelve con 270 → 271; el cliente calcula los corazones de afinidad en la sala.
+- Amigo secreto (`servidor/juego/manito.py`, 292/293): pareja asignada al azar entre los personajes sin pareja, medidor con puntos por partida jugada en la misma sala y premio en oro (1000 × nivel) al llenarlo.
+- 58 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
 
 **Pendiente de confirmar con el juego instalado:**
 - Mensajero, parejas y juego en pareja entre dos jugadores reales: probado con un cliente real (entra al lobby con la lista, el diario de pareja y los bloqueados) y con clientes simulados, no con dos juegos a la vez. El significado del icono de cada amigo (se envía 0) y de la primera lista del 148 (se envía vacía) no se ha descifrado.
@@ -121,6 +138,6 @@ Hecho:
 
 Fases siguientes: completar el lobby (lista de jugadores, canales separados) y salas multijugador (lista de salas, entrar, inicio sincronizado, puntuaciones de todos). Requieren descubrir sus paquetes con el juego instalado:
 
-1. Inicia el servidor en tu PC con una cuenta de prueba y abre la consola en vivo (`live_console.py`).
+1. Inicia el servidor en tu PC con una cuenta de prueba y abre la consola en vivo (`herramientas\live_console.py`).
 2. En el juego, entra al lobby, abre la lista de jugadores, la lista de salas e intenta entrar en una sala.
 3. Cada petición que el servidor aún no conoce aparece como `!!` (`unimplemented`) con su identificador y su contenido. Esa es la información para implementarla.

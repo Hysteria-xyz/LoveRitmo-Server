@@ -11,7 +11,7 @@ if errorlevel 1 (
     if errorlevel 1 goto failed
 )
 set "PATH=%CD%\.venv\Scripts;%PATH%"
-".venv\Scripts\python.exe" first_run.py
+".venv\Scripts\python.exe" cliente\first_run.py
 if errorlevel 1 goto failed
 exit /b 0
 :missing

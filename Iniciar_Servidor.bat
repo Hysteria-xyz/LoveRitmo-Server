@@ -14,11 +14,11 @@ if not exist "server.json" (
     exit /b 0
 )
 set "PATH=%CD%\.venv\Scripts;%PATH%"
-".venv\Scripts\python.exe" first_run.py --prepare-only
+".venv\Scripts\python.exe" cliente\first_run.py --prepare-only
 if errorlevel 1 goto failed
 if not exist evidence mkdir evidence
 echo Servidor privado en marcha. Cierra esta ventana o pulsa Ctrl+C para detenerlo.
-".venv\Scripts\python.exe" lab_server.py --config server.json --log evidence\server-public.ndjson
+".venv\Scripts\python.exe" servidor\main.py --config server.json --log evidence\server-public.ndjson
 if errorlevel 1 goto failed
 exit /b 0
 :failed

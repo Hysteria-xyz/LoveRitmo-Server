@@ -8,6 +8,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python audit_release.py
-      - run: python -m unittest test_distribution test_private_server -v
+      - run: python herramientas/audit_release.py
+      - run: python -m unittest pruebas.test_distribution pruebas.test_private_server -v
       - run: python -m compileall -q .

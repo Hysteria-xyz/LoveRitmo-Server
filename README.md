@@ -35,6 +35,6 @@ Los errores de preparación se muestran y se guardan en `evidence/setup-error.lo
 
 ## Publicar el código
 
-Subir únicamente el contenido limpio de este paquete. No subir una carpeta después de usarla sin revisar los archivos ignorados. `python audit_release.py` comprueba que no se hayan añadido recursos ni datos personales. No incluir `client`, `local-media`, `evidence`, `.venv`, `local_settings.json` ni los catálogos generados.
+Subir únicamente el contenido limpio de este paquete. No subir una carpeta después de usarla sin revisar los archivos ignorados. `python herramientas/audit_release.py` comprueba que no se hayan añadido recursos ni datos personales. No incluir `client`, `local-media`, `evidence`, `.venv`, `local_settings.json` ni los catálogos generados.
 
 El proyecto no descarga ni redistribuye el ejecutable original. Cada participante aporta su instalación compatible. Las dependencias de terceros conservan sus propias licencias. No se ha asignado una licencia de distribución al código del proyecto; el titular debe decidirla antes de presentarlo como software de código abierto.
