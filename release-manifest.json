@@ -81,7 +81,7 @@
     "servidor/juego/musicdata.py": "13ba7f0e05408e54ffa95898b0104a4a5bbb76356c39bba1ba4e9f1c0beda448",
     "servidor/juego/progression.py": "ad2100095968d64b82001bcd28cc795ba0651202191ebc8a17ec5de3861efe9c",
     "servidor/juego/room_runtime.py": "376f718373e9a9180a675519e398bc2e3b7720de1fe75c2d4f4bc325df1fe813",
-    "servidor/juego/rooms.py": "b370edbc05df26b9bf3d211e7323b77d396323d0bd9d321afb3ce1ea67121d43",
+    "servidor/juego/rooms.py": "1d5d6459c629b37f2990dcb5a4e74f5a548eb782431c4993cc20c40f46ff34bc",
     "servidor/juego/shop.py": "2b882bf7b7c451b491ac05f881543835ee4a394568b7f63720c6fa741bc63204",
     "servidor/juego/shop_catalog.py": "7717a698ea4fcffc957c3d45a633105940c74258aa9b4634a67a5009744793d7",
     "servidor/juego/tutorials.py": "d1a3e567486f9dea4c986b2b6648dfecf5c0cc1bfd5e2fef2955218e02e85959",

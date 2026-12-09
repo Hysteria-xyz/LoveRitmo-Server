@@ -153,7 +153,12 @@ class Room:
         for slot in occupied:
             icons[slot] = ICON_BOY
         for slot, seat in self.seats.items():
-            if character_gender(seat.appearance) == "Female":
+            try:
+                female = character_gender(seat.appearance) == "Female"
+            except (OSError, ValueError, KeyError):
+                # Sin el catalogo de ropa del juego (por ejemplo en GitHub) la plaza sale como chico.
+                female = False
+            if female:
                 icons[slot] = ICON_GIRL
         name = bytes(self.session.room_name).split(b"\0", 1)[0][:19]
         return struct.pack("<IBB20sBIBB24sIIII", self.id, int(bool(self.session.started)), int(self.has_password()),
