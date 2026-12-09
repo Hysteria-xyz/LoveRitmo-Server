@@ -106,6 +106,7 @@ Límite conocido: el canje va por HTTP simple. Quien pueda espiar la red podría
   - El login server solo atiende lo que pide el juego real (claves, login, listas de servidores y canales). El chat, las salas y el mensajero solo existen en el game server.
   - Un segundo login en una conexión ya autenticada se ignora: no cambia la cuenta ni reinicia el antispam.
   - Un cliente que deja de leer sus paquetes (10 s o 1 MiB pendiente) se desconecta para que no frene a los demás jugadores.
+  - Si el login falla, el juego muestra el motivo (contraseña, cuenta o IP bloqueada, usuario no válido): primer byte de SC_LOGIN de 2 a 12, comprobado con el juego (5 = «Revise su contraseña»).
   - Antispam del chat (más de 5 mensajes en 5 s silencia 30 s) en el lobby, en las salas y en los susurros y mensajes instantáneos.
   - Un personaje nuevo solo puede llevar la ropa básica de la pantalla de creación, de un mismo cuerpo, y un nombre que el resto del servidor acepte (1-19 caracteres occidentales, sin caracteres de control).
   - Los nombres de personaje se buscan en un índice en memoria: los mensajes a nombres inexistentes no pueden frenar el servidor.
@@ -143,7 +144,6 @@ Hecho:
 **Pendiente de confirmar con el juego instalado:**
 - Mensajero, parejas y juego en pareja entre dos jugadores reales: probado con un cliente real (entra al lobby con la lista, el diario de pareja y los bloqueados) y con clientes simulados, no con dos juegos a la vez. El significado del icono de cada amigo (se envía 0) y de la primera lista del 148 (se envía vacía) no se ha descifrado.
 - El premio de nivel 5 del amigo secreto: se paga en oro porque no se encontró el paquete que entrega objetos.
-- El código que el cliente espera cuando el login falla (ahora se envía 0 y se cierra).
 - Que la música reconstruida produzca las mismas cabeceras en todas las PCs (mismo juego, misma versión). Si una canción no suena en otra PC, comparad `data/music-catalog.json`.
 
 Fases siguientes: completar el lobby (lista de jugadores, canales separados) y probar las salas con varias personas en distintas PCs (inicio sincronizado y puntuaciones de todos). Lo que falte se descubre con el juego instalado:

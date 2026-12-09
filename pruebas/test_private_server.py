@@ -312,7 +312,7 @@ class EndToEndTests(ServerTestCase):
 
     async def test_wrong_password_is_rejected_and_closed(self):
         client, body = await self.login_as("alice", "nope")
-        self.assertEqual(body[0], 0)
+        self.assertEqual(body[0], 5)  # LOGIN_PASS: el juego muestra "contraseña incorrecta"
         self.assertTrue(await client.closed())
 
     async def test_game_server_requires_login_session(self):
@@ -1222,7 +1222,7 @@ class PasswordTicketTests(TicketGateTestCase):
             await asyncio.sleep(0.2)
         # Un solo uso.
         client, body = await self.direct_login(answer["ticket"])
-        self.assertEqual(body[0], 0)
+        self.assertEqual(body[0], 5)
         client.close()
 
     async def test_password_rejections(self):
@@ -1257,7 +1257,7 @@ class EnenosLoginTests(TicketGateTestCase):
         client.close()
         # El ticket sirve una sola vez.
         client, body = await self.login_as(answer["usuario"], answer["ticket"])
-        self.assertEqual(body[0], 0)
+        self.assertEqual(body[0], 5)
         client.close()
         # Un segundo pase de la misma persona vuelve a la misma cuenta local.
         status, again = await self.http("POST", "/canje", {"pase": make_pass()})
@@ -1275,7 +1275,7 @@ class EnenosLoginTests(TicketGateTestCase):
         self.assertEqual((await self.http("POST", "/otra", {}))[0], 404)
         # Las cuentas con contraseña local no entran en modo Eñeños.
         client, body = await self.login_as("alice", "secret1")
-        self.assertEqual(body[0], 0)
+        self.assertEqual(body[0], 5)
         client.close()
         # Suspendida en este servidor: no recibe tickets.
         self.accounts.ban("e10000231", 3600, "prueba")

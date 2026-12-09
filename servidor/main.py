@@ -19,6 +19,7 @@ from servidor.login.bkg_http import BkgHttpServer
 from servidor.comun.protocol import CS_REQ_CODYUPDATE, decode_cody_update, TUTORIAL_CLEARED_IDS, encode_tutorial_list, CS_BKG_SERVERLIST, CS_ENTER_LOBBY, SC_BKG_SERVERLIST, encode_bkg_serverlist, CS_REQ_HOTTIME, CS_REQ_MUSIC_HOT, CS_SEND_GOLDENTIME, CS_SEND_ITEMONOFF, SC_ANS_HOTTIME, SC_ANS_MUSIC_HOT, SC_SEND_GOLDENTIME, SC_SEND_ITEMONOFF, encode_goldentime_empty, encode_hottime_ignored, encode_itemonoff_empty, encode_music_hot_empty, parse_channel_layout, CS_INTERIMKEY, CS_MSN_BLOCKED_LIST, CS_REQ_CODYLOAD, CS_REQ_KEY, CS_REQ_MUSICDATA, CS_REQ_PUZZLE, CS_REQ_SVRLIST, CS_REQUEST_GUILDINFO, CS_SEND_NEWCOUPLE, MUSICDATA_KIND_MAX, SC_INTERIMKEY, SC_LOGIN, SC_MSN_BLOCKED_LIST, SC_RESULT_GUILDINFO, SC_SEND_CODYLOAD, SC_SEND_KEY, SC_SEND_MUSICDATA, SC_SEND_NEWCOUPLE, SC_SEND_PUZZLE, SC_SEND_SVRLIST, ServerEntry, decode_musicdata_request, default_channels, encode_channel_info_body, encode_cody_body, encode_guild_info_none, encode_musicdata_body, encode_server_list_body
 from servidor.comun.protocol import CS_GENERIC_GUILD, GENERIC_GUILD_NEWFAM_INFO, SC_GENERIC_GUILD, encode_newfam_info_none
 from servidor.comun.protocol import CS_MSN_CHARINFO, CS_REQ_ACCESSGAGE, SC_ANS_ACCESSGAGE, SC_MSN_CHARINFO, decode_msn_charinfo_request, encode_accessgage, encode_msn_charinfo_not_found
+from servidor.comun.protocol import encode_login_failure
 from servidor.comun.protocol import CS_CREATE_ROOM, CS_REQ_LOGINEVENT, CS_REQ_STAMP, SC_ANS_LOGINEVENT, SC_ANS_STAMP, SC_CREATE_ROOM, STAMP_SELECTOR_ATTEND, decode_create_room_request, encode_create_room_result, encode_loginevent_none, encode_stamp_attend_unavailable
 from servidor.comun.protocol import ROOM_LOGGED_BODY_IDS, SC_BROADCAST_JOIN_ROOM, SC_BROADCAST_ROOMMASTER, SC_SEND_ROOMINFO, encode_room_info, encode_room_master, encode_room_player
 from servidor.comun.transport import Codec, read_packet
@@ -354,7 +355,7 @@ class LabServer:
             await send(SC_BROADCAST_ROOMMASTER, encode_room_master(0, 0, account))
 
     async def authenticate(self, identifier, body, ip, event):
-        """Comprueba el paquete de login contra la base de cuentas; devuelve la cuenta o None."""
+        """Comprueba el paquete de login contra la base de cuentas; devuelve (cuenta o None, motivo)."""
         if self.config.get("capture_login_layout"):
             record_layout(self.base, identifier, body)
         ticket = parse_direct_login(body) if identifier == 1 else None
@@ -363,14 +364,14 @@ class LabServer:
             account, reason = await asyncio.to_thread(self.accounts.redeem_ticket, None, ticket, ip, self.config)
             if account is None:
                 event("login_rejected", reason=reason, method="ticket")
-                return None
+                return None, reason
             self.accounts.open_session(account, ip, self.config["session_ttl_s"], login_id=ticket)
             event("login_accepted", method="ticket", account_id=account, username=self.accounts.username(account))
-            return account
+            return account, None
         credentials = extract_credentials(body)
         if credentials is None:
             event("login_rejected", reason="formato_no_reconocido", payload_bytes=len(body))
-            return None
+            return None, "formato_no_reconocido"
         username, secret = credentials
         if self.config.get("auth") == "enenos":
             # Cuenta Eñeños: la "contraseña" es el ticket de un solo uso que dio el canje.
@@ -381,10 +382,10 @@ class LabServer:
         if account is None:
             # Nunca se registra la contraseña; el usuario si, para auditar intentos.
             event("login_rejected", reason=reason, username=username[:16])
-            return None
+            return None, reason
         self.accounts.open_session(account, ip, self.config["session_ttl_s"])
         event("login_accepted", username=username, account_id=account)
-        return account
+        return account, None
 
     async def replace_online(self, account, writer, event):
         """Una cuenta solo puede estar una vez en el game server: la sesion anterior se cierra."""
@@ -526,10 +527,10 @@ class LabServer:
                     if codec.transmit is None:
                         raise ValueError("Login before key exchange")
                     if self.public:
-                        account = await self.authenticate(identifier, body, ip, event)
+                        account, reason = await self.authenticate(identifier, body, ip, event)
                         if account is None:
-                            # Codigo de rechazo pendiente de confirmar: 0 = sin exito.
-                            await send(SC_LOGIN, b"\x00" + b"\0" * 40)
+                            # El juego muestra el mensaje que corresponde al motivo (contraseña, bloqueo...).
+                            await send(SC_LOGIN, encode_login_failure(reason))
                             await asyncio.sleep(1)
                             break
                         if not on_login_port:

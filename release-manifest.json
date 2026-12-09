@@ -10,7 +10,7 @@
     "Iniciar_Servidor.bat": "5527731b70d1ed96a3aa593bca038e88e4ea4154f4bd49b3ae22185658110298",
     "Launcher.bat": "52ba46f31ca87c13f401b8136f278af6efc2afd94dd3700c335f07c7869dd8ed",
     "README.md": "8516f5ceaf7279839a9a32dd7e0b7255e75c4a2cf3d0b4cc2c8948321b75a162",
-    "SERVIDOR.md": "6eaef0fa90a521db65d6ae3ffda89c701f84e3d97f7a961e1b5f34491eb1ac51",
+    "SERVIDOR.md": "4197e6e6db3d41fc87cbafadee7192045d379896938ff10a525c785367c571f3",
     "VALIDACION.json": "78d705f9b882b49b9982f7a53614b893cf7f8e640c29d606f1cff627129ff9c8",
     "cliente/__init__.py": "c0ea4b188e6ab92d4def94656782a857bb6c08b953664d32817a3a418e1e3c6c",
     "cliente/activate_audio_overlay.ps1": "8a73ad41c8314d3076e3104ca80930479582aa374262c560bdbeca59df7c1430",
@@ -58,13 +58,13 @@
     "herramientas/make_report.py": "220831a885811d53cf48388b635c5d90c9bd3e7cd984202e6321a9bbe13d8c39",
     "pruebas/__init__.py": "2ead6527806dfb2772af5dc8ca329f0d11c40386f22e9963e82c5b3a3221a18e",
     "pruebas/test_distribution.py": "a2c1a21dd032cb69587557798103c864b5e0797d59a714e229cbb32407e05b2e",
-    "pruebas/test_private_server.py": "394e1025bd004753aefa932732a9d510fe34405991d7895a7c15579e4fe6a83b",
+    "pruebas/test_private_server.py": "bc3fd56fe6c22c2f82062ed6da205a9c2405fc59f6d969859c983c7502981583",
     "requirements.txt": "ac19cd45d9dbb7d2e01ceb794be93616a9a12e6443c34003f500816f452ba913",
     "server.example.json": "77a96482c8154d80549bb94b67a5b0dc20c39917269400d78354ea944e933b9f",
     "servidor/__init__.py": "440eafe4bfffc2994f62d16adc6246dc2fc859736e9aab21c83acb6f12d4f914",
     "servidor/comun/__init__.py": "671a6a56d9b9870a2a649de05cf80181734565363c035ef86d6f45356c9190d4",
     "servidor/comun/dump_room_themes.py": "48bd963d0465250d788fbed2f99bd7e0443ebfe88d23af0d443ab46073088594",
-    "servidor/comun/protocol.py": "8c18367307d8099a1ab9c3539b000babff3d2119e914a3b48d441b313610886f",
+    "servidor/comun/protocol.py": "fe3b9be339d41dc743aec027bd89f0a407b956c1d645ad7ebd08d12f8f172ad0",
     "servidor/comun/resources.py": "524a787571f650030b4686109270a4bf2c21d41e77a58aac436c7123916ba744",
     "servidor/comun/server_config.py": "bd0ee8d270b31aa97f04d686405a3b14f16c477bb093c692ca98c1623c71bc52",
     "servidor/comun/sylk.py": "bbde9ef3abec6c04c7103008172c1b463578236faaf5e8c18039cd9bda0889bc",
@@ -92,7 +92,7 @@
     "servidor/login/bkg_http.py": "54e04db48568588e9d45c6bcc14c181b4e5c418a93135a0b616e153aca82e59d",
     "servidor/login/enenos_canje.py": "5c39149cd3e1679bf4f0e1d09c20c7753209284abc7a17fade38c60e5469e7ef",
     "servidor/login/enenos_pass.py": "b263d6bd726c4a4a42a360b75f038d976c20b9cb7e25d690e39fb7801bfc2547",
-    "servidor/main.py": "ce78e11870b69d453287da51b9c2bb9ebf12a5639d0b52c469939b638f7f6e4b",
+    "servidor/main.py": "c3fa929680f72a91e26fcfd9c3f246ea8f5461f48f4cd873aef41105ac36cfc7",
     "servidor/packet_contracts.json": "a17f95225bd5c67ef51c0ca5e332327413c5518e725a311b8d9d2b5c011ad984"
   }
 }

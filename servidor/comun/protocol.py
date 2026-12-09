@@ -3,6 +3,25 @@ from dataclasses import dataclass
 
 
 SC_LOGIN = 0x0002
+# Primer byte de SC_LOGIN cuando falla. El receptor (NetComponent_LoginDirect 0x005db259) acepta
+# solo 1; cualquier otro valor llega a la ventana 0x005c9461, que muestra el mensaje [valor - 2]
+# de esta lista. Un 0 o un 13+ no muestra nada y el juego se queda esperando.
+LOGIN_RE, LOGIN_INDEX, LOGIN_ERRID, LOGIN_PASS, LOGIN_BLOCK, LOGIN_DB = 2, 3, 4, 5, 6, 7
+LOGIN_IP, LOGIN_ACCOUNT, LOGIN_TIME, LOGIN_VER = 8, 9, 10, 11
+LOGIN_FAILURES = {
+    "credenciales_incorrectas": LOGIN_PASS,
+    "ticket_invalido": LOGIN_PASS,
+    "usuario_invalido": LOGIN_ERRID,
+    "cuenta_suspendida": LOGIN_BLOCK,
+    "demasiados_intentos": LOGIN_BLOCK,
+    "ip_bloqueada": LOGIN_IP,
+    "formato_no_reconocido": LOGIN_VER,
+}
+
+
+def encode_login_failure(reason):
+    """SC_LOGIN de rechazo: codigo del mensaje y el resto del registro a cero."""
+    return bytes((LOGIN_FAILURES.get(reason, LOGIN_DB),)) + bytes(40)
 CS_REQ_SVRLIST = 0x0003
 SC_SEND_SVRLIST = 0x0004
 SC_GAMELOGIN = 0x0006
