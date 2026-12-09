@@ -26,6 +26,7 @@ from match_results import MatchResults
 from lobby_replies import lobby_reply
 from protocol import CS_CHANGE_EQUIPCOMPOSITION, EQUIP_COMPOSITION_SIZE, SC_CHANGE_EQUIPCOMPOSITION, encode_equip_composition_result
 from avatar_inventory import change_composition, body_starter_items, inventory_record
+from auth_protocol import ConnectionGuard, PacketRate, extract_credentials, extract_username, record_layout, LOGIN_PACKETS, GAME_LOGIN_PACKET
 import shop
 
 
@@ -52,11 +53,24 @@ def load_registry(path):
     return records, modes
 
 
+LOCAL_ACCOUNT = 1
+
+
 class LabServer:
-    def __init__(self, registry, game_port=16102, log=None, database=":memory:", layout=None, bkg_hosts=(), tutorial_ids=(), music_catalog=None, room_stage="info", room_theme=None, tutorial_replay=False):
+    def __init__(self, registry, game_port=16102, log=None, database=":memory:", layout=None, bkg_hosts=(), tutorial_ids=(), music_catalog=None, room_stage="info", room_theme=None, tutorial_replay=False, config=None, accounts=None, base=None):
         self.records, self.modes = load_registry(registry)
         self.game_port = game_port
         self.log = log
+        # config=None conserva el laboratorio original: solo 127.0.0.1 y una unica cuenta.
+        self.config = config or {"mode": "local"}
+        self.public = self.config["mode"] == "public"
+        if self.public and accounts is None:
+            raise ValueError("El modo publico necesita la base de cuentas")
+        self.accounts = accounts
+        self.base = Path(base) if base else Path(__file__).resolve().parent
+        self.public_address = self.config.get("public_address", "127.0.0.1").encode("ascii")
+        self.guard = ConnectionGuard(self.config["max_connections"], self.config["max_connections_per_ip"]) if self.public else None
+        self.online = {}
         self.characters = CharacterStore(database)
         try:
             self.item_prices = shop.load_prices()
@@ -82,39 +96,87 @@ class LabServer:
             with self.log.open("a", encoding="utf-8") as stream:
                 stream.write(line + "\n")
 
-    async def announce_room(self, send, room, room_id):
+    async def announce_room(self, send, room, room_id, account=LOCAL_ACCOUNT):
         """Informacion de la sala tras SC_CREATE_ROOM (receptores 0x005453f0, 0x005438b5, 0x005356f1)."""
         # El uint32 de este campo es la clave de WaitingRoomThemeTable (0xd5c730), no un id de cancion
         # ni de musica de lobby; room_theme permite probar un id real de esa tabla.
         music_id = self.room_theme if self.room_theme is not None else 0
         await send(SC_SEND_ROOMINFO, encode_room_info(1, room.name[:19], room.mode, room.password, music_id))
         self.event("room_state", room_id=room_id, theme_id=music_id, stage=self.room_stage)
-        creation = self.characters.get()
+        creation = self.characters.get(account)
         if self.room_stage == "full" and creation is not None:
             name = creation[:20].split(b"\0", 1)[0][:19]
-            appearance = self.characters.current_appearance()
-            await send(SC_BROADCAST_JOIN_ROOM, encode_room_player(1, name, appearance, level=self.characters.level(), experience=self.characters.profile()["experience"]))
-            await send(SC_BROADCAST_ROOMMASTER, encode_room_master(0, 0, 1))
+            appearance = self.characters.current_appearance(account)
+            await send(SC_BROADCAST_JOIN_ROOM, encode_room_player(account, name, appearance, level=self.characters.level(account), experience=self.characters.profile(account)["experience"]))
+            await send(SC_BROADCAST_ROOMMASTER, encode_room_master(0, 0, account))
+
+    def authenticate(self, identifier, body, ip, event):
+        """Comprueba el paquete de login contra la base de cuentas; devuelve la cuenta o None."""
+        if self.config.get("capture_login_layout"):
+            record_layout(self.base, identifier, body)
+        credentials = extract_credentials(body)
+        if credentials is None:
+            event("login_rejected", reason="formato_no_reconocido", payload_bytes=len(body))
+            return None
+        username, secret = credentials
+        account, reason = self.accounts.authenticate(username, secret, ip, self.config)
+        if account is None:
+            # Nunca se registra la contraseña; el usuario si, para auditar intentos.
+            event("login_rejected", reason=reason, username=username[:16])
+            return None
+        self.accounts.open_session(account, ip, self.config["session_ttl_s"])
+        event("login_accepted", username=username, account_id=account)
+        return account
+
+    async def replace_online(self, account, writer, event):
+        """Una cuenta solo puede estar una vez en el game server: la sesion anterior se cierra."""
+        previous = self.online.get(account)
+        if previous is not None and previous is not writer and not previous.is_closing():
+            event("duplicate_login_closed", account_id=account)
+            previous.close()
+        self.online[account] = writer
 
     async def handle(self, reader, writer):
         peer = writer.get_extra_info("peername")
-        if not peer or peer[0] != "127.0.0.1":
+        if not peer:
             writer.close()
             return
+        ip = peer[0]
+        if not self.public:
+            if ip != "127.0.0.1":
+                writer.close()
+                return
+        elif self.accounts.ip_banned(ip) or not self.guard.admit(ip):
+            self.event("connection_refused", ip=ip, reason="bloqueada_o_limite")
+            writer.close()
+            return
+        try:
+            await self._session(reader, writer, peer)
+        finally:
+            if self.public:
+                self.guard.release(ip)
+
+    async def _session(self, reader, writer, peer):
+        ip = peer[0]
         codec = Codec(self.modes)
         private = secrets.randbelow(2147483644) + 2
         prime, generator = 2147483647, 5
         exchange_sent = False
         logged_in = False
+        # El modo local usa siempre la cuenta 1; el publico la fija el login o la sesion.
+        account = None if self.public else LOCAL_ACCOUNT
         in_room = False
         last_received = None
         last_sent = None
         room_session = None
         bot_task = None
         connection_id = secrets.token_hex(6)
+        rate = PacketRate(self.config["max_packets_per_second"]) if self.public else None
+        timeout = self.config["handshake_timeout_s"] if self.public else 120
 
         def event(kind, **fields):
-            self.event(kind, connection_id=connection_id, peer_port=peer[1], **fields)
+            # La IP solo se registra en modo publico (en local siempre es 127.0.0.1).
+            self.event(kind, connection_id=connection_id, peer_port=peer[1], **({"ip": ip, "account": account} if self.public else {}), **fields)
 
         event("connection", server_port=writer.get_extra_info("sockname")[1])
 
@@ -145,8 +207,18 @@ class LabServer:
         bot_task = asyncio.create_task(run_bots())
         try:
             while True:
-                identifier, body = await asyncio.wait_for(read_packet(reader, codec), 120)
+                identifier, body = await asyncio.wait_for(read_packet(reader, codec), timeout)
                 last_received = identifier
+                if rate is not None:
+                    if logged_in:
+                        timeout = self.config["idle_timeout_s"]
+                    if rate.exceeded():
+                        event("rate_limited", identifier=identifier)
+                        break
+                    if not logged_in and identifier not in (CS_REQ_KEY, CS_INTERIMKEY, *LOGIN_PACKETS, GAME_LOGIN_PACKET, 0x385, 0x387):
+                        # Antes de autenticarse solo se admite el intercambio de claves y el login.
+                        event("unauthenticated_packet", identifier=identifier)
+                        break
                 if identifier == CS_CREATE_ROOM:
                     in_room = True
                 event("received", identifier=identifier, name=self.records.get(identifier, {}).get("name"), payload_bytes=len(body), **diagnostic_body(identifier, body, in_room))
@@ -163,14 +235,21 @@ class LabServer:
                         raise ValueError("Invalid client public value")
                     codec.seed(pow(public, private, prime).to_bytes(8, "little"))
                     await send(SC_SEND_KEY, b"\x01")
-                elif identifier in (1, 0x259, 0x25b):
+                elif identifier in LOGIN_PACKETS:
                     if codec.transmit is None:
                         raise ValueError("Login before key exchange")
+                    if self.public:
+                        account = self.authenticate(identifier, body, ip, event)
+                        if account is None:
+                            # Codigo de rechazo pendiente de confirmar: 0 = sin exito.
+                            await send(SC_LOGIN, b"\x00" + b"\0" * 40)
+                            await asyncio.sleep(1)
+                            break
                     logged_in = True
-                    response = b"\x01" + struct.pack("<I", 1) + b"\0" * 16 + struct.pack("<I", int(time.time())) + b"\0" * 16
+                    response = b"\x01" + struct.pack("<I", account) + b"\0" * 16 + struct.pack("<I", int(time.time())) + b"\0" * 16
                     await send(SC_LOGIN, response)
                 elif identifier == CS_REQ_SVRLIST and logged_in:
-                    await send(SC_SEND_SVRLIST, encode_server_list_body(default_channels(self.game_port, layout=self.layout)))
+                    await send(SC_SEND_SVRLIST, encode_server_list_body(default_channels(self.game_port, address=self.public_address, layout=self.layout)))
                     await send(SC_SEND_SVRLIST, encode_server_list_body([]))
                 elif identifier == CS_BKG_SERVERLIST and logged_in:
                     await send(SC_BKG_SERVERLIST, encode_bkg_serverlist(self.bkg_hosts))
@@ -181,48 +260,62 @@ class LabServer:
                     # 0x005e0895 consumes SC_SEND_CHANNELOUT without reading a body.
                     await send(178, b"")
                 elif identifier == 0x81 and logged_in:
-                    await send(0x82, encode_channel_info_body((entry.identifier, 0) for entry in default_channels(self.game_port, layout=self.layout)))
-                elif identifier == 5 and codec.transmit is not None:
+                    await send(0x82, encode_channel_info_body((entry.identifier, 0) for entry in default_channels(self.game_port, address=self.public_address, layout=self.layout)))
+                elif identifier == GAME_LOGIN_PACKET and codec.transmit is not None:
+                    if self.public and account is None:
+                        if self.config.get("capture_login_layout"):
+                            record_layout(self.base, identifier, body)
+                        account = self.accounts.claim_session(ip, extract_username(body))
+                        if account is None:
+                            event("game_login_rejected", reason="sin_sesion_de_login")
+                            await send(6, b"\x00\x00\x00")
+                            await asyncio.sleep(1)
+                            break
+                        await self.replace_online(account, writer, event)
                     logged_in = True
                     await send(6, b"\x01\x00\x00")
                 elif identifier == 8 and logged_in:
-                    if self.characters.get() is None:
+                    if self.characters.get(account) is None:
                         await send(9, b"\x00")
                     else:
                         await send(9, b"\x01")
-                        detail = bytearray(self.characters.detail(tutorial_skip=bool(self.tutorial_ids)))
+                        detail = bytearray(self.characters.detail(account, tutorial_skip=bool(self.tutorial_ids)))
                         if self.tutorial_replay:
                             struct.pack_into("<I", detail, 61, 0)
                         await send(10, bytes(detail))
                 elif identifier == 11 and logged_in:
                     try:
-                        self.characters.create(body)
+                        if self.public and len(body) == 40:
+                            owner = self.characters.account_by_name(body[:20])
+                            if owner is not None and owner != account:
+                                raise ValueError("Ese nombre de personaje ya pertenece a otra cuenta")
+                        self.characters.create(body, account)
                     except ValueError as error:
-                        await send(12, struct.pack("<IB", 1, 4))
-                        self.event("character_rejected", detail=str(error))
+                        await send(12, struct.pack("<IB", account, 4))
+                        self.event("character_rejected", detail=str(error), account=account)
                     else:
-                        await send(12, struct.pack("<IB", 1, 1))
-                        self.event("character_saved", account=1)
-                elif identifier == 13 and logged_in and self.characters.get() is not None:
-                    await send(14, self.characters.equipment())
+                        await send(12, struct.pack("<IB", account, 1))
+                        self.event("character_saved", account=account)
+                elif identifier == 13 and logged_in and self.characters.get(account) is not None:
+                    await send(14, self.characters.equipment(account))
                 elif identifier == 15 and logged_in:
                     current = datetime.now()
                     await send(16, struct.pack("<HBBBBB", current.year, current.month, current.day, current.hour, current.minute, current.second))
-                    await send(0x18, event_inventory(self.characters))
-                    await send(0x11, clothing_inventory(self.characters))
+                    await send(0x18, event_inventory(self.characters, account))
+                    await send(0x11, clothing_inventory(self.characters, account))
                     for packet in (0x12,0x13,0x14,0x15,0x16,0x17,0xbc,0x5e2,0x7f1):
                         kind={0x12:7,0xbc:9}.get(packet)
-                        for payload in purchased_inventory(self.characters,kind) if kind else [b'\0']:
+                        for payload in purchased_inventory(self.characters, kind, account) if kind else [b'\0']:
                             await send(packet,payload)
                 elif identifier == 500 and logged_in:
                     await send(502, b"\0" * 11)
                 elif identifier == 100 and logged_in:
                     await send(101, b"")
                 elif identifier == 142 and logged_in:
-                    completed = [] if self.tutorial_replay else sorted(set(self.tutorial_ids) | set(self.tutorials.ids()))
+                    completed = [] if self.tutorial_replay else sorted(set(self.tutorial_ids) | set(self.tutorials.ids(account)))
                     await send(143, encode_tutorial_list(completed))
                 elif identifier == CS_REQ_TUTORIAL and logged_in:
-                    await send(SC_SEND_TUTORIAL, self.tutorials.complete(body))
+                    await send(SC_SEND_TUTORIAL, self.tutorials.complete(body, account))
                 elif identifier == 288 and logged_in and len(body) == 5 and body[0] == 1:
                     await send(289, body + b"\0")
                 elif identifier == 253 and logged_in and body == b"\1\0":
@@ -238,18 +331,18 @@ class LabServer:
                     await send(SC_ANS_LOGINEVENT, encode_loginevent_none())
                 elif identifier == CS_CREATE_ROOM and logged_in and body and len(body) == body[0] + 15:
                     room = decode_create_room_request(body)
-                    creation = self.characters.get()
+                    creation = self.characters.get(account)
                     try:
                         bot_settings = load_bots(Path(__file__).resolve().parent)
                     except (OSError, ValueError, TypeError) as error:
                         event("bots_config_rejected", detail=str(error))
                         bot_settings = {"count": 0}
-                    room_session = RoomSession(self.music_catalog, room.mode, character_name=creation[:20] if creation else b"Jugador", level=self.characters.level(), results=self.results, experience=max(1, self.characters.profile()["experience"]), room_name=room.name, password=room.password, theme_id=self.room_theme if self.room_theme is not None else 0, bot_count=bot_settings["count"] if self.room_stage == "full" else 0, bot_profiles=bot_settings.get("profiles"))
+                    room_session = RoomSession(self.music_catalog, room.mode, character_name=creation[:20] if creation else b"Jugador", level=self.characters.level(account), results=self.results, experience=max(1, self.characters.profile(account)["experience"]), room_name=room.name, password=room.password, theme_id=self.room_theme if self.room_theme is not None else 0, bot_count=bot_settings["count"] if self.room_stage == "full" else 0, bot_profiles=bot_settings.get("profiles"), account=account)
                     self.event("create_room", name=room.name.decode("latin-1"), mode=room.mode, option=room.option, has_password=any(room.password), music_id=room.music_id)
                     await send(SC_CREATE_ROOM, encode_create_room_result(1))
-                    await self.announce_room(send, room, 1)
+                    await self.announce_room(send, room, 1, account)
                     if self.room_stage == "full" and creation is not None:
-                        for response, payload in room_session.bot_join_packets(self.characters.current_appearance()):
+                        for response, payload in room_session.bot_join_packets(self.characters.current_appearance(account)):
                             await send(response, payload)
                         if room_session.mode in (2, 7, 8):
                             for response, payload in room_session.assign_teams():
@@ -281,7 +374,7 @@ class LabServer:
                     event("room_left")
                 elif identifier == 47 and logged_in:
                     try:
-                        creation = self.characters.get()
+                        creation = self.characters.get(account)
                         await send(48, encode_chat(body, creation[:20] if creation else b"Jugador"))
                     except ValueError as error:
                         event("chat_rejected", detail=str(error))
@@ -294,19 +387,19 @@ class LabServer:
                 elif identifier == 294 and logged_in and body in (b"\0", b"\1"):
                     await send(295, body + b"\0\0")
                 elif identifier == 182 and logged_in:
-                    await send(136, self.characters.economic())
+                    await send(136, self.characters.economic(account))
                 elif identifier == CS_CHANGE_EQUIPCOMPOSITION and logged_in:
                     # Guardar conjunto: el cliente espera 110 con un byte (1 = aplicado).
-                    saved, detail = change_composition(self.characters, body)
+                    saved, detail = change_composition(self.characters, body, account)
                     event("equip_composition", ok=saved, **detail)
                     await send(SC_CHANGE_EQUIPCOMPOSITION, encode_equip_composition_result(saved))
                 elif identifier == CS_REQ_CODYLOAD and logged_in:
-                    await send(SC_SEND_CODYLOAD, encode_cody_body(self.characters.cody()))
+                    await send(SC_SEND_CODYLOAD, encode_cody_body(self.characters.cody(account)))
                 elif identifier == CS_REQ_CODYUPDATE and logged_in:
                     # El registro no define respuesta para 228: se guarda y no se contesta.
                     try:
-                        self.characters.set_cody(decode_cody_update(body))
-                        event("cody_saved", bytes=len(self.characters.cody()))
+                        self.characters.set_cody(decode_cody_update(body), account)
+                        event("cody_saved", bytes=len(self.characters.cody(account)))
                     except ValueError as error:
                         event("cody_rejected", detail=str(error))
                 elif identifier == CS_MSN_BLOCKED_LIST and logged_in:
@@ -322,7 +415,7 @@ class LabServer:
                     # cargando hasta recibir 554 (receptor 0x005e0e12). Ruta de fallo: completa el paso.
                     _, requested_name = decode_msn_charinfo_request(body)
                     self.event("msn_charinfo", name=requested_name.split(b"\0", 1)[0].decode("latin-1"))
-                    await send(SC_MSN_CHARINFO, character_info(self.characters, requested_name))
+                    await send(SC_MSN_CHARINFO, character_info(self.characters, requested_name, self.characters.account_by_name(requested_name) or account))
                 elif identifier == CS_GENERIC_GUILD and logged_in and len(body) == 21 and body[0] == GENERIC_GUILD_NEWFAM_INFO:
                     # NetComponent_RequestNewFamInfo: el cliente espera 471 para seguir cargando.
                     await send(SC_GENERIC_GUILD, encode_newfam_info_none(body))
@@ -353,14 +446,14 @@ class LabServer:
                 elif identifier == 0x387:
                     break
                 elif identifier == shop.CS_ITEM_BUY and logged_in:
-                    starter_uids = {uid for uid, _ in body_starter_items(self.characters)}
-                    reply, detail = shop.buy(self.characters, self.item_prices, body)
+                    starter_uids = {uid for uid, _ in body_starter_items(self.characters, account)}
+                    reply, detail = shop.buy(self.characters, self.item_prices, body, account)
                     event("item_buy", **detail)
                     if self.log:
                         shop.append_log(self.log.parent / "compras.log", detail)
                     if detail.get('result') == 'comprado' and detail.get('item_type') == 8:
                         # El nuevo cuerpo no puede llegar al inventario sin ropa para su preview.
-                        starters = [inventory_record(uid, sn) for uid, sn in body_starter_items(self.characters) if uid not in starter_uids]
+                        starters = [inventory_record(uid, sn) for uid, sn in body_starter_items(self.characters, account) if uid not in starter_uids]
                         if starters:
                             await send(17, bytes((len(starters),)) + b''.join(starters))
                             event('body_starter_clothing_sent', count=len(starters), avatar_class=detail.get('avatar_class'))
@@ -377,6 +470,8 @@ class LabServer:
         except Exception as error:
             event("server_error", detail=str(error), traceback=traceback.format_exc(), last_received=last_received, last_sent=last_sent)
         finally:
+            if account is not None and self.online.get(account) is writer:
+                del self.online[account]
             if bot_task is not None:
                 bot_task.cancel()
                 await bot_task
@@ -401,18 +496,35 @@ async def run(args):
     bkg_hosts = ()
     if args.media_root:
         bkg_hosts = (f"127.0.0.1:{args.bkg_port}",)
-    implementation = LabServer(args.registry, args.game_port, args.log, args.database, args.layout, bkg_hosts, TUTORIAL_CLEARED_IDS if args.tutorials == "skip" else (), music_catalog, room_stage=args.room_stage, room_theme=args.room_theme, tutorial_replay=args.tutorials == "replay")
+    config, accounts, bind = None, None, "127.0.0.1"
+    if args.config:
+        from server_config import load
+        from accounts import AccountStore
+        config = load(args.config)
+        if config["mode"] == "public":
+            bind = config["bind_address"]
+            args.port, args.game_port, args.bkg_port = config["login_port"], config["game_port"], config["bkg_port"]
+            args.database = config["characters_database"]
+            args.database.parent.mkdir(parents=True, exist_ok=True)
+            accounts = AccountStore(config["accounts_database"], config["password_transform"])
+            # La musica nunca se sirve a Internet: cada jugador usa su copia local en 127.0.0.1.
+            bkg_hosts = (f"127.0.0.1:{args.bkg_port}",)
+        else:
+            config = None
+    implementation = LabServer(args.registry, args.game_port, args.log, args.database, args.layout, bkg_hosts, TUTORIAL_CLEARED_IDS if args.tutorials == "skip" else (), music_catalog, room_stage=args.room_stage, room_theme=args.room_theme, tutorial_replay=args.tutorials == "replay", config=config, accounts=accounts)
+    ports = {"both": (args.port, args.game_port), "login": (args.port,), "game": (args.game_port,)}[args.role]
     servers = []
     try:
-        if args.media_root:
+        if args.media_root and args.role != "login":
             bkg = BkgHttpServer(args.media_root, implementation.event)
             http_server = await asyncio.start_server(bkg.handle, "127.0.0.1", args.bkg_port)
             servers.append(http_server)
             implementation.event("listening", address="127.0.0.1", port=args.bkg_port, scope="bkg-http", directory=str(bkg.directory), exists=bkg.directory.is_dir())
-        for port in dict.fromkeys((args.port, args.game_port)):
-            server = await asyncio.start_server(implementation.handle, "127.0.0.1", port)
+        for port in dict.fromkeys(ports):
+            server = await asyncio.start_server(implementation.handle, bind, port)
             servers.append(server)
-            implementation.event("listening", address="127.0.0.1", port=port, scope="prototype-character-bootstrap", build=BUILD, log_bodies=os.environ.get("LOVERITMO_LOG_BODIES") == "1")
+            scope = ("login-server" if port == args.port else "game-server") if implementation.public else "prototype-character-bootstrap"
+            implementation.event("listening", address=bind, port=port, scope=scope, build=BUILD, log_bodies=os.environ.get("LOVERITMO_LOG_BODIES") == "1")
         await asyncio.gather(*(server.serve_forever() for server in servers))
     finally:
         for server in servers:
@@ -421,6 +533,8 @@ async def run(args):
         implementation.characters.close()
         implementation.tutorials.close()
         implementation.results.close()
+        if accounts is not None:
+            accounts.close()
 
 
 def main():
@@ -437,6 +551,8 @@ def main():
     parser.add_argument("--layout", type=parse_channel_layout, default=os.environ.get("LOVERITMO_LAYOUT") or None, help="categoria:cantidad separadas por coma (ej. 1:1,2:2) o 'all' para probar las categorias 1..20")
     parser.add_argument("--room-stage", choices=("info", "full"), default=os.environ.get("LOVERITMO_ROOM_STAGE") or "full", help="full: sala con jugador, duenio y configuracion musical; info: solo informacion basica para diagnostico")
     parser.add_argument("--room-theme", type=int, default=int(os.environ["LOVERITMO_ROOM_THEME"]) if os.environ.get("LOVERITMO_ROOM_THEME", "").isdigit() else None, help="Identificador (WaitingRoomThemeTable) que se envia en SC_SEND_ROOMINFO; consulta los validos con dump_room_themes.py")
+    parser.add_argument("--config", type=Path, help="server.json del servidor privado (mode public: cuentas reales y escucha en bind_address)")
+    parser.add_argument("--role", choices=("both", "login", "game"), default="both", help="Puertos a abrir en este proceso: login server, game server o ambos")
     args = parser.parse_args()
     asyncio.run(run(args))
 

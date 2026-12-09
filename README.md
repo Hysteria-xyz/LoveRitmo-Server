@@ -21,6 +21,10 @@ Ejecutable original admitido (SHA-256):
 
 Conservar las rutas originales después de preparar los recursos: los enlaces locales dependen de ellas. No hace falta abrir puertos. Si ya hay otro laboratorio usando 16101, 16102 o 16180, cerrarlo antes de iniciar esta copia.
 
+## Servidor privado
+
+Para jugar con otras personas, cada una con su propia instalación, consulta [SERVIDOR.md](SERVIDOR.md): login server, game server, cuentas y seguridad.
+
 ## Límites conocidos
 
 Esta publicación es una vista previa experimental del código, no una demo garantizada sin errores. La recuperación automática solo acepta audio cuyo encabezado pueda reconstruirse con recursos de la propia instalación y que FFmpeg valide. Algunas canciones y el tutorial pueden no recuperarse. Los archivos de audio recuperados manualmente en el laboratorio de desarrollo NO están incluidos. No se promete la misma cobertura musical.

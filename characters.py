@@ -101,6 +101,16 @@ class CharacterStore:
         with self.connection:
             self.connection.execute("INSERT INTO character_cody(account, text) VALUES (?, ?) ON CONFLICT(account) DO UPDATE SET text=excluded.text", (account, text))
 
+    def account_by_name(self, name):
+        """Cuenta cuyo personaje se llama asi (sin distinguir mayusculas), o None."""
+        wanted = bytes(name).split(b"\0", 1)[0].strip().upper()
+        if not wanted:
+            return None
+        for account, creation in self.connection.execute("SELECT account, creation FROM characters"):
+            if bytes(creation[:20]).split(b"\0", 1)[0].strip().upper() == wanted:
+                return account
+        return None
+
     def get(self, account=1):
         row = self.connection.execute("SELECT creation FROM characters WHERE account = ?", (account,)).fetchone()
         return row[0] if row else None

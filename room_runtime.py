@@ -23,7 +23,8 @@ def encode_chat(body, character_name):
 
 
 class RoomSession:
-    def __init__(self, catalog, mode=1, songs_path=None, character_name=b"Jugador", level=1, results=None, experience=1, room_name=b"Sala local", password=bytes(8), theme_id=0, bot_count=0, bot_profiles=None):
+    def __init__(self, catalog, mode=1, songs_path=None, character_name=b"Jugador", level=1, results=None, experience=1, room_name=b"Sala local", password=bytes(8), theme_id=0, bot_count=0, bot_profiles=None, account=1):
+        self.account = account
         path = songs_path or Path(__file__).parent / "evidence" / "songs.json"
         songs = json.loads(path.read_text(encoding="utf-8"))
         from bots import validate_settings
@@ -134,7 +135,7 @@ class RoomSession:
             players.extend(record)
         self.final_result = bytes(header + players)
         if self.results is not None:
-            self.results.save(self.match_id, self.song_id, self.mode, self.score, self.judgements)
+            self.results.save(self.match_id, self.song_id, self.mode, self.score, self.judgements, self.account)
         self.started = False
         return self.final_result
 

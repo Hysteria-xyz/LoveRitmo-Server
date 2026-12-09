@@ -17,3 +17,4 @@ data/*
 *.spak
 *.slk
 *.zip
+server.json

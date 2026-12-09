@@ -84,3 +84,27 @@ class BkgHttpServer:
                 await writer.wait_closed()
             except (ConnectionError, OSError):
                 pass
+
+
+def main():
+    """Servidor local de musica para el modo cliente: solo 127.0.0.1, nunca accesible desde fuera."""
+    import argparse
+    import json
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--catalog", type=Path, default=Path(__file__).resolve().parent / "data" / "music-catalog.json")
+    parser.add_argument("--port", type=int, default=16180)
+    args = parser.parse_args()
+    media_root = json.loads(args.catalog.read_text(encoding="utf-8-sig"))["media_root"]
+    server = BkgHttpServer(media_root, lambda kind, **fields: print(json.dumps({"event": kind, **fields}), flush=True))
+
+    async def serve():
+        listener = await asyncio.start_server(server.handle, "127.0.0.1", args.port)
+        print(json.dumps({"event": "listening", "address": "127.0.0.1", "port": args.port, "scope": "bkg-http-local"}), flush=True)
+        async with listener:
+            await listener.serve_forever()
+
+    asyncio.run(serve())
+
+
+if __name__ == "__main__":
+    main()
