@@ -1,0 +1,110 @@
+[
+  {
+    "address": 7333975,
+    "value": 556,
+    "description": "Timeline normal: origin=(reference_width-516)/2=20, update",
+    "before": "d98198050000"
+  },
+  {
+    "address": 7334065,
+    "value": 556,
+    "description": "Timing normal: paired origin=reference_width/2+2.5=280.5, update",
+    "before": "d98198050000"
+  },
+  {
+    "address": 7336573,
+    "value": 556,
+    "description": "Timeline normal: origin=(reference_width-516)/2=20, constructor",
+    "before": "d98098050000"
+  },
+  {
+    "address": 7337372,
+    "value": 556,
+    "description": "Timing normal: paired origin=reference_width/2+2.5=280.5, constructor",
+    "before": "d98098050000"
+  },
+  {
+    "address": 7338710,
+    "value": 556,
+    "description": "Timing normal: paired origin=reference_width/2+2.5=280.5, second constructor",
+    "before": "d98098050000"
+  },
+  {
+    "address": 7357195,
+    "value": 556,
+    "description": "Timeline jump: origin=(reference_width-516)/2=20, update",
+    "before": "d98098050000"
+  },
+  {
+    "address": 7357283,
+    "value": 556,
+    "description": "Timing jump: paired origin=reference_width/2+2.5=280.5, update",
+    "before": "d98098050000"
+  },
+  {
+    "address": 7358686,
+    "value": 556,
+    "description": "Timeline jump offset 0: origin=(reference_width-516)/2=20",
+    "before": "d98098050000"
+  },
+  {
+    "address": 7358715,
+    "value": 556,
+    "description": "Timeline jump offset 64: origin=(reference_width-516)/2+64",
+    "before": "d98098050000"
+  },
+  {
+    "address": 7358750,
+    "value": 556,
+    "description": "Timeline jump offset 128: origin=(reference_width-516)/2+128",
+    "before": "d98098050000"
+  },
+  {
+    "address": 7358785,
+    "value": 556,
+    "description": "Timeline jump offset 192: origin=(reference_width-516)/2+192",
+    "before": "d98098050000"
+  },
+  {
+    "address": 7360468,
+    "value": 556,
+    "description": "Timeline jump: origin=(reference_width-516)/2=20, constructor",
+    "before": "d98098050000"
+  },
+  {
+    "address": 7361557,
+    "value": 556,
+    "description": "Timing jump: paired origin=reference_width/2+2.5=280.5, constructor",
+    "before": "d98098050000"
+  },
+  {
+    "address": 7362968,
+    "value": 556,
+    "description": "Timing jump: paired origin=reference_width/2+2.5=280.5, second constructor",
+    "before": "d98098050000"
+  },
+  {
+    "address": 7346200,
+    "value": 1024,
+    "description": "Timeline normal: intrinsic sprite width=reference_width*0.25=256, retain original internal scale",
+    "before": "d98098050000"
+  },
+  {
+    "address": 7347358,
+    "value": 1024,
+    "description": "Space timeline normal: intrinsic sprite width=reference_width*0.25=256",
+    "before": "d98098050000"
+  },
+  {
+    "address": 7369730,
+    "value": 1024,
+    "description": "Timeline jump: intrinsic sprite width, retain original internal scale",
+    "before": "d98098050000"
+  },
+  {
+    "address": 7370624,
+    "value": 1024,
+    "description": "Space timeline jump: intrinsic sprite width=reference_width*0.25=256",
+    "before": "d98098050000"
+  }
+]

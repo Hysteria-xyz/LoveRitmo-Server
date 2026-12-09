@@ -1,0 +1,91 @@
+import argparse
+import hashlib
+import json
+from pathlib import Path
+
+import pefile
+
+
+ORIGINAL_SHA256 = "c9d6f39b0cd6d41cafea6f6cac479cdd3bc38b706c915c68a2adfa165e788803"
+
+
+def patch(original, destination, resolution=None):
+    original = original.resolve(strict=True)
+    destination = destination.resolve(strict=True)
+    if original == destination or original.samefile(destination):
+        raise ValueError("Refusing to modify the original executable")
+    data = original.read_bytes()
+    if hashlib.sha256(data).hexdigest() != ORIGINAL_SHA256:
+        raise ValueError("Unsupported executable build")
+    output = bytearray(data)
+    image = pefile.PE(data=data, fast_load=True)
+    address = 0x005db1bb
+    offset = image.get_offset_from_rva(address - image.OPTIONAL_HEADER.ImageBase)
+    expected = bytes.fromhex("8b442408894634")
+    replacement = bytes.fromhex("c7463404000000")
+    if data[offset:offset + len(expected)] != expected:
+        raise ValueError("Login-mode constructor instructions do not match")
+    output[offset:offset + len(expected)] = replacement
+    changes = [{"address": hex(address), "file_offset": offset, "before": expected.hex(), "after": replacement.hex(), "meaning": "Set NetComponent_LoginDirect mode field at this+0x34 to existing laboratory mode 4"}]
+    for server in ("216.177.209.145", "216.177.209.20", "211.54.74.42"):
+        pattern = server.encode("utf-16le") + b"\0\0"
+        if data.count(pattern) != 1:
+            raise ValueError(f"Expected exactly one UTF-16 default endpoint: {server}")
+        position = data.index(pattern)
+        local = ("127.0.0.1".encode("utf-16le") + b"\0\0").ljust(len(pattern), b"\0")
+        output[position:position + len(pattern)] = local
+        changes.append({"file_offset": position, "before": pattern.hex(), "after": local.hex(), "meaning": "Replace built-in default endpoint with loopback, preserving byte length"})
+    from display_adapter import load_settings, SIZES
+    from hud_wide_patch import install
+    resolution = resolution or load_settings(Path(__file__).parent)['resolution']
+    if resolution not in SIZES:
+        raise ValueError('Resolucion no admitida')
+    base_output = bytes(output)
+    variants = {'original': (base_output, {'resolution_key':'original','resolution':[1024,768],'layout':'original'})}
+    for key in ('720p','1080p'):
+        wide, details = install(base_output,SIZES[key])
+        details['resolution_key']=key
+        variants[key]=(wide,details)
+    output, display = variants[resolution]
+    fingerprint = hashlib.sha256(output).hexdigest()
+    existing = hashlib.sha256(destination.read_bytes()).hexdigest()
+    recognized = {ORIGINAL_SHA256,
+        '2e6ff12c399e622865dc2e325725699eef1634b4d1b24688ca8383ed0b5c1a8e',
+        # Prior display builds, retained for reversible upgrade.
+        'fade22d403425ae41d9696f529a4f5b8f952e029a8eaa810008e92b55c107c26',
+        '61057ba0ac1170b6a9a4ada5280492f39e6888f220e611650458e6c481df724c',
+        '82116205675c4b6a5b5d83bc61afa1c689c915ac7b9ea55e1c5a907d8fe1182c',
+
+        'e4b5774679846be74769037ab5b578d2632a398a3d5d3201d5c91e576196e67a',
+        'a17b84eb238709feaba8adf09c06cdf521e2721f02e140fbf0ebca6096c01592',
+        '4f0d30cc9a8696ec4a39ece6d4b7b334b3bb37b2361026d14247a24ac4bdb8ef',
+        '75f0b46c495ff0ab9c8514acf9add73ec8803e1c028fb233d01b546ba402248a',
+        'eac095f7303c2dbf032b547b87ff427d2ff1b49e25a26dd0d8a5f883e27ae755',
+        '06da8b16252474f9b8d0fcc12623cedb73e051b2aabe2861e57c7a5c222353e3',
+        '9035e10d51693611edb70e9aa2fb647793517de41e9103a6a0400e58fe40ee18'} | {hashlib.sha256(value[0]).hexdigest() for value in variants.values()}
+    if existing not in recognized:
+        raise ValueError("Destination contains unrecognized modifications")
+    if existing != fingerprint:
+        destination.write_bytes(output)
+    manifest = {"original": str(original), "destination": str(destination), "original_sha256": ORIGINAL_SHA256, "patched_sha256": fingerprint, "changes": changes, "limits": ["Laboratory-only copy. Original executable bytes are unchanged.", "Only the existing login mode and built-in default server addresses are changed.", "This does not implement character data, lobby, rooms, gameplay or anti-cheat functionality.", "Resources remain local and retain their original formats."]}
+    manifest['display'] = display
+    manifest['limits'][1] = 'Local login/endpoints plus selected, reversible display profile.'
+    manifest_path = destination.with_suffix(".lab-patch.json")
+    manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    return manifest
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("original", type=Path)
+    parser.add_argument("copy", type=Path)
+    parser.add_argument("--manifest", type=Path)
+    args = parser.parse_args()
+    manifest = patch(args.original, args.copy)
+    if args.manifest:
+        args.manifest.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    print(json.dumps({"patched_sha256": manifest["patched_sha256"], "changes": len(manifest["changes"]), "original_modified": False}))
+
+
+if __name__ == "__main__":
+    main()

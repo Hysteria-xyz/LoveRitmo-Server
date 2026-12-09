@@ -1,0 +1,18 @@
+[
+  {
+    "address": 7283682,
+    "before": "dc05c895ac00",
+    "value": 382,
+    "anchor": "center",
+    "precision": "double",
+    "description": "Combo X = logical_width - 130; original expression logical_width/2 + constant"
+  },
+  {
+    "address": 7283697,
+    "before": "dc25b895ac00",
+    "value": 244,
+    "anchor": "fixed",
+    "precision": "double",
+    "description": "Combo Y = 768/2 - 244 = 140, below top-right score"
+  }
+]

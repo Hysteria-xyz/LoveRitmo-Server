@@ -1,0 +1,38 @@
+[
+  {
+    "address": 7327401,
+    "before": "d98098050000",
+    "value": 556,
+    "description": "Normal/Jump arrow sequence X=reference_width/2-193.5+2=86.5; preserve 66.5 offset relative to timeline X20"
+  },
+  {
+    "address": 7350900,
+    "before": "d98098050000",
+    "value": 556,
+    "description": "Normal/Jump arrow sequence X=reference_width/2-193.5+2=86.5; preserve 66.5 offset relative to timeline X20"
+  },
+  {
+    "address": 7334000,
+    "before": "d9819c050000",
+    "value": 560,
+    "description": "Move timing viewport up104 logical units: live1080p observation with768 placed wave below arrow track. Preserve camera and uniform viewport scaling."
+  },
+  {
+    "address": 7336564,
+    "before": "d9809c050000",
+    "value": 560,
+    "description": "Move timing viewport up104 logical units: live1080p observation with768 placed wave below arrow track. Preserve camera and uniform viewport scaling."
+  },
+  {
+    "address": 7357228,
+    "before": "d9809c050000",
+    "value": 560,
+    "description": "Move timing viewport up104 logical units: live1080p observation with768 placed wave below arrow track. Preserve camera and uniform viewport scaling."
+  },
+  {
+    "address": 7360459,
+    "before": "d9809c050000",
+    "value": 560,
+    "description": "Move timing viewport up104 logical units: live1080p observation with768 placed wave below arrow track. Preserve camera and uniform viewport scaling."
+  }
+]

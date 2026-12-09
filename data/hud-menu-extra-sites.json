@@ -1,0 +1,100 @@
+[
+  {
+    "address": 4262763,
+    "before": "d90578d3ac00",
+    "value": 301.0,
+    "anchor": "center",
+    "description": "Shared chat root destinations across compact, medium, expanded and mode transitions"
+  },
+  {
+    "address": 4268047,
+    "before": "d90578d3ac00",
+    "value": 301.0,
+    "anchor": "center",
+    "description": "Shared chat root destinations across compact, medium, expanded and mode transitions"
+  },
+  {
+    "address": 4268476,
+    "before": "d90578d3ac00",
+    "value": 301.0,
+    "anchor": "center",
+    "description": "Shared chat root destinations across compact, medium, expanded and mode transitions"
+  },
+  {
+    "address": 4269446,
+    "before": "d90578d3ac00",
+    "value": 301.0,
+    "anchor": "center",
+    "description": "Shared chat root destinations across compact, medium, expanded and mode transitions"
+  },
+  {
+    "address": 4269974,
+    "before": "d90578d3ac00",
+    "value": 301.0,
+    "anchor": "center",
+    "description": "Shared chat root destinations across compact, medium, expanded and mode transitions"
+  },
+  {
+    "address": 4269390,
+    "before": "d90530d4ac00",
+    "value": 730.0,
+    "anchor": "center",
+    "description": "Shared chat floating adjacent control follows chat root"
+  },
+  {
+    "address": 4269918,
+    "before": "d90530d4ac00",
+    "value": 730.0,
+    "anchor": "center",
+    "description": "Shared chat floating adjacent control follows chat root"
+  },
+  {
+    "address": 4270448,
+    "before": "d90530d4ac00",
+    "value": 730.0,
+    "anchor": "center",
+    "description": "Shared chat floating adjacent control follows chat root"
+  },
+  {
+    "address": 4270997,
+    "before": "d90530d4ac00",
+    "value": 730.0,
+    "anchor": "center",
+    "description": "Shared chat floating adjacent control follows chat root"
+  },
+  {
+    "address": 5764601,
+    "before": "d9053cbaac00",
+    "value": 728.0,
+    "anchor": "right",
+    "description": "Waiting room play/game-control parent position in default and club factories"
+  },
+  {
+    "address": 5821077,
+    "before": "d9053cbaac00",
+    "value": 728.0,
+    "anchor": "right",
+    "description": "Waiting room play/game-control parent position in default and club factories"
+  },
+  {
+    "address": 5821124,
+    "before": "d9053cbaac00",
+    "value": 728.0,
+    "anchor": "right",
+    "description": "Waiting room play/game-control parent position in default and club factories"
+  },
+  {
+    "address": 5764868,
+    "before": "d9050cc1ac00",
+    "value": 886.0,
+    "anchor": "right",
+    "description": "Waiting room spectator list parent in default and club factories"
+  },
+  {
+    "address": 5821403,
+    "before": "d9050cc1ac00",
+    "value": 886.0,
+    "anchor": "right",
+    "description": "Waiting room spectator list parent in default and club factories"
+  }
+]

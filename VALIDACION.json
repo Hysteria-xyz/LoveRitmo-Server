@@ -1,0 +1,27 @@
+{
+  "date": "2026-12-07",
+  "kind": "source-preview",
+  "game_assets_included": false,
+  "user_data_included": false,
+  "checks": {
+    "distribution_unit_tests": 3,
+    "python_syntax": "passed",
+    "powershell_syntax": "passed",
+    "fresh_catalog_items": 17680,
+    "body_forms": 8,
+    "audio_files_validated": 111,
+    "audio_files_unrecovered": 6,
+    "playable_song_entries": 221,
+    "protocol_contracts": 446,
+    "local_server_ports": "three listening in isolated smoke test",
+    "room_initialization": "passed",
+    "tk_launcher_construction": "passed"
+  },
+  "limits": [
+    "Tested on development Windows PC with clean data, not on another physical PC.",
+    "No full gameplay regression for this distribution.",
+    "Python and FFmpeg required; this is not a standalone bundled executable.",
+    "Tutorial audio and five other music files were not reconstructed.",
+    "Existing gameplay/server/HUD limitations remain."
+  ]
+}

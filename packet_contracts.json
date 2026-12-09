@@ -1,0 +1,2244 @@
+{
+  "packets": [
+    {
+      "id": 601,
+      "name": "packet_601",
+      "transform_selector": 4294967295
+    },
+    {
+      "id": 603,
+      "name": "CS_LOGIN_DIRECT",
+      "transform_selector": 4294967295
+    },
+    {
+      "id": 604,
+      "name": "SC_LOGIN_RESULT",
+      "transform_selector": 4294967295
+    },
+    {
+      "id": 605,
+      "name": "packet_605",
+      "transform_selector": 4294967295
+    },
+    {
+      "id": 610,
+      "name": "packet_610",
+      "transform_selector": 4294967295
+    },
+    {
+      "id": 611,
+      "name": "packet_611",
+      "transform_selector": 4294967295
+    },
+    {
+      "id": 500,
+      "name": "packet_500",
+      "transform_selector": 1
+    },
+    {
+      "id": 501,
+      "name": "packet_501",
+      "transform_selector": 1
+    },
+    {
+      "id": 502,
+      "name": "packet_502",
+      "transform_selector": 1
+    },
+    {
+      "id": 504,
+      "name": "packet_504",
+      "transform_selector": 1
+    },
+    {
+      "id": 505,
+      "name": "packet_505",
+      "transform_selector": 1
+    },
+    {
+      "id": 506,
+      "name": "packet_506",
+      "transform_selector": 1
+    },
+    {
+      "id": 507,
+      "name": "packet_507",
+      "transform_selector": 1
+    },
+    {
+      "id": 508,
+      "name": "packet_508",
+      "transform_selector": 1
+    },
+    {
+      "id": 509,
+      "name": "packet_509",
+      "transform_selector": 1
+    },
+    {
+      "id": 510,
+      "name": "packet_510",
+      "transform_selector": 1
+    },
+    {
+      "id": 511,
+      "name": "packet_511",
+      "transform_selector": 1
+    },
+    {
+      "id": 512,
+      "name": "packet_512",
+      "transform_selector": 1
+    },
+    {
+      "id": 513,
+      "name": "packet_513",
+      "transform_selector": 1
+    },
+    {
+      "id": 514,
+      "name": "packet_514",
+      "transform_selector": 1
+    },
+    {
+      "id": 515,
+      "name": "packet_515",
+      "transform_selector": 1
+    },
+    {
+      "id": 516,
+      "name": "packet_516",
+      "transform_selector": 1
+    },
+    {
+      "id": 517,
+      "name": "packet_517",
+      "transform_selector": 1
+    },
+    {
+      "id": 518,
+      "name": "packet_518",
+      "transform_selector": 1
+    },
+    {
+      "id": 519,
+      "name": "packet_519",
+      "transform_selector": 1
+    },
+    {
+      "id": 520,
+      "name": "packet_520",
+      "transform_selector": 1
+    },
+    {
+      "id": 521,
+      "name": "packet_521",
+      "transform_selector": 1
+    },
+    {
+      "id": 522,
+      "name": "packet_522",
+      "transform_selector": 1
+    },
+    {
+      "id": 523,
+      "name": "packet_523",
+      "transform_selector": 1
+    },
+    {
+      "id": 524,
+      "name": "packet_524",
+      "transform_selector": 1
+    },
+    {
+      "id": 525,
+      "name": "packet_525",
+      "transform_selector": 1
+    },
+    {
+      "id": 526,
+      "name": "packet_526",
+      "transform_selector": 1
+    },
+    {
+      "id": 527,
+      "name": "packet_527",
+      "transform_selector": 1
+    },
+    {
+      "id": 528,
+      "name": "packet_528",
+      "transform_selector": 1
+    },
+    {
+      "id": 529,
+      "name": "packet_529",
+      "transform_selector": 1
+    },
+    {
+      "id": 530,
+      "name": "packet_530",
+      "transform_selector": 1
+    },
+    {
+      "id": 531,
+      "name": "packet_531",
+      "transform_selector": 1
+    },
+    {
+      "id": 532,
+      "name": "packet_532",
+      "transform_selector": 1
+    },
+    {
+      "id": 534,
+      "name": "packet_534",
+      "transform_selector": 1
+    },
+    {
+      "id": 535,
+      "name": "packet_535",
+      "transform_selector": 1
+    },
+    {
+      "id": 536,
+      "name": "packet_536",
+      "transform_selector": 1
+    },
+    {
+      "id": 537,
+      "name": "packet_537",
+      "transform_selector": 1
+    },
+    {
+      "id": 538,
+      "name": "packet_538",
+      "transform_selector": 1
+    },
+    {
+      "id": 539,
+      "name": "packet_539",
+      "transform_selector": 1
+    },
+    {
+      "id": 540,
+      "name": "packet_540",
+      "transform_selector": 1
+    },
+    {
+      "id": 541,
+      "name": "packet_541",
+      "transform_selector": 1
+    },
+    {
+      "id": 542,
+      "name": "packet_542",
+      "transform_selector": 1
+    },
+    {
+      "id": 543,
+      "name": "packet_543",
+      "transform_selector": 1
+    },
+    {
+      "id": 544,
+      "name": "packet_544",
+      "transform_selector": 1
+    },
+    {
+      "id": 545,
+      "name": "packet_545",
+      "transform_selector": 1
+    },
+    {
+      "id": 546,
+      "name": "packet_546",
+      "transform_selector": 1
+    },
+    {
+      "id": 547,
+      "name": "packet_547",
+      "transform_selector": 1
+    },
+    {
+      "id": 548,
+      "name": "packet_548",
+      "transform_selector": 1
+    },
+    {
+      "id": 549,
+      "name": "packet_549",
+      "transform_selector": 1
+    },
+    {
+      "id": 550,
+      "name": "packet_550",
+      "transform_selector": 1
+    },
+    {
+      "id": 551,
+      "name": "packet_551",
+      "transform_selector": 1
+    },
+    {
+      "id": 552,
+      "name": "packet_552",
+      "transform_selector": 1
+    },
+    {
+      "id": 553,
+      "name": "CS_MSN_CHARINFO",
+      "transform_selector": 1
+    },
+    {
+      "id": 554,
+      "name": "SC_MSN_CHARINFO",
+      "transform_selector": 1
+    },
+    {
+      "id": 555,
+      "name": "packet_555",
+      "transform_selector": 1
+    },
+    {
+      "id": 556,
+      "name": "packet_556",
+      "transform_selector": 1
+    },
+    {
+      "id": 557,
+      "name": "packet_557",
+      "transform_selector": 1
+    },
+    {
+      "id": 558,
+      "name": "packet_558",
+      "transform_selector": 1
+    },
+    {
+      "id": 901,
+      "name": "packet_901",
+      "transform_selector": 1
+    },
+    {
+      "id": 902,
+      "name": "packet_902",
+      "transform_selector": 1
+    },
+    {
+      "id": 903,
+      "name": "packet_903",
+      "transform_selector": 1
+    },
+    {
+      "id": 1,
+      "name": "packet_1",
+      "transform_selector": 1
+    },
+    {
+      "id": 2,
+      "name": "SC_LOGIN",
+      "transform_selector": 1
+    },
+    {
+      "id": 3,
+      "name": "CS_REQ_SVRLIST",
+      "transform_selector": 1
+    },
+    {
+      "id": 4,
+      "name": "SC_SEND_SVRLIST",
+      "transform_selector": 1
+    },
+    {
+      "id": 5,
+      "name": "packet_5",
+      "transform_selector": 1
+    },
+    {
+      "id": 6,
+      "name": "SC_GAMELOGIN",
+      "transform_selector": 1
+    },
+    {
+      "id": 7,
+      "name": "packet_7",
+      "transform_selector": 1
+    },
+    {
+      "id": 8,
+      "name": "packet_8",
+      "transform_selector": 1
+    },
+    {
+      "id": 9,
+      "name": "packet_9",
+      "transform_selector": 1
+    },
+    {
+      "id": 10,
+      "name": "packet_10",
+      "transform_selector": 1
+    },
+    {
+      "id": 11,
+      "name": "packet_11",
+      "transform_selector": 1
+    },
+    {
+      "id": 12,
+      "name": "packet_12",
+      "transform_selector": 1
+    },
+    {
+      "id": 13,
+      "name": "packet_13",
+      "transform_selector": 1
+    },
+    {
+      "id": 14,
+      "name": "packet_14",
+      "transform_selector": 1
+    },
+    {
+      "id": 15,
+      "name": "packet_15",
+      "transform_selector": 1
+    },
+    {
+      "id": 16,
+      "name": "packet_16",
+      "transform_selector": 1
+    },
+    {
+      "id": 17,
+      "name": "packet_17",
+      "transform_selector": 1
+    },
+    {
+      "id": 18,
+      "name": "packet_18",
+      "transform_selector": 1
+    },
+    {
+      "id": 19,
+      "name": "packet_19",
+      "transform_selector": 1
+    },
+    {
+      "id": 20,
+      "name": "packet_20",
+      "transform_selector": 1
+    },
+    {
+      "id": 21,
+      "name": "packet_21",
+      "transform_selector": 1
+    },
+    {
+      "id": 22,
+      "name": "packet_22",
+      "transform_selector": 1
+    },
+    {
+      "id": 23,
+      "name": "packet_23",
+      "transform_selector": 1
+    },
+    {
+      "id": 24,
+      "name": "packet_24",
+      "transform_selector": 1
+    },
+    {
+      "id": 26,
+      "name": "SC_CREATE_ROOM",
+      "transform_selector": 1
+    },
+    {
+      "id": 27,
+      "name": "packet_27",
+      "transform_selector": 1
+    },
+    {
+      "id": 28,
+      "name": "packet_28",
+      "transform_selector": 1
+    },
+    {
+      "id": 29,
+      "name": "packet_29",
+      "transform_selector": 1
+    },
+    {
+      "id": 25,
+      "name": "CS_CREATE_ROOM",
+      "transform_selector": 1
+    },
+    {
+      "id": 30,
+      "name": "packet_30",
+      "transform_selector": 1
+    },
+    {
+      "id": 31,
+      "name": "packet_31",
+      "transform_selector": 1
+    },
+    {
+      "id": 32,
+      "name": "packet_32",
+      "transform_selector": 1
+    },
+    {
+      "id": 33,
+      "name": "packet_33",
+      "transform_selector": 1
+    },
+    {
+      "id": 34,
+      "name": "SC_BROADCAST_JOIN_ROOM",
+      "transform_selector": 1
+    },
+    {
+      "id": 35,
+      "name": "packet_35",
+      "transform_selector": 1
+    },
+    {
+      "id": 36,
+      "name": "packet_36",
+      "transform_selector": 1
+    },
+    {
+      "id": 37,
+      "name": "packet_37",
+      "transform_selector": 1
+    },
+    {
+      "id": 38,
+      "name": "packet_38",
+      "transform_selector": 1
+    },
+    {
+      "id": 39,
+      "name": "SC_SEND_ROOMINFO",
+      "transform_selector": 1
+    },
+    {
+      "id": 40,
+      "name": "packet_40",
+      "transform_selector": 1
+    },
+    {
+      "id": 41,
+      "name": "packet_41",
+      "transform_selector": 1
+    },
+    {
+      "id": 42,
+      "name": "packet_42",
+      "transform_selector": 1
+    },
+    {
+      "id": 43,
+      "name": "packet_43",
+      "transform_selector": 1
+    },
+    {
+      "id": 44,
+      "name": "packet_44",
+      "transform_selector": 1
+    },
+    {
+      "id": 45,
+      "name": "packet_45",
+      "transform_selector": 1
+    },
+    {
+      "id": 46,
+      "name": "packet_46",
+      "transform_selector": 1
+    },
+    {
+      "id": 47,
+      "name": "packet_47",
+      "transform_selector": 1
+    },
+    {
+      "id": 48,
+      "name": "packet_48",
+      "transform_selector": 1
+    },
+    {
+      "id": 910,
+      "name": "CS_REQ_KEY",
+      "transform_selector": 0
+    },
+    {
+      "id": 911,
+      "name": "SC_INTERIMKEY",
+      "transform_selector": 0
+    },
+    {
+      "id": 912,
+      "name": "CS_INTERIMKEY",
+      "transform_selector": 0
+    },
+    {
+      "id": 913,
+      "name": "SC_SEND_KEY",
+      "transform_selector": 0
+    },
+    {
+      "id": 49,
+      "name": "packet_49",
+      "transform_selector": 1
+    },
+    {
+      "id": 50,
+      "name": "packet_50",
+      "transform_selector": 1
+    },
+    {
+      "id": 51,
+      "name": "packet_51",
+      "transform_selector": 1
+    },
+    {
+      "id": 52,
+      "name": "packet_52",
+      "transform_selector": 1
+    },
+    {
+      "id": 53,
+      "name": "packet_53",
+      "transform_selector": 1
+    },
+    {
+      "id": 54,
+      "name": "packet_54",
+      "transform_selector": 1
+    },
+    {
+      "id": 55,
+      "name": "packet_55",
+      "transform_selector": 1
+    },
+    {
+      "id": 56,
+      "name": "packet_56",
+      "transform_selector": 1
+    },
+    {
+      "id": 57,
+      "name": "packet_57",
+      "transform_selector": 1
+    },
+    {
+      "id": 58,
+      "name": "packet_58",
+      "transform_selector": 1
+    },
+    {
+      "id": 59,
+      "name": "packet_59",
+      "transform_selector": 1
+    },
+    {
+      "id": 60,
+      "name": "packet_60",
+      "transform_selector": 1
+    },
+    {
+      "id": 61,
+      "name": "packet_61",
+      "transform_selector": 1
+    },
+    {
+      "id": 66,
+      "name": "packet_66",
+      "transform_selector": 1
+    },
+    {
+      "id": 67,
+      "name": "packet_67",
+      "transform_selector": 1
+    },
+    {
+      "id": 68,
+      "name": "packet_68",
+      "transform_selector": 1
+    },
+    {
+      "id": 69,
+      "name": "packet_69",
+      "transform_selector": 1
+    },
+    {
+      "id": 70,
+      "name": "packet_70",
+      "transform_selector": 1
+    },
+    {
+      "id": 71,
+      "name": "packet_71",
+      "transform_selector": 1
+    },
+    {
+      "id": 72,
+      "name": "packet_72",
+      "transform_selector": 1
+    },
+    {
+      "id": 73,
+      "name": "packet_73",
+      "transform_selector": 1
+    },
+    {
+      "id": 74,
+      "name": "packet_74",
+      "transform_selector": 1
+    },
+    {
+      "id": 75,
+      "name": "packet_75",
+      "transform_selector": 1
+    },
+    {
+      "id": 80,
+      "name": "packet_80",
+      "transform_selector": 1
+    },
+    {
+      "id": 81,
+      "name": "packet_81",
+      "transform_selector": 1
+    },
+    {
+      "id": 82,
+      "name": "packet_82",
+      "transform_selector": 1
+    },
+    {
+      "id": 83,
+      "name": "packet_83",
+      "transform_selector": 1
+    },
+    {
+      "id": 84,
+      "name": "packet_84",
+      "transform_selector": 1
+    },
+    {
+      "id": 85,
+      "name": "packet_85",
+      "transform_selector": 1
+    },
+    {
+      "id": 86,
+      "name": "SC_BROADCAST_ROOMMASTER",
+      "transform_selector": 1
+    },
+    {
+      "id": 87,
+      "name": "packet_87",
+      "transform_selector": 1
+    },
+    {
+      "id": 88,
+      "name": "packet_88",
+      "transform_selector": 1
+    },
+    {
+      "id": 89,
+      "name": "packet_89",
+      "transform_selector": 1
+    },
+    {
+      "id": 90,
+      "name": "packet_90",
+      "transform_selector": 1
+    },
+    {
+      "id": 91,
+      "name": "packet_91",
+      "transform_selector": 1
+    },
+    {
+      "id": 92,
+      "name": "packet_92",
+      "transform_selector": 1
+    },
+    {
+      "id": 93,
+      "name": "packet_93",
+      "transform_selector": 1
+    },
+    {
+      "id": 94,
+      "name": "packet_94",
+      "transform_selector": 1
+    },
+    {
+      "id": 95,
+      "name": "packet_95",
+      "transform_selector": 1
+    },
+    {
+      "id": 96,
+      "name": "packet_96",
+      "transform_selector": 1
+    },
+    {
+      "id": 97,
+      "name": "packet_97",
+      "transform_selector": 1
+    },
+    {
+      "id": 98,
+      "name": "packet_98",
+      "transform_selector": 1
+    },
+    {
+      "id": 99,
+      "name": "packet_99",
+      "transform_selector": 1
+    },
+    {
+      "id": 100,
+      "name": "packet_100",
+      "transform_selector": 1
+    },
+    {
+      "id": 101,
+      "name": "packet_101",
+      "transform_selector": 1
+    },
+    {
+      "id": 102,
+      "name": "packet_102",
+      "transform_selector": 1
+    },
+    {
+      "id": 103,
+      "name": "packet_103",
+      "transform_selector": 1
+    },
+    {
+      "id": 104,
+      "name": "packet_104",
+      "transform_selector": 1
+    },
+    {
+      "id": 105,
+      "name": "packet_105",
+      "transform_selector": 1
+    },
+    {
+      "id": 106,
+      "name": "packet_106",
+      "transform_selector": 1
+    },
+    {
+      "id": 107,
+      "name": "packet_107",
+      "transform_selector": 1
+    },
+    {
+      "id": 108,
+      "name": "packet_108",
+      "transform_selector": 1
+    },
+    {
+      "id": 109,
+      "name": "CS_CHANGE_EQUIPCOMPOSITION",
+      "transform_selector": 1
+    },
+    {
+      "id": 110,
+      "name": "SC_CHANGE_EQUIPCOMPOSITION",
+      "transform_selector": 1
+    },
+    {
+      "id": 111,
+      "name": "packet_111",
+      "transform_selector": 1
+    },
+    {
+      "id": 112,
+      "name": "packet_112",
+      "transform_selector": 1
+    },
+    {
+      "id": 113,
+      "name": "packet_113",
+      "transform_selector": 1
+    },
+    {
+      "id": 114,
+      "name": "packet_114",
+      "transform_selector": 1
+    },
+    {
+      "id": 115,
+      "name": "packet_115",
+      "transform_selector": 1
+    },
+    {
+      "id": 116,
+      "name": "packet_116",
+      "transform_selector": 1
+    },
+    {
+      "id": 117,
+      "name": "packet_117",
+      "transform_selector": 1
+    },
+    {
+      "id": 118,
+      "name": "packet_118",
+      "transform_selector": 1
+    },
+    {
+      "id": 119,
+      "name": "packet_119",
+      "transform_selector": 1
+    },
+    {
+      "id": 120,
+      "name": "packet_120",
+      "transform_selector": 1
+    },
+    {
+      "id": 121,
+      "name": "packet_121",
+      "transform_selector": 1
+    },
+    {
+      "id": 122,
+      "name": "CS_ENTER_LOBBY",
+      "transform_selector": 1
+    },
+    {
+      "id": 123,
+      "name": "packet_123",
+      "transform_selector": 1
+    },
+    {
+      "id": 124,
+      "name": "packet_124",
+      "transform_selector": 1
+    },
+    {
+      "id": 125,
+      "name": "packet_125",
+      "transform_selector": 1
+    },
+    {
+      "id": 126,
+      "name": "packet_126",
+      "transform_selector": 1
+    },
+    {
+      "id": 127,
+      "name": "packet_127",
+      "transform_selector": 1
+    },
+    {
+      "id": 128,
+      "name": "packet_128",
+      "transform_selector": 1
+    },
+    {
+      "id": 129,
+      "name": "packet_129",
+      "transform_selector": 1
+    },
+    {
+      "id": 130,
+      "name": "packet_130",
+      "transform_selector": 1
+    },
+    {
+      "id": 131,
+      "name": "packet_131",
+      "transform_selector": 1
+    },
+    {
+      "id": 132,
+      "name": "packet_132",
+      "transform_selector": 1
+    },
+    {
+      "id": 133,
+      "name": "packet_133",
+      "transform_selector": 1
+    },
+    {
+      "id": 189,
+      "name": "packet_189",
+      "transform_selector": 1
+    },
+    {
+      "id": 194,
+      "name": "packet_194",
+      "transform_selector": 1
+    },
+    {
+      "id": 195,
+      "name": "packet_195",
+      "transform_selector": 1
+    },
+    {
+      "id": 196,
+      "name": "packet_196",
+      "transform_selector": 1
+    },
+    {
+      "id": 197,
+      "name": "packet_197",
+      "transform_selector": 1
+    },
+    {
+      "id": 198,
+      "name": "packet_198",
+      "transform_selector": 1
+    },
+    {
+      "id": 199,
+      "name": "packet_199",
+      "transform_selector": 1
+    },
+    {
+      "id": 200,
+      "name": "packet_200",
+      "transform_selector": 1
+    },
+    {
+      "id": 201,
+      "name": "packet_201",
+      "transform_selector": 1
+    },
+    {
+      "id": 202,
+      "name": "packet_202",
+      "transform_selector": 1
+    },
+    {
+      "id": 203,
+      "name": "CS_BKG_SERVERLIST",
+      "transform_selector": 1
+    },
+    {
+      "id": 204,
+      "name": "SC_BKG_SERVERLIST",
+      "transform_selector": 1
+    },
+    {
+      "id": 134,
+      "name": "packet_134",
+      "transform_selector": 1
+    },
+    {
+      "id": 135,
+      "name": "packet_135",
+      "transform_selector": 1
+    },
+    {
+      "id": 136,
+      "name": "packet_136",
+      "transform_selector": 1
+    },
+    {
+      "id": 137,
+      "name": "packet_137",
+      "transform_selector": 1
+    },
+    {
+      "id": 138,
+      "name": "packet_138",
+      "transform_selector": 1
+    },
+    {
+      "id": 139,
+      "name": "packet_139",
+      "transform_selector": 1
+    },
+    {
+      "id": 140,
+      "name": "packet_140",
+      "transform_selector": 1
+    },
+    {
+      "id": 141,
+      "name": "packet_141",
+      "transform_selector": 1
+    },
+    {
+      "id": 142,
+      "name": "packet_142",
+      "transform_selector": 1
+    },
+    {
+      "id": 143,
+      "name": "packet_143",
+      "transform_selector": 1
+    },
+    {
+      "id": 144,
+      "name": "packet_144",
+      "transform_selector": 1
+    },
+    {
+      "id": 145,
+      "name": "packet_145",
+      "transform_selector": 1
+    },
+    {
+      "id": 146,
+      "name": "packet_146",
+      "transform_selector": 1
+    },
+    {
+      "id": 147,
+      "name": "packet_147",
+      "transform_selector": 1
+    },
+    {
+      "id": 148,
+      "name": "packet_148",
+      "transform_selector": 1
+    },
+    {
+      "id": 149,
+      "name": "packet_149",
+      "transform_selector": 1
+    },
+    {
+      "id": 150,
+      "name": "packet_150",
+      "transform_selector": 1
+    },
+    {
+      "id": 151,
+      "name": "packet_151",
+      "transform_selector": 1
+    },
+    {
+      "id": 152,
+      "name": "packet_152",
+      "transform_selector": 1
+    },
+    {
+      "id": 153,
+      "name": "packet_153",
+      "transform_selector": 1
+    },
+    {
+      "id": 154,
+      "name": "packet_154",
+      "transform_selector": 1
+    },
+    {
+      "id": 155,
+      "name": "packet_155",
+      "transform_selector": 1
+    },
+    {
+      "id": 156,
+      "name": "packet_156",
+      "transform_selector": 1
+    },
+    {
+      "id": 157,
+      "name": "CS_REQ_MUSICDATA",
+      "transform_selector": 1
+    },
+    {
+      "id": 158,
+      "name": "SC_SEND_MUSICDATA",
+      "transform_selector": 1
+    },
+    {
+      "id": 159,
+      "name": "packet_159",
+      "transform_selector": 1
+    },
+    {
+      "id": 160,
+      "name": "packet_160",
+      "transform_selector": 1
+    },
+    {
+      "id": 161,
+      "name": "packet_161",
+      "transform_selector": 1
+    },
+    {
+      "id": 162,
+      "name": "packet_162",
+      "transform_selector": 1
+    },
+    {
+      "id": 163,
+      "name": "packet_163",
+      "transform_selector": 1
+    },
+    {
+      "id": 164,
+      "name": "packet_164",
+      "transform_selector": 1
+    },
+    {
+      "id": 165,
+      "name": "packet_165",
+      "transform_selector": 1
+    },
+    {
+      "id": 166,
+      "name": "packet_166",
+      "transform_selector": 1
+    },
+    {
+      "id": 167,
+      "name": "packet_167",
+      "transform_selector": 1
+    },
+    {
+      "id": 168,
+      "name": "packet_168",
+      "transform_selector": 1
+    },
+    {
+      "id": 169,
+      "name": "packet_169",
+      "transform_selector": 1
+    },
+    {
+      "id": 170,
+      "name": "packet_170",
+      "transform_selector": 1
+    },
+    {
+      "id": 171,
+      "name": "packet_171",
+      "transform_selector": 1
+    },
+    {
+      "id": 172,
+      "name": "packet_172",
+      "transform_selector": 1
+    },
+    {
+      "id": 173,
+      "name": "packet_173",
+      "transform_selector": 1
+    },
+    {
+      "id": 174,
+      "name": "packet_174",
+      "transform_selector": 1
+    },
+    {
+      "id": 175,
+      "name": "packet_175",
+      "transform_selector": 1
+    },
+    {
+      "id": 176,
+      "name": "packet_176",
+      "transform_selector": 1
+    },
+    {
+      "id": 177,
+      "name": "packet_177",
+      "transform_selector": 1
+    },
+    {
+      "id": 178,
+      "name": "packet_178",
+      "transform_selector": 1
+    },
+    {
+      "id": 179,
+      "name": "packet_179",
+      "transform_selector": 1
+    },
+    {
+      "id": 180,
+      "name": "packet_180",
+      "transform_selector": 1
+    },
+    {
+      "id": 181,
+      "name": "packet_181",
+      "transform_selector": 1
+    },
+    {
+      "id": 182,
+      "name": "packet_182",
+      "transform_selector": 1
+    },
+    {
+      "id": 183,
+      "name": "packet_183",
+      "transform_selector": 1
+    },
+    {
+      "id": 184,
+      "name": "packet_184",
+      "transform_selector": 1
+    },
+    {
+      "id": 185,
+      "name": "packet_185",
+      "transform_selector": 1
+    },
+    {
+      "id": 186,
+      "name": "packet_186",
+      "transform_selector": 1
+    },
+    {
+      "id": 187,
+      "name": "packet_187",
+      "transform_selector": 1
+    },
+    {
+      "id": 188,
+      "name": "packet_188",
+      "transform_selector": 1
+    },
+    {
+      "id": 300,
+      "name": "packet_300",
+      "transform_selector": 1
+    },
+    {
+      "id": 301,
+      "name": "packet_301",
+      "transform_selector": 1
+    },
+    {
+      "id": 306,
+      "name": "packet_306",
+      "transform_selector": 1
+    },
+    {
+      "id": 307,
+      "name": "packet_307",
+      "transform_selector": 1
+    },
+    {
+      "id": 308,
+      "name": "packet_308",
+      "transform_selector": 1
+    },
+    {
+      "id": 309,
+      "name": "packet_309",
+      "transform_selector": 1
+    },
+    {
+      "id": 310,
+      "name": "packet_310",
+      "transform_selector": 1
+    },
+    {
+      "id": 311,
+      "name": "packet_311",
+      "transform_selector": 1
+    },
+    {
+      "id": 312,
+      "name": "packet_312",
+      "transform_selector": 1
+    },
+    {
+      "id": 313,
+      "name": "packet_313",
+      "transform_selector": 1
+    },
+    {
+      "id": 314,
+      "name": "packet_314",
+      "transform_selector": 1
+    },
+    {
+      "id": 317,
+      "name": "packet_317",
+      "transform_selector": 1
+    },
+    {
+      "id": 404,
+      "name": "CS_REQUEST_GUILDINFO",
+      "transform_selector": 1
+    },
+    {
+      "id": 405,
+      "name": "SC_RESULT_GUILDINFO",
+      "transform_selector": 1
+    },
+    {
+      "id": 406,
+      "name": "packet_406",
+      "transform_selector": 1
+    },
+    {
+      "id": 407,
+      "name": "packet_407",
+      "transform_selector": 1
+    },
+    {
+      "id": 408,
+      "name": "packet_408",
+      "transform_selector": 1
+    },
+    {
+      "id": 409,
+      "name": "packet_409",
+      "transform_selector": 1
+    },
+    {
+      "id": 410,
+      "name": "packet_410",
+      "transform_selector": 1
+    },
+    {
+      "id": 411,
+      "name": "packet_411",
+      "transform_selector": 1
+    },
+    {
+      "id": 412,
+      "name": "packet_412",
+      "transform_selector": 1
+    },
+    {
+      "id": 413,
+      "name": "packet_413",
+      "transform_selector": 1
+    },
+    {
+      "id": 414,
+      "name": "packet_414",
+      "transform_selector": 1
+    },
+    {
+      "id": 415,
+      "name": "packet_415",
+      "transform_selector": 1
+    },
+    {
+      "id": 418,
+      "name": "packet_418",
+      "transform_selector": 1
+    },
+    {
+      "id": 419,
+      "name": "packet_419",
+      "transform_selector": 1
+    },
+    {
+      "id": 421,
+      "name": "packet_421",
+      "transform_selector": 1
+    },
+    {
+      "id": 422,
+      "name": "packet_422",
+      "transform_selector": 1
+    },
+    {
+      "id": 423,
+      "name": "packet_423",
+      "transform_selector": 1
+    },
+    {
+      "id": 424,
+      "name": "packet_424",
+      "transform_selector": 1
+    },
+    {
+      "id": 429,
+      "name": "packet_429",
+      "transform_selector": 1
+    },
+    {
+      "id": 431,
+      "name": "packet_431",
+      "transform_selector": 1
+    },
+    {
+      "id": 432,
+      "name": "packet_432",
+      "transform_selector": 1
+    },
+    {
+      "id": 434,
+      "name": "packet_434",
+      "transform_selector": 1
+    },
+    {
+      "id": 437,
+      "name": "packet_437",
+      "transform_selector": 1
+    },
+    {
+      "id": 438,
+      "name": "packet_438",
+      "transform_selector": 1
+    },
+    {
+      "id": 486,
+      "name": "packet_486",
+      "transform_selector": 1
+    },
+    {
+      "id": 487,
+      "name": "packet_487",
+      "transform_selector": 1
+    },
+    {
+      "id": 488,
+      "name": "packet_488",
+      "transform_selector": 1
+    },
+    {
+      "id": 489,
+      "name": "packet_489",
+      "transform_selector": 1
+    },
+    {
+      "id": 490,
+      "name": "packet_490",
+      "transform_selector": 1
+    },
+    {
+      "id": 491,
+      "name": "packet_491",
+      "transform_selector": 1
+    },
+    {
+      "id": 492,
+      "name": "packet_492",
+      "transform_selector": 1
+    },
+    {
+      "id": 493,
+      "name": "packet_493",
+      "transform_selector": 1
+    },
+    {
+      "id": 494,
+      "name": "packet_494",
+      "transform_selector": 1
+    },
+    {
+      "id": 495,
+      "name": "packet_495",
+      "transform_selector": 1
+    },
+    {
+      "id": 496,
+      "name": "packet_496",
+      "transform_selector": 1
+    },
+    {
+      "id": 497,
+      "name": "packet_497",
+      "transform_selector": 1
+    },
+    {
+      "id": 560,
+      "name": "packet_560",
+      "transform_selector": 1
+    },
+    {
+      "id": 561,
+      "name": "packet_561",
+      "transform_selector": 1
+    },
+    {
+      "id": 208,
+      "name": "packet_208",
+      "transform_selector": 1
+    },
+    {
+      "id": 210,
+      "name": "packet_210",
+      "transform_selector": 1
+    },
+    {
+      "id": 211,
+      "name": "packet_211",
+      "transform_selector": 1
+    },
+    {
+      "id": 212,
+      "name": "packet_212",
+      "transform_selector": 1
+    },
+    {
+      "id": 216,
+      "name": "packet_216",
+      "transform_selector": 1
+    },
+    {
+      "id": 217,
+      "name": "packet_217",
+      "transform_selector": 1
+    },
+    {
+      "id": 218,
+      "name": "packet_218",
+      "transform_selector": 1
+    },
+    {
+      "id": 220,
+      "name": "packet_220",
+      "transform_selector": 1
+    },
+    {
+      "id": 221,
+      "name": "packet_221",
+      "transform_selector": 1
+    },
+    {
+      "id": 222,
+      "name": "packet_222",
+      "transform_selector": 1
+    },
+    {
+      "id": 223,
+      "name": "packet_223",
+      "transform_selector": 1
+    },
+    {
+      "id": 224,
+      "name": "packet_224",
+      "transform_selector": 1
+    },
+    {
+      "id": 225,
+      "name": "packet_225",
+      "transform_selector": 1
+    },
+    {
+      "id": 226,
+      "name": "packet_226",
+      "transform_selector": 1
+    },
+    {
+      "id": 227,
+      "name": "packet_227",
+      "transform_selector": 1
+    },
+    {
+      "id": 228,
+      "name": "CS_REQ_CODYUPDATE",
+      "transform_selector": 1
+    },
+    {
+      "id": 229,
+      "name": "CS_REQ_CODYLOAD",
+      "transform_selector": 1
+    },
+    {
+      "id": 230,
+      "name": "SC_SEND_CODYLOAD",
+      "transform_selector": 1
+    },
+    {
+      "id": 231,
+      "name": "packet_231",
+      "transform_selector": 1
+    },
+    {
+      "id": 232,
+      "name": "packet_232",
+      "transform_selector": 1
+    },
+    {
+      "id": 233,
+      "name": "packet_233",
+      "transform_selector": 1
+    },
+    {
+      "id": 234,
+      "name": "packet_234",
+      "transform_selector": 1
+    },
+    {
+      "id": 235,
+      "name": "packet_235",
+      "transform_selector": 1
+    },
+    {
+      "id": 236,
+      "name": "packet_236",
+      "transform_selector": 1
+    },
+    {
+      "id": 237,
+      "name": "packet_237",
+      "transform_selector": 1
+    },
+    {
+      "id": 238,
+      "name": "packet_238",
+      "transform_selector": 1
+    },
+    {
+      "id": 239,
+      "name": "packet_239",
+      "transform_selector": 1
+    },
+    {
+      "id": 240,
+      "name": "packet_240",
+      "transform_selector": 1
+    },
+    {
+      "id": 242,
+      "name": "packet_242",
+      "transform_selector": 1
+    },
+    {
+      "id": 243,
+      "name": "packet_243",
+      "transform_selector": 1
+    },
+    {
+      "id": 244,
+      "name": "packet_244",
+      "transform_selector": 1
+    },
+    {
+      "id": 245,
+      "name": "packet_245",
+      "transform_selector": 1
+    },
+    {
+      "id": 246,
+      "name": "packet_246",
+      "transform_selector": 1
+    },
+    {
+      "id": 247,
+      "name": "packet_247",
+      "transform_selector": 1
+    },
+    {
+      "id": 248,
+      "name": "packet_248",
+      "transform_selector": 1
+    },
+    {
+      "id": 253,
+      "name": "packet_253",
+      "transform_selector": 1
+    },
+    {
+      "id": 254,
+      "name": "packet_254",
+      "transform_selector": 1
+    },
+    {
+      "id": 269,
+      "name": "packet_269",
+      "transform_selector": 1
+    },
+    {
+      "id": 270,
+      "name": "packet_270",
+      "transform_selector": 1
+    },
+    {
+      "id": 271,
+      "name": "packet_271",
+      "transform_selector": 1
+    },
+    {
+      "id": 272,
+      "name": "CS_SEND_NEWCOUPLE",
+      "transform_selector": 1
+    },
+    {
+      "id": 273,
+      "name": "SC_SEND_NEWCOUPLE",
+      "transform_selector": 1
+    },
+    {
+      "id": 562,
+      "name": "packet_562",
+      "transform_selector": 1
+    },
+    {
+      "id": 563,
+      "name": "packet_563",
+      "transform_selector": 1
+    },
+    {
+      "id": 255,
+      "name": "packet_255",
+      "transform_selector": 1
+    },
+    {
+      "id": 256,
+      "name": "packet_256",
+      "transform_selector": 1
+    },
+    {
+      "id": 267,
+      "name": "packet_267",
+      "transform_selector": 1
+    },
+    {
+      "id": 268,
+      "name": "packet_268",
+      "transform_selector": 1
+    },
+    {
+      "id": 749,
+      "name": "packet_749",
+      "transform_selector": 1
+    },
+    {
+      "id": 750,
+      "name": "packet_750",
+      "transform_selector": 1
+    },
+    {
+      "id": 274,
+      "name": "CS_REQ_STAMP",
+      "transform_selector": 1
+    },
+    {
+      "id": 275,
+      "name": "SC_ANS_STAMP",
+      "transform_selector": 1
+    },
+    {
+      "id": 277,
+      "name": "packet_277",
+      "transform_selector": 1
+    },
+    {
+      "id": 278,
+      "name": "packet_278",
+      "transform_selector": 1
+    },
+    {
+      "id": 564,
+      "name": "CS_MSN_BLOCKED_LIST",
+      "transform_selector": 1
+    },
+    {
+      "id": 565,
+      "name": "SC_MSN_BLOCKED_LIST",
+      "transform_selector": 1
+    },
+    {
+      "id": 566,
+      "name": "packet_566",
+      "transform_selector": 1
+    },
+    {
+      "id": 567,
+      "name": "packet_567",
+      "transform_selector": 1
+    },
+    {
+      "id": 568,
+      "name": "packet_568",
+      "transform_selector": 1
+    },
+    {
+      "id": 569,
+      "name": "packet_569",
+      "transform_selector": 1
+    },
+    {
+      "id": 1500,
+      "name": "packet_1500",
+      "transform_selector": 1
+    },
+    {
+      "id": 1502,
+      "name": "CS_REQ_ACCESSGAGE",
+      "transform_selector": 1
+    },
+    {
+      "id": 1503,
+      "name": "SC_ANS_ACCESSGAGE",
+      "transform_selector": 1
+    },
+    {
+      "id": 288,
+      "name": "packet_288",
+      "transform_selector": 1
+    },
+    {
+      "id": 289,
+      "name": "packet_289",
+      "transform_selector": 1
+    },
+    {
+      "id": 1504,
+      "name": "packet_1504",
+      "transform_selector": 1
+    },
+    {
+      "id": 1505,
+      "name": "packet_1505",
+      "transform_selector": 1
+    },
+    {
+      "id": 470,
+      "name": "CS_GENERIC_GUILD",
+      "transform_selector": 1
+    },
+    {
+      "id": 471,
+      "name": "SC_GENERIC_GUILD",
+      "transform_selector": 1
+    },
+    {
+      "id": 285,
+      "name": "packet_285",
+      "transform_selector": 1
+    },
+    {
+      "id": 286,
+      "name": "packet_286",
+      "transform_selector": 1
+    },
+    {
+      "id": 295,
+      "name": "packet_295",
+      "transform_selector": 1
+    },
+    {
+      "id": 294,
+      "name": "packet_294",
+      "transform_selector": 1
+    },
+    {
+      "id": 297,
+      "name": "packet_297",
+      "transform_selector": 1
+    },
+    {
+      "id": 763,
+      "name": "CS_SEND_GOLDENTIME",
+      "transform_selector": 1
+    },
+    {
+      "id": 764,
+      "name": "SC_SEND_GOLDENTIME",
+      "transform_selector": 1
+    },
+    {
+      "id": 767,
+      "name": "CS_SEND_ITEMONOFF",
+      "transform_selector": 1
+    },
+    {
+      "id": 768,
+      "name": "SC_SEND_ITEMONOFF",
+      "transform_selector": 1
+    },
+    {
+      "id": 1506,
+      "name": "packet_1506",
+      "transform_selector": 1
+    },
+    {
+      "id": 298,
+      "name": "packet_298",
+      "transform_selector": 1
+    },
+    {
+      "id": 299,
+      "name": "packet_299",
+      "transform_selector": 1
+    },
+    {
+      "id": 778,
+      "name": "CS_REQ_LOGINEVENT",
+      "transform_selector": 1
+    },
+    {
+      "id": 779,
+      "name": "SC_ANS_LOGINEVENT",
+      "transform_selector": 1
+    },
+    {
+      "id": 783,
+      "name": "packet_783",
+      "transform_selector": 1
+    },
+    {
+      "id": 292,
+      "name": "packet_292",
+      "transform_selector": 1
+    },
+    {
+      "id": 293,
+      "name": "packet_293",
+      "transform_selector": 1
+    },
+    {
+      "id": 283,
+      "name": "packet_283",
+      "transform_selector": 1
+    },
+    {
+      "id": 284,
+      "name": "packet_284",
+      "transform_selector": 1
+    },
+    {
+      "id": 298,
+      "name": "packet_298",
+      "transform_selector": 1
+    },
+    {
+      "id": 299,
+      "name": "packet_299",
+      "transform_selector": 1
+    },
+    {
+      "id": 2004,
+      "name": "packet_2004",
+      "transform_selector": 1
+    },
+    {
+      "id": 2005,
+      "name": "packet_2005",
+      "transform_selector": 1
+    },
+    {
+      "id": 2006,
+      "name": "packet_2006",
+      "transform_selector": 1
+    },
+    {
+      "id": 759,
+      "name": "packet_759",
+      "transform_selector": 1
+    },
+    {
+      "id": 760,
+      "name": "packet_760",
+      "transform_selector": 1
+    },
+    {
+      "id": 2007,
+      "name": "packet_2007",
+      "transform_selector": 1
+    },
+    {
+      "id": 2008,
+      "name": "packet_2008",
+      "transform_selector": 1
+    },
+    {
+      "id": 2009,
+      "name": "packet_2009",
+      "transform_selector": 1
+    },
+    {
+      "id": 2010,
+      "name": "packet_2010",
+      "transform_selector": 1
+    },
+    {
+      "id": 2011,
+      "name": "packet_2011",
+      "transform_selector": 1
+    },
+    {
+      "id": 2012,
+      "name": "packet_2012",
+      "transform_selector": 1
+    },
+    {
+      "id": 774,
+      "name": "packet_774",
+      "transform_selector": 1
+    },
+    {
+      "id": 775,
+      "name": "packet_775",
+      "transform_selector": 1
+    },
+    {
+      "id": 2018,
+      "name": "packet_2018",
+      "transform_selector": 1
+    },
+    {
+      "id": 2019,
+      "name": "packet_2019",
+      "transform_selector": 1
+    },
+    {
+      "id": 2015,
+      "name": "packet_2015",
+      "transform_selector": 1
+    },
+    {
+      "id": 2016,
+      "name": "packet_2016",
+      "transform_selector": 1
+    },
+    {
+      "id": 2022,
+      "name": "packet_2022",
+      "transform_selector": 1
+    },
+    {
+      "id": 2023,
+      "name": "packet_2023",
+      "transform_selector": 1
+    },
+    {
+      "id": 570,
+      "name": "packet_570",
+      "transform_selector": 1
+    },
+    {
+      "id": 571,
+      "name": "packet_571",
+      "transform_selector": 1
+    },
+    {
+      "id": 2020,
+      "name": "CS_REQ_MUSIC_HOT",
+      "transform_selector": 1
+    },
+    {
+      "id": 2021,
+      "name": "SC_ANS_MUSIC_HOT",
+      "transform_selector": 1
+    },
+    {
+      "id": 2026,
+      "name": "CS_REQ_PUZZLE",
+      "transform_selector": 1
+    },
+    {
+      "id": 2027,
+      "name": "SC_SEND_PUZZLE",
+      "transform_selector": 1
+    },
+    {
+      "id": 2024,
+      "name": "packet_2024",
+      "transform_selector": 1
+    },
+    {
+      "id": 2025,
+      "name": "packet_2025",
+      "transform_selector": 1
+    },
+    {
+      "id": 2031,
+      "name": "packet_2031",
+      "transform_selector": 1
+    },
+    {
+      "id": 2032,
+      "name": "packet_2032",
+      "transform_selector": 1
+    },
+    {
+      "id": 2033,
+      "name": "packet_2033",
+      "transform_selector": 1
+    },
+    {
+      "id": 2034,
+      "name": "packet_2034",
+      "transform_selector": 1
+    },
+    {
+      "id": 2035,
+      "name": "packet_2035",
+      "transform_selector": 1
+    },
+    {
+      "id": 2036,
+      "name": "packet_2036",
+      "transform_selector": 1
+    },
+    {
+      "id": 2037,
+      "name": "packet_2037",
+      "transform_selector": 1
+    },
+    {
+      "id": 2038,
+      "name": "packet_2038",
+      "transform_selector": 1
+    },
+    {
+      "id": 2039,
+      "name": "packet_2039",
+      "transform_selector": 1
+    },
+    {
+      "id": 2040,
+      "name": "packet_2040",
+      "transform_selector": 1
+    },
+    {
+      "id": 2041,
+      "name": "packet_2041",
+      "transform_selector": 1
+    },
+    {
+      "id": 2045,
+      "name": "CS_REQ_HOTTIME",
+      "transform_selector": 1
+    },
+    {
+      "id": 2046,
+      "name": "SC_ANS_HOTTIME",
+      "transform_selector": 1
+    },
+    {
+      "id": 2051,
+      "name": "packet_2051",
+      "transform_selector": 1
+    },
+    {
+      "id": 2052,
+      "name": "packet_2052",
+      "transform_selector": 1
+    },
+    {
+      "id": 2081,
+      "name": "packet_2081",
+      "transform_selector": 1
+    },
+    {
+      "id": 2082,
+      "name": "packet_2082",
+      "transform_selector": 1
+    },
+    {
+      "id": 2083,
+      "name": "packet_2083",
+      "transform_selector": 1
+    },
+    {
+      "id": 2084,
+      "name": "packet_2084",
+      "transform_selector": 1
+    }
+  ]
+}

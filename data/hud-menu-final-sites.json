@@ -1,0 +1,30 @@
+[
+  {
+    "address": 5391068,
+    "before": "d905b45bae00",
+    "value": 778.0,
+    "anchor": "right",
+    "description": "Lobby Noticias y Eventos button initial and animated positions"
+  },
+  {
+    "address": 5391085,
+    "before": "d905b45bae00",
+    "value": 778.0,
+    "anchor": "right",
+    "description": "Lobby Noticias y Eventos button initial and animated positions"
+  },
+  {
+    "address": 5391494,
+    "before": "d905b45bae00",
+    "value": 778.0,
+    "anchor": "right",
+    "description": "Lobby Noticias y Eventos button initial and animated positions"
+  },
+  {
+    "address": 5391511,
+    "before": "d905b45bae00",
+    "value": 778.0,
+    "anchor": "right",
+    "description": "Lobby Noticias y Eventos button initial and animated positions"
+  }
+]

@@ -1,0 +1,142 @@
+[
+  {
+    "address": 7271294,
+    "before": "8b8194050000",
+    "register": "eax",
+    "value": 768,
+    "description": "Judge factory height logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+  },
+  {
+    "address": 7271441,
+    "before": "8b8194050000",
+    "register": "eax",
+    "value": 768,
+    "description": "Judge factory height logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+  },
+  {
+    "address": 7271586,
+    "before": "8b8194050000",
+    "register": "eax",
+    "value": 768,
+    "description": "Judge factory height logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+  },
+  {
+    "address": 7271731,
+    "before": "8b8194050000",
+    "register": "eax",
+    "value": 768,
+    "description": "Judge factory height logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+  },
+  {
+    "address": 7271902,
+    "before": "8b8094050000",
+    "register": "eax",
+    "value": 768,
+    "description": "Judge factory height logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+  },
+  {
+    "address": 7272224,
+    "before": "8b8194050000",
+    "register": "eax",
+    "value": 768,
+    "description": "Judge factory height logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+  },
+  {
+    "address": 7272371,
+    "before": "8b8194050000",
+    "register": "eax",
+    "value": 768,
+    "description": "Judge factory height logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+  },
+  {
+    "address": 7272516,
+    "before": "8b8194050000",
+    "register": "eax",
+    "value": 768,
+    "description": "Judge factory height logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+  },
+  {
+    "address": 7272661,
+    "before": "8b8194050000",
+    "register": "eax",
+    "value": 768,
+    "description": "Judge factory height logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+  },
+  {
+    "address": 7272832,
+    "before": "8b8094050000",
+    "register": "eax",
+    "value": 768,
+    "description": "Judge factory height logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+  },
+  {
+    "address": 7271300,
+    "before": "8b8990050000",
+    "register": "ecx",
+    "value": 556,
+    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+  },
+  {
+    "address": 7271447,
+    "before": "8b8990050000",
+    "register": "ecx",
+    "value": 556,
+    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+  },
+  {
+    "address": 7271592,
+    "before": "8b8990050000",
+    "register": "ecx",
+    "value": 556,
+    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+  },
+  {
+    "address": 7271737,
+    "before": "8b8990050000",
+    "register": "ecx",
+    "value": 556,
+    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+  },
+  {
+    "address": 7271874,
+    "before": "8b8890050000",
+    "register": "ecx",
+    "value": 556,
+    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+  },
+  {
+    "address": 7272230,
+    "before": "8b8990050000",
+    "register": "ecx",
+    "value": 556,
+    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+  },
+  {
+    "address": 7272377,
+    "before": "8b8990050000",
+    "register": "ecx",
+    "value": 556,
+    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+  },
+  {
+    "address": 7272522,
+    "before": "8b8990050000",
+    "register": "ecx",
+    "value": 556,
+    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+  },
+  {
+    "address": 7272667,
+    "before": "8b8990050000",
+    "register": "ecx",
+    "value": 556,
+    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+  },
+  {
+    "address": 7272804,
+    "before": "8b8890050000",
+    "register": "ecx",
+    "value": 556,
+    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+  }
+]

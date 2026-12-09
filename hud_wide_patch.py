@@ -1,0 +1,309 @@
+"""Parche x86 del HUD logico 1024x768, limitado al cliente conocido."""
+import struct
+import pefile
+import json
+from pathlib import Path
+from math import gcd
+
+HUD_ENTRY = 0x00998BD0
+HUD_ORIGINAL = bytes.fromhex('a1d053d900')
+INPUT_ENTRY = 0x009A0BC0
+INPUT_ORIGINAL = bytes.fromhex('5f5e5db801000000')
+
+
+def align(value, boundary):
+    return (value + boundary - 1) // boundary * boundary
+
+
+class X86:
+    def __init__(self, address):
+        self.address = address
+        self.data = bytearray()
+        self.labels = {}
+        self.pending = []
+
+    def emit(self, value):
+        self.data.extend(bytes.fromhex(value) if isinstance(value, str) else value)
+
+    def label(self, name):
+        self.labels[name] = self.address + len(self.data)
+
+    def jump(self, opcode, target):
+        self.emit(opcode)
+        offset = len(self.data)
+        self.emit(bytes(4))
+        self.pending.append((offset, target))
+
+    def finish(self):
+        for offset, target in self.pending:
+            address = self.labels[target] if isinstance(target, str) else target
+            struct.pack_into('<i', self.data, offset, address - (self.address + offset + 4))
+        return bytes(self.data)
+
+
+def hud_code(address, width, height):
+    code = X86(address)
+    code.emit('9c60 a19c53d900 85c0')
+    code.jump('0f84', 'original')
+    code.emit('3b08')
+    code.jump('0f85', 'original')
+    # Reference UI keeps one scale for both axes. Scene/portrait cameras do not match.
+    virtual_width = width * 768 / height
+    for offset, value in ((0x1c0, 2 / virtual_width), (0x1d4, -2 / 768),
+                          (0x1f0, -1.0), (0x1f4, 1.0)):
+        code.emit('c781'); code.emit(struct.pack('<If', offset, value))
+    # Refresh composite matrix as well as the projection consumed by Direct3D.
+    for offset in (0x1c0, 0x180, 0x200):
+        code.emit('8d81'); code.emit(struct.pack('<I', offset)); code.emit('50')
+    code.jump('e8', 0x00a32940)  # D3DXMatrixMultiply, stdcall
+    code.label('original')
+    code.emit('619d')
+    code.emit(HUD_ORIGINAL)
+    code.jump('e9', HUD_ENTRY + len(HUD_ORIGINAL))
+    return code.finish()
+
+
+def input_code(address, width, height):
+    code = X86(address)
+    code.emit('9c51')
+    divisor = gcd(height, 768)
+    numerator, denominator = 768 // divisor, height // divisor
+    for offset, subtract in ((0x530, 0), (0x534, 0)):
+        code.emit('8b86'); code.emit(struct.pack('<I', offset))
+        if subtract:
+            code.emit('2d'); code.emit(struct.pack('<i', subtract))
+        code.emit('69c0'); code.emit(struct.pack('<i', numerator))
+        code.emit('99b9'); code.emit(struct.pack('<i', denominator))
+        code.emit('f7f98986'); code.emit(struct.pack('<I', offset))
+    code.emit('599d'); code.emit(INPUT_ORIGINAL)
+    code.jump('e9', INPUT_ENTRY + len(INPUT_ORIGINAL))
+    return code.finish()
+
+
+def cursor_code(address, inverse_scale_address):
+    """WM_MOUSEMOVE particles receive physical client coordinates, unlike hit tests."""
+    code = X86(address)
+    code.emit('9c50 8b44240c')
+    for offset in (0,4):
+        code.emit(bytes((0xd9,0x40,offset)))
+        code.emit('d80d'); code.emit(struct.pack('<I',inverse_scale_address))
+        code.emit(bytes((0xd9,0x58,offset)))
+    code.emit('589d')
+    code.jump('e9',0x45fb4f)
+    return code.finish()
+
+
+def viewport_code(address, scale_address):
+    """Scale a local copy of D3DVIEWPORT9; leave the timeline's logical state intact."""
+    code = X86(address)
+    code.emit('55 8bec 83ec18 56 57 8b750c 8d7de8')
+    for offset in range(0,24,4):
+        code.emit(bytes((0x8b,0x46,offset,0x89,0x47,offset)))
+    for offset in range(0,16,4):
+        code.emit(bytes((0xdb,0x47,offset)))
+        code.emit('d80d'); code.emit(struct.pack('<I',scale_address))
+        code.emit(bytes((0xdb,0x5f,offset)))
+    code.emit('8b4508 8b08 57 50 ff91bc000000 5f5e 8be55d c20800')
+    return code.finish()
+
+
+def background_code(address, ratio_address, factory=0x979dd0):
+    code=X86(address)
+    code.emit('ff742404')
+    code.jump('e8',factory)
+    # The UI sprite owns a separate graphics object at +51. Resize that object,
+    # whose size setter updates both vertex layers; +1c on the UI node is Z.
+    code.emit('9c60 8bf0 85f6')
+    code.jump('0f84','done')
+    code.emit('813e8c86b800')
+    code.jump('0f85','done')
+    code.emit('8b7e51 85ff')
+    code.jump('0f84','done')
+    code.emit('813f007cb800')
+    code.jump('0f84','supported')
+    code.emit('813f007bb800')  # single-layer sprite, same absolute-size interface
+    code.jump('0f85','done')
+    code.label('supported')
+    code.emit('817f1c00008044')  # exactly the original full-screen 1024x768 image
+    code.jump('0f85','done')
+    code.emit('817f2000004044')
+    code.jump('0f85','done')
+    code.emit('83ec08 d9471c d80d')
+    code.emit(struct.pack('<I',ratio_address))
+    code.emit('d91c24 d94720 d95c2404 8bc4 50 8bcf')
+    code.emit('8b17 ff5208')  # verified absolute-size setter for either graphics type
+    code.emit('83c408 8b471c 894630 8b4720 894634')
+    code.label('done')
+    code.emit('619d c20400')
+    return code.finish()
+
+
+def intro_code(address, width):
+    """Only logo-stage texture switches: retain 4:3 art and center the billboard."""
+    code = X86(address)
+    code.emit('56 8bf1 ff742408')  # preserve this, forward texture argument
+    code.jump('e8', 0x4050a6)
+    code.emit('9c60')
+    # The setter copies texture width/height to billboard +14/+18.
+    code.emit('817e1400008044')
+    code.jump('0f85', 'done')
+    code.emit('817e1800004044')
+    code.jump('0f85', 'done')
+    code.emit('c74608'); code.emit(struct.pack('<f', (width-1024)/2))
+    code.label('done')
+    code.emit('619d 5e c20400')
+    return code.finish()
+
+
+def install(source, resolution):
+    if resolution not in ((1280, 720), (1920, 1080)):
+        raise ValueError('Resolucion panoramica no admitida')
+    image = pefile.PE(data=source, fast_load=True)
+    if image.OPTIONAL_HEADER.ImageBase != 0x400000 or image.OPTIONAL_HEADER.DllCharacteristics & 0x40:
+        raise ValueError('La imagen no tiene la base fija esperada')
+    output = bytearray(source)
+    integer_path=Path(__file__).parent/'data/hud-gameplay-integer-sites.json'
+    integer_sites=json.loads(integer_path.read_text(encoding='utf-8')) if integer_path.exists() else []
+    for site in integer_sites:
+        offset=image.get_offset_from_rva(site['address']-0x400000)
+        expected=bytes.fromhex(site['before'])
+        registers={'eax':0, 'ecx':1, 'edx':2}
+        register=registers[site['register']]
+        if len(expected)!=6 or source[offset:offset+6]!=expected or expected[0]!=0x8b or ((expected[1]>>3)&7)!=register:
+            raise ValueError('Lectura entera de HUD no reconocida')
+        output[offset:offset+6]=bytes((0xb8+register,))+struct.pack('<I',site['value'])+b'\x90'
+    for address, expected, value in ((0x0096bd72,bytes.fromhex('c7461000040000'),resolution[0]),
+                                      (0x0096bd79,bytes.fromhex('c7461400030000'),resolution[1])):
+        offset=image.get_offset_from_rva(address-0x400000)
+        if source[offset:offset+7] != expected:
+            raise ValueError('Dimensiones de backbuffer no reconocidas')
+        struct.pack_into('<I',output,offset+3,value)
+    offsets = []
+    for address, expected in ((HUD_ENTRY, HUD_ORIGINAL), (INPUT_ENTRY, INPUT_ORIGINAL)):
+        offset = image.get_offset_from_rva(address - 0x400000)
+        if source[offset:offset+len(expected)] != expected:
+            raise ValueError('Instrucciones de HUD o entrada no reconocidas')
+        offsets.append(offset)
+    last = image.sections[-1]
+    virtual = align(last.VirtualAddress + max(last.Misc_VirtualSize, last.SizeOfRawData), image.OPTIONAL_HEADER.SectionAlignment)
+    raw = align(len(output), image.OPTIONAL_HEADER.FileAlignment)
+    header = last.get_file_offset() + 40
+    if header + 40 > min(s.PointerToRawData for s in image.sections) or any(output[header:header+40]):
+        raise ValueError('No hay cabecera libre para la interfaz panoramica')
+    width,height=resolution
+    logical_data = struct.pack('<5f', width*768/height, 768, height/768, 768/height,width*768/height/1024)
+    hud_offset = 32
+    hud = hud_code(0x400000+virtual+hud_offset, *resolution)
+    input_offset = align(hud_offset+len(hud),16)
+    mouse = input_code(0x400000+virtual+input_offset, *resolution)
+    payload = logical_data.ljust(hud_offset,b'\0') + hud
+    payload = payload.ljust(input_offset,b'\x90') + mouse
+    cursor_offset=align(len(payload),16)
+    payload=payload.ljust(cursor_offset,b'\x90')+cursor_code(0x400000+virtual+cursor_offset,0x400000+virtual+12)
+    viewport_offset=align(len(payload),16)
+    payload=payload.ljust(viewport_offset,b'\x90')+viewport_code(0x400000+virtual+viewport_offset,0x400000+virtual+8)
+    background_offset=align(len(payload),16)
+    factory_prefix=bytes.fromhex('6aff680be2ab00')
+    factory_offset=background_offset
+    factory=X86(0x400000+virtual+factory_offset)
+    factory.emit(factory_prefix)
+    factory.jump('e9',0x979dd7)
+    payload=payload.ljust(factory_offset,b'\x90')+factory.finish()
+    background_offset=align(len(payload),16)
+    payload=payload.ljust(background_offset,b'\x90')+background_code(0x400000+virtual+background_offset,0x400000+virtual+16,0x400000+virtual+factory_offset)
+    factory_site=image.get_offset_from_rva(0x979dd0-0x400000)
+    if source[factory_site:factory_site+7]!=factory_prefix:
+        raise ValueError('Fábrica de fondos no reconocida')
+    output[factory_site:factory_site+7]=b'\xe9'+struct.pack('<i',0x400000+virtual+background_offset-0x979dd0-5)+b'\x90\x90'
+    from hud_world_overlay import world_overlay_code
+    world_offset=align(len(payload),16)
+    payload=payload.ljust(world_offset,b'\x90')+world_overlay_code(0x400000+virtual+world_offset,0x400000+virtual,0x400000+virtual+4)
+    world_sites=json.loads((Path(__file__).parent/'data/hud-world-overlay-calls.json').read_text(encoding='utf-8'))
+    for site in world_sites:
+        address=site['address']; offset=image.get_offset_from_rva(address-0x400000)
+        expected=bytes.fromhex(site['before'])
+        if len(expected)!=5 or expected[0]!=0xe8 or source[offset:offset+5]!=expected:
+            raise ValueError('Proyección de personaje no reconocida')
+        output[offset:offset+5]=b'\xe8'+struct.pack('<i',0x400000+virtual+world_offset-address-5)
+    intro_offset=align(len(payload),16)
+    payload=payload.ljust(intro_offset,b'\x90')+intro_code(0x400000+virtual+intro_offset,width*768/height)
+    intro_sites=json.loads((Path(__file__).parent/'data/hud-intro-calls.json').read_text(encoding='utf-8'))
+    for site in intro_sites:
+        address=site['address']; offset=image.get_offset_from_rva(address-0x400000)
+        expected=bytes.fromhex(site['before'])
+        if len(expected)!=5 or expected[0]!=0xe8 or source[offset:offset+5]!=expected:
+            raise ValueError('Ruta de presentación no reconocida')
+        output[offset:offset+5]=b'\xe8'+struct.pack('<i',0x400000+virtual+intro_offset-address-5)
+    edge_sites=[]
+    for name in ('hud-edge-sites.json','hud-menu-extra-sites.json','hud-menu-final-sites.json','hud-gameplay-edge-sites.json','hud-music-edge-sites.json','hud-menu-centered-sites.json'):
+        site_path=Path(__file__).parent/'data'/name
+        if site_path.exists():
+            edge_sites.extend(json.loads(site_path.read_text(encoding='utf-8')))
+    for site in edge_sites:
+        address=site['address']
+        if isinstance(address,str):address=int(address,0)
+        offset=image.get_offset_from_rva(address-0x400000)
+        expected=bytes.fromhex(site['before'])
+        if source[offset:offset+len(expected)]!=expected or len(expected)!=6:
+            raise ValueError('Anclaje de interfaz no reconocido')
+        factors={'left':0, 'fixed':0, 'center':0.5, 'right':1}
+        if site['anchor'] not in factors:
+            raise ValueError('Anclaje desconocido')
+        adjustment=(width*768/height-1024)*factors[site['anchor']]
+        value=site['value']+adjustment
+        precision=site.get('precision','float')
+        if precision not in ('float','double') or expected[0] != (0xdc if precision=='double' else 0xd9):
+            raise ValueError('Precisión de anclaje incompatible con la instrucción')
+        value_offset=align(len(payload),8 if precision=='double' else 4)
+        payload=payload.ljust(value_offset,b'\0')+struct.pack('<d' if precision=='double' else '<f',value)
+        output[offset:offset+6]=expected[:2]+struct.pack('<I',0x400000+virtual+value_offset)
+    for address,expected,target in ((0x45fbcb,bytes.fromhex('e87fffffff'),0x400000+virtual+cursor_offset),
+                                    (0x700570,bytes.fromhex('ff91bc000000'),0x400000+virtual+viewport_offset)):
+        offset=image.get_offset_from_rva(address-0x400000)
+        if source[offset:offset+len(expected)]!=expected:
+            raise ValueError('Ruta de cursor o viewport no reconocida')
+        output[offset:offset+len(expected)]=b'\xe8'+struct.pack('<i',target-address-5)+b'\x90'*(len(expected)-5)
+    override_sites=json.loads((Path(__file__).parent/'data/hud-gameplay-metric-overrides.json').read_text(encoding='utf-8'))
+    extra_overrides=Path(__file__).parent/'data/hud-gameplay-aligned-overrides.json'
+    if extra_overrides.exists():
+        override_sites.extend(json.loads(extra_overrides.read_text(encoding='utf-8')))
+    overrides={site['address']:site for site in override_sites}
+    override_values={}
+    for site in override_sites:
+        pos=align(len(payload),4)
+        payload=payload.ljust(pos,b'\0')+struct.pack('<f',site['value'])
+        override_values[site['address']]=0x400000+virtual+pos
+    raw_size = align(len(payload), image.OPTIONAL_HEADER.FileAlignment)
+    output.extend(bytes(raw-len(output)))
+    output.extend(payload.ljust(raw_size,b'\0'))
+    output[header:header+40] = struct.pack('<8sIIIIIIHHI',b'.lrwide\0',len(payload),virtual,raw_size,raw,0,0,0,0,0x60000020)
+    struct.pack_into('<H',output,image.FILE_HEADER.get_field_absolute_offset('NumberOfSections'),image.FILE_HEADER.NumberOfSections+1)
+    struct.pack_into('<I',output,image.OPTIONAL_HEADER.get_field_absolute_offset('SizeOfImage'),align(virtual+len(payload),image.OPTIONAL_HEADER.SectionAlignment))
+    struct.pack_into('<I',output,image.OPTIONAL_HEADER.get_field_absolute_offset('SizeOfCode'),image.OPTIONAL_HEADER.SizeOfCode+raw_size)
+    struct.pack_into('<I',output,image.OPTIONAL_HEADER.get_field_absolute_offset('CheckSum'),0)
+    for offset,address,target,expected in zip(offsets,(HUD_ENTRY,INPUT_ENTRY),
+             (0x400000+virtual+hud_offset,0x400000+virtual+input_offset),(HUD_ORIGINAL,INPUT_ORIGINAL)):
+        output[offset:offset+len(expected)] = b'\xe9'+struct.pack('<i',target-address-5)+b'\x90'*(len(expected)-5)
+    sites = json.loads((Path(__file__).parent/'data/hud-logical-sites.json').read_text(encoding='utf-8'))
+    for site in sites:
+        offset=image.get_offset_from_rva(site['address']-0x400000)
+        original=bytes.fromhex(site['before'])
+        if source[offset:offset+6] != original:
+            raise ValueError('Lectura de dimensiones de interfaz no reconocida')
+        # Same x87 operation, now reading a reference UI dimension. Physical scene metrics stay intact.
+        if site['address'] in overrides and overrides[site['address']]['before']!=site['before']:
+            raise ValueError('Dimensión de notas no reconocida')
+        target=override_values.get(site['address'],0x400000+virtual+(0 if site['dimension']=='width' else 4))
+        output[offset:offset+6] = bytes((original[0],(original[1]&0x38)|5))+struct.pack('<I',target)
+    if set(overrides)-{site['address'] for site in sites}:
+        raise ValueError('Dimensión de notas fuera del inventario validado')
+    return bytes(output), {'resolution':list(resolution),'section':'.lrwide',
+        'layout':'edge-anchored-logical-widescreen','scene':'native-widescreen',
+        'logical_metric_sites':len(sites),'mouse':'inverse-uniform-scale',
+        'cursor_particles_scaled':True,'timeline_viewport_scaled':True,
+        'edge_anchor_sites':len(edge_sites),'intro_centered_calls':len(intro_sites),'world_overlay_calls':len(world_sites),
+        'gameplay_metric_overrides':len(overrides),'lobby_background_extended':True,
+        'gameplay_integer_overrides':len(integer_sites),
+        'projection_and_composite_updated':True}
+
+

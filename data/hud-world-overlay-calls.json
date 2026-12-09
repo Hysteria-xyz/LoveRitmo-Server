@@ -1,0 +1,17 @@
+[
+  {
+    "address": 5956302,
+    "before": "e84dab3e00",
+    "description": "World-projected billboard translated to HUD object"
+  },
+  {
+    "address": 7172983,
+    "before": "e8a41a2c00",
+    "description": "CRndPlayer world-position helper for attached overlays"
+  },
+  {
+    "address": 7673405,
+    "before": "e8de772400",
+    "description": "CHeadJudge world-projected character judgement"
+  }
+]

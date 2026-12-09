@@ -1,0 +1,38 @@
+[
+  {
+    "address": 7327401,
+    "before": "d98098050000",
+    "value": 556,
+    "description": "Normal/Jump arrow sequence X=reference_width/2-193.5+2=86.5; preserve 66.5 offset relative to timeline X20"
+  },
+  {
+    "address": 7350900,
+    "before": "d98098050000",
+    "value": 556,
+    "description": "Normal/Jump arrow sequence X=reference_width/2-193.5+2=86.5; preserve 66.5 offset relative to timeline X20"
+  },
+  {
+    "address": 7334000,
+    "before": "d9819c050000",
+    "value": 560,
+    "description": "Align 3D timing viewport center with 2D SPACE row: 560/2+123+75=478; preserve progress X"
+  },
+  {
+    "address": 7336564,
+    "before": "d9809c050000",
+    "value": 560,
+    "description": "Align 3D timing viewport center with 2D SPACE row: 560/2+123+75=478; preserve progress X"
+  },
+  {
+    "address": 7357228,
+    "before": "d9809c050000",
+    "value": 560,
+    "description": "Align 3D timing viewport center with 2D SPACE row: 560/2+123+75=478; preserve progress X"
+  },
+  {
+    "address": 7360459,
+    "before": "d9809c050000",
+    "value": 560,
+    "description": "Align 3D timing viewport center with 2D SPACE row: 560/2+123+75=478; preserve progress X"
+  }
+]

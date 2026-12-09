@@ -1,0 +1,86 @@
+[
+  {
+    "address": 5330824,
+    "before": "d90540b8ac00",
+    "value": 19.0,
+    "anchor": "center",
+    "description": "Room list root: constructor and transition; children and hit regions inherit position"
+  },
+  {
+    "address": 5330841,
+    "before": "d90540b8ac00",
+    "value": 19.0,
+    "anchor": "center",
+    "description": "Room list root: constructor and transition; children and hit regions inherit position"
+  },
+  {
+    "address": 5328328,
+    "before": "d90540b8ac00",
+    "value": 19.0,
+    "anchor": "center",
+    "description": "Room list root: constructor and transition; children and hit regions inherit position"
+  },
+  {
+    "address": 5328345,
+    "before": "d90540b8ac00",
+    "value": 19.0,
+    "anchor": "center",
+    "description": "Room list root: constructor and transition; children and hit regions inherit position"
+  },
+  {
+    "address": 5390250,
+    "before": "d905505bae00",
+    "value": 199.0,
+    "anchor": "center",
+    "description": "Lobby notification black bar root: constructor and transition"
+  },
+  {
+    "address": 5390267,
+    "before": "d905505bae00",
+    "value": 199.0,
+    "anchor": "center",
+    "description": "Lobby notification black bar root: constructor and transition"
+  },
+  {
+    "address": 5389535,
+    "before": "d905505bae00",
+    "value": 199.0,
+    "anchor": "center",
+    "description": "Lobby notification black bar root: constructor and transition"
+  },
+  {
+    "address": 5389552,
+    "before": "d905505bae00",
+    "value": 199.0,
+    "anchor": "center",
+    "description": "Lobby notification black bar root: constructor and transition"
+  },
+  {
+    "address": 5300090,
+    "before": "d9056cf9ac00",
+    "value": 204.0,
+    "anchor": "center",
+    "description": "Channel composition root: visible constructor and transition; center actual 616-wide panel (reference left204), preserve animation distance"
+  },
+  {
+    "address": 5298835,
+    "before": "d9056cf9ac00",
+    "value": 204.0,
+    "anchor": "center",
+    "description": "Channel composition root: visible constructor and transition; center actual 616-wide panel (reference left204), preserve animation distance"
+  },
+  {
+    "address": 5300082,
+    "before": "d905ec48ae00",
+    "value": -635.0,
+    "anchor": "center",
+    "description": "Channel composition root: offscreen constructor and transition retain animation distance; center actual 616-wide panel (reference left204), preserve animation distance"
+  },
+  {
+    "address": 5298803,
+    "before": "d905ec48ae00",
+    "value": -635.0,
+    "anchor": "center",
+    "description": "Channel composition root: offscreen constructor and transition retain animation distance; center actual 616-wide panel (reference left204), preserve animation distance"
+  }
+]

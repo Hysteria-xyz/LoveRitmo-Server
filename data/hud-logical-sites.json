@@ -1,0 +1,1130 @@
+[
+  {
+    "address": 5053034,
+    "before": "d98298050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [edx + 0x598]"
+  },
+  {
+    "address": 5722773,
+    "before": "d98298050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [edx + 0x598]"
+  },
+  {
+    "address": 5722800,
+    "before": "d98298050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [edx + 0x598]"
+  },
+  {
+    "address": 5724124,
+    "before": "d98298050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [edx + 0x598]"
+  },
+  {
+    "address": 5724151,
+    "before": "d98298050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [edx + 0x598]"
+  },
+  {
+    "address": 7270652,
+    "before": "d98198050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [ecx + 0x598]"
+  },
+  {
+    "address": 7283230,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7283651,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7289579,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7292786,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7296788,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7298011,
+    "before": "d98198050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [ecx + 0x598]"
+  },
+  {
+    "address": 7299158,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7299381,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7313852,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7327401,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7329652,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7333975,
+    "before": "d98198050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [ecx + 0x598]"
+  },
+  {
+    "address": 7334065,
+    "before": "d98198050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [ecx + 0x598]"
+  },
+  {
+    "address": 7336573,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7337372,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7338710,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7346200,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7347358,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7350900,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7353135,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7355831,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7357195,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7357283,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7358686,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7358715,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7358750,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7358785,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7360468,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7361557,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7362968,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7369730,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7370624,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7383600,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7405789,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7432855,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7432924,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7433001,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7433078,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7469419,
+    "before": "d98198050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [ecx + 0x598]"
+  },
+  {
+    "address": 7469562,
+    "before": "d98198050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [ecx + 0x598]"
+  },
+  {
+    "address": 7535486,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7535944,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7599829,
+    "before": "d98198050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [ecx + 0x598]"
+  },
+  {
+    "address": 7601386,
+    "before": "d98198050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [ecx + 0x598]"
+  },
+  {
+    "address": 7604826,
+    "before": "d98198050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [ecx + 0x598]"
+  },
+  {
+    "address": 7639606,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7641460,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7641529,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7685166,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7685930,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7685970,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7686492,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7687975,
+    "before": "d98198050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [ecx + 0x598]"
+  },
+  {
+    "address": 7688269,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7689986,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7699257,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7703099,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7711177,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7711347,
+    "before": "d98198050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [ecx + 0x598]"
+  },
+  {
+    "address": 7714412,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7720746,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7721002,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7721039,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7721400,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7725954,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7726314,
+    "before": "d98198050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [ecx + 0x598]"
+  },
+  {
+    "address": 7726391,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7726449,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7726527,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7726610,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7726693,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7726785,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7726868,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7726951,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7727360,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7731281,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7733516,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7737075,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7737534,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7739941,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7747554,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7751942,
+    "before": "d98198050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [ecx + 0x598]"
+  },
+  {
+    "address": 7752015,
+    "before": "d98298050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [edx + 0x598]"
+  },
+  {
+    "address": 7752063,
+    "before": "d98298050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [edx + 0x598]"
+  },
+  {
+    "address": 7752111,
+    "before": "d98298050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [edx + 0x598]"
+  },
+  {
+    "address": 7752597,
+    "before": "d98198050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [ecx + 0x598]"
+  },
+  {
+    "address": 7752684,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7754796,
+    "before": "d98198050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [ecx + 0x598]"
+  },
+  {
+    "address": 7755575,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7760160,
+    "before": "d98198050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [ecx + 0x598]"
+  },
+  {
+    "address": 7760409,
+    "before": "d98198050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [ecx + 0x598]"
+  },
+  {
+    "address": 7760658,
+    "before": "d98198050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [ecx + 0x598]"
+  },
+  {
+    "address": 7763823,
+    "before": "d98198050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [ecx + 0x598]"
+  },
+  {
+    "address": 7765238,
+    "before": "d98198050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [ecx + 0x598]"
+  },
+  {
+    "address": 7767466,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7822257,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7873607,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7873685,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7873878,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7874817,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7875010,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7882147,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7884458,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7884808,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7885869,
+    "before": "d98198050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [ecx + 0x598]"
+  },
+  {
+    "address": 7885928,
+    "before": "d98198050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [ecx + 0x598]"
+  },
+  {
+    "address": 7886199,
+    "before": "d98198050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [ecx + 0x598]"
+  },
+  {
+    "address": 7886264,
+    "before": "d98198050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [ecx + 0x598]"
+  },
+  {
+    "address": 7910571,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7913564,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7938270,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7953424,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7953783,
+    "before": "d98198050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [ecx + 0x598]"
+  },
+  {
+    "address": 7953860,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7953918,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7953996,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7954079,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7954162,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7954254,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7954337,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7954420,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7954829,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7958022,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7959930,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7974318,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 7975667,
+    "before": "d98098050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [eax + 0x598]"
+  },
+  {
+    "address": 8023177,
+    "before": "d98298050000",
+    "dimension": "width",
+    "instruction": "fld dword ptr [edx + 0x598]"
+  },
+  {
+    "address": 5053022,
+    "before": "d9829c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [edx + 0x59c]"
+  },
+  {
+    "address": 5705458,
+    "before": "d9819c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [ecx + 0x59c]"
+  },
+  {
+    "address": 5705478,
+    "before": "d9819c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [ecx + 0x59c]"
+  },
+  {
+    "address": 5726980,
+    "before": "d9819c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [ecx + 0x59c]"
+  },
+  {
+    "address": 5726995,
+    "before": "d9819c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [ecx + 0x59c]"
+  },
+  {
+    "address": 5852523,
+    "before": "d9819c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [ecx + 0x59c]"
+  },
+  {
+    "address": 5852538,
+    "before": "d9819c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [ecx + 0x59c]"
+  },
+  {
+    "address": 7270444,
+    "before": "d9819c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [ecx + 0x59c]"
+  },
+  {
+    "address": 7283261,
+    "before": "d8889c050000",
+    "dimension": "height",
+    "instruction": "fmul dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7283691,
+    "before": "d8889c050000",
+    "dimension": "height",
+    "instruction": "fmul dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7289613,
+    "before": "d8889c050000",
+    "dimension": "height",
+    "instruction": "fmul dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7313886,
+    "before": "d8889c050000",
+    "dimension": "height",
+    "instruction": "fmul dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7327432,
+    "before": "d8889c050000",
+    "dimension": "height",
+    "instruction": "fmul dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7329675,
+    "before": "d8809c050000",
+    "dimension": "height",
+    "instruction": "fadd dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7334000,
+    "before": "d9819c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [ecx + 0x59c]"
+  },
+  {
+    "address": 7334082,
+    "before": "d9819c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [ecx + 0x59c]"
+  },
+  {
+    "address": 7336564,
+    "before": "d9809c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7337402,
+    "before": "d8889c050000",
+    "dimension": "height",
+    "instruction": "fmul dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7338741,
+    "before": "d8889c050000",
+    "dimension": "height",
+    "instruction": "fmul dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7350934,
+    "before": "d8889c050000",
+    "dimension": "height",
+    "instruction": "fmul dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7353158,
+    "before": "d8809c050000",
+    "dimension": "height",
+    "instruction": "fadd dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7355854,
+    "before": "d8809c050000",
+    "dimension": "height",
+    "instruction": "fadd dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7357228,
+    "before": "d9809c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7357274,
+    "before": "d9809c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7358822,
+    "before": "d8889c050000",
+    "dimension": "height",
+    "instruction": "fmul dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7360459,
+    "before": "d9809c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7361582,
+    "before": "d8889c050000",
+    "dimension": "height",
+    "instruction": "fmul dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7362999,
+    "before": "d8889c050000",
+    "dimension": "height",
+    "instruction": "fmul dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7383632,
+    "before": "d8889c050000",
+    "dimension": "height",
+    "instruction": "fmul dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7405824,
+    "before": "d9809c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7433474,
+    "before": "d9809c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7469547,
+    "before": "d9819c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [ecx + 0x59c]"
+  },
+  {
+    "address": 7685188,
+    "before": "d9809c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7685918,
+    "before": "d9809c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7687863,
+    "before": "d9819c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [ecx + 0x59c]"
+  },
+  {
+    "address": 7687990,
+    "before": "d9819c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [ecx + 0x59c]"
+  },
+  {
+    "address": 7688282,
+    "before": "d9809c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7690021,
+    "before": "d9809c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7703136,
+    "before": "d8889c050000",
+    "dimension": "height",
+    "instruction": "fmul dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7714424,
+    "before": "d9809c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7727347,
+    "before": "d9809c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7739929,
+    "before": "d9809c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7873598,
+    "before": "d9809c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7874802,
+    "before": "d9809c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7875001,
+    "before": "d9809c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7882135,
+    "before": "d9809c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7884483,
+    "before": "d9809c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7884796,
+    "before": "d9809c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7885897,
+    "before": "d9819c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [ecx + 0x59c]"
+  },
+  {
+    "address": 7885942,
+    "before": "d9819c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [ecx + 0x59c]"
+  },
+  {
+    "address": 7886227,
+    "before": "d9819c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [ecx + 0x59c]"
+  },
+  {
+    "address": 7886278,
+    "before": "d9819c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [ecx + 0x59c]"
+  },
+  {
+    "address": 7910557,
+    "before": "d9809c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 7954816,
+    "before": "d9809c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [eax + 0x59c]"
+  },
+  {
+    "address": 8023166,
+    "before": "d9829c050000",
+    "dimension": "height",
+    "instruction": "fld dword ptr [edx + 0x59c]"
+  }
+]

@@ -1,0 +1,184 @@
+[
+  {
+    "address": 5315325,
+    "before": "d905544eae00",
+    "value": 897.0,
+    "anchor": "right",
+    "description": "Lobby exit button initial and animated destinations"
+  },
+  {
+    "address": 5315342,
+    "before": "d905544eae00",
+    "value": 897.0,
+    "anchor": "right",
+    "description": "Lobby exit button initial and animated destinations"
+  },
+  {
+    "address": 5315751,
+    "before": "d905544eae00",
+    "value": 897.0,
+    "anchor": "right",
+    "description": "Lobby exit button initial and animated destinations"
+  },
+  {
+    "address": 5315768,
+    "before": "d905544eae00",
+    "value": 897.0,
+    "anchor": "right",
+    "description": "Lobby exit button initial and animated destinations"
+  },
+  {
+    "address": 5274660,
+    "before": "d9053cbaac00",
+    "value": 728.0,
+    "anchor": "right",
+    "description": "Lobby beginner help button initial and animated destinations"
+  },
+  {
+    "address": 5274677,
+    "before": "d9053cbaac00",
+    "value": 728.0,
+    "anchor": "right",
+    "description": "Lobby beginner help button initial and animated destinations"
+  },
+  {
+    "address": 5275090,
+    "before": "d9053cbaac00",
+    "value": 728.0,
+    "anchor": "right",
+    "description": "Lobby beginner help button initial and animated destinations"
+  },
+  {
+    "address": 5275107,
+    "before": "d9053cbaac00",
+    "value": 728.0,
+    "anchor": "right",
+    "description": "Lobby beginner help button initial and animated destinations"
+  },
+  {
+    "address": 5354370,
+    "before": "d9058055ae00",
+    "value": 877.0,
+    "anchor": "right",
+    "description": "Lobby upper right main menu controls"
+  },
+  {
+    "address": 5354452,
+    "before": "d9057c55ae00",
+    "value": 831.0,
+    "anchor": "right",
+    "description": "Lobby upper right main menu controls"
+  },
+  {
+    "address": 5354532,
+    "before": "d9057855ae00",
+    "value": 785.0,
+    "anchor": "right",
+    "description": "Lobby upper right main menu controls"
+  },
+  {
+    "address": 5354612,
+    "before": "d9057455ae00",
+    "value": 739.0,
+    "anchor": "right",
+    "description": "Lobby upper right main menu controls"
+  },
+  {
+    "address": 5354692,
+    "before": "d9057055ae00",
+    "value": 693.0,
+    "anchor": "right",
+    "description": "Lobby upper right main menu controls"
+  },
+  {
+    "address": 5354750,
+    "before": "d9056c55ae00",
+    "value": 653.0,
+    "anchor": "right",
+    "description": "Lobby upper right main menu controls"
+  },
+  {
+    "address": 5354948,
+    "before": "d9056855ae00",
+    "value": 932.0,
+    "anchor": "right",
+    "description": "Lobby upper right main menu controls"
+  },
+  {
+    "address": 5383607,
+    "before": "d9053cbaac00",
+    "value": 728.0,
+    "anchor": "right",
+    "description": "Lobby my information footer root"
+  },
+  {
+    "address": 5301918,
+    "before": "d90578d3ac00",
+    "value": 301.0,
+    "anchor": "center",
+    "description": "Lobby chat initial and animated destinations"
+  },
+  {
+    "address": 5301965,
+    "before": "d90578d3ac00",
+    "value": 301.0,
+    "anchor": "center",
+    "description": "Lobby chat initial and animated destinations"
+  },
+  {
+    "address": 5302435,
+    "before": "d90578d3ac00",
+    "value": 301.0,
+    "anchor": "center",
+    "description": "Lobby chat initial and animated destinations"
+  },
+  {
+    "address": 5302469,
+    "before": "d90578d3ac00",
+    "value": 301.0,
+    "anchor": "center",
+    "description": "Lobby chat initial and animated destinations"
+  },
+  {
+    "address": 5692609,
+    "before": "d905bcbdac00",
+    "value": 905.0,
+    "anchor": "right",
+    "description": "Waiting room upper right menu button positions; children retain local bounds"
+  },
+  {
+    "address": 5692782,
+    "before": "d905e8c9ae00",
+    "value": 851.0,
+    "anchor": "right",
+    "description": "Waiting room upper right menu button positions; children retain local bounds"
+  },
+  {
+    "address": 5692910,
+    "before": "d905e4c9ae00",
+    "value": 805.0,
+    "anchor": "right",
+    "description": "Waiting room upper right menu button positions; children retain local bounds"
+  },
+  {
+    "address": 5693046,
+    "before": "d905e0c9ae00",
+    "value": 759.0,
+    "anchor": "right",
+    "description": "Waiting room upper right menu button positions; children retain local bounds"
+  },
+  {
+    "address": 5693219,
+    "before": "d905dcc9ae00",
+    "value": 713.0,
+    "anchor": "right",
+    "description": "Waiting room upper right menu button positions; children retain local bounds"
+  },
+  {
+    "address": 5693404,
+    "before": "d9058cc9ae00",
+    "value": 667.0,
+    "anchor": "right",
+    "description": "Waiting room upper right menu button positions; children retain local bounds"
+  }
+]
