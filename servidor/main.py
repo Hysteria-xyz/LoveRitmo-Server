@@ -343,7 +343,8 @@ class LabServer:
         # El uint32 de este campo es la clave de WaitingRoomThemeTable (0xd5c730), no un id de cancion
         # ni de musica de lobby; room_theme permite probar un id real de esa tabla.
         music_id = self.room_theme if self.room_theme is not None else 0
-        await send(SC_SEND_ROOMINFO, encode_room_info(account, room.name[:19], room.mode, room.password, music_id))
+        # El uint32 es el numero de sala: el cliente trata 301 y 302 como salas especiales.
+        await send(SC_SEND_ROOMINFO, encode_room_info(room_id, room.name[:19], room.mode, room.password, music_id))
         self.event("room_state", room_id=room_id, theme_id=music_id, stage=self.room_stage)
         creation = self.characters.get(account)
         if self.room_stage == "full" and creation is not None:
@@ -477,6 +478,7 @@ class LabServer:
             if packets:
                 await current.deliver(current.seats.values(), packets)
             self.lobby.set_in_room(account, False)
+            await self.rooms.refresh(current)
             event("room_left", room_id=current.id, remaining=len(current.seats))
 
         try:
@@ -673,13 +675,15 @@ class LabServer:
                         await send(69, room_session.info())
                         await send(69, room_session.info())
                         event("room_music_initialized", music_id=room_session.song_id)
-                elif rooms.CS_JOIN_ROOM is not None and identifier == rooms.CS_JOIN_ROOM and logged_in:
-                    # Entrar en la sala de otro jugador. Identificador y formato pendientes de captura.
+                    self.rooms.stop(account, send)
+                    await self.rooms.refresh(room)
+                elif identifier == rooms.CS_JOIN_ROOM and logged_in:
+                    # Entrar en la sala de otro jugador desde la lista, por numero o ingreso rapido.
                     try:
                         room_id, password = rooms.decode_join_request(body)
                         target = self.rooms.get(room_id)
                         if target is None:
-                            raise JoinRefused("sala_inexistente")
+                            raise JoinRefused("sala_inexistente", rooms.JOIN_MISSING)
                         if target is room:
                             raise JoinRefused("ya_esta_en_la_sala")
                         new_seat = make_seat()
@@ -687,15 +691,16 @@ class LabServer:
                         newcomer, announcement = target.join(new_seat, password)
                     except (JoinRefused, ValueError) as error:
                         event("join_refused", room_id=locals().get("room_id"), reason=str(error))
-                        if rooms.SC_JOIN_ROOM_RESULT is not None:
-                            await send(rooms.SC_JOIN_ROOM_RESULT, rooms.encode_join_result(False))
+                        await send(rooms.SC_JOIN_ROOM_RESULT, rooms.encode_join_result(getattr(error, "code", rooms.JOIN_ERROR)))
                     else:
                         room, seat, in_room = target, new_seat, True
                         self.lobby.set_in_room(account, True)
-                        if rooms.SC_JOIN_ROOM_RESULT is not None:
-                            await send(rooms.SC_JOIN_ROOM_RESULT, rooms.encode_join_result(True, room.id))
+                        self.rooms.stop(account, send)
+                        # Tras 29 el cliente monta la sala igual que tras crearla (0x00603f39).
+                        await send(rooms.SC_JOIN_ROOM_RESULT, rooms.encode_join_result(rooms.JOIN_OK))
                         await room.deliver([seat], newcomer)
                         await room.deliver(room.others(seat), announcement)
+                        await self.rooms.refresh(room)
                         event("room_joined", room_id=room.id, slot=seat.slot, players=len(room.seats))
                 elif identifier == manito.CS_GENERIC_MANITO and logged_in and len(body) == 5 and body[0] == manito.SEL_QUERY:
                     # Diario (cualquier jugador) o entrada en sala (el propio). El receptor de la sala
@@ -729,6 +734,8 @@ class LabServer:
                             event("room_request_rejected", identifier=identifier, detail="Longitud, estado o permiso no admitidos")
                         else:
                             event("room_request_handled", room_id=room.id, identifier=identifier, music_id=room_session.song_id, started=room_session.started, score=room_session.slot_score(seat.slot))
+                            if room is not None:
+                                await self.rooms.refresh(room)
                 elif identifier == 30 and logged_in and not body:
                     # Receptor 0x0053cd59: resultado 1 limpia el estado de sala del cliente.
                     await send(31, b"\x01")
@@ -805,10 +812,13 @@ class LabServer:
                     await send(SC_ANS_MUSIC_HOT, encode_music_hot_empty())
                 elif identifier == CS_REQ_HOTTIME and logged_in and body == b"\x01":
                     await send(SC_ANS_HOTTIME, encode_hottime_ignored())
-                elif identifier in (91, 94) and logged_in:
-                    await send(95, b"")
-                elif identifier == 92 and logged_in:
-                    await send(93, b"")
+                elif identifier == rooms.CS_ROOMLIST_LISTEN and logged_in and room is None:
+                    await self.rooms.listen(account, send)
+                elif identifier in (rooms.CS_ROOMLIST_LISTEN, 94) and logged_in:
+                    await send(rooms.SC_ROOMLIST_RENEW, b"")
+                elif identifier == rooms.CS_ROOMLIST_STOP and logged_in:
+                    self.rooms.stop(account, send)
+                    await send(rooms.SC_ROOMLIST_STOP, b"")
                 elif identifier == 0x385:
                     await send(0x386, b"")
                 elif identifier == 0x387:
@@ -840,6 +850,7 @@ class LabServer:
         except Exception as error:
             event("server_error", detail=str(error), traceback=traceback.format_exc(), last_received=last_received, last_sent=last_sent)
         finally:
+            self.rooms.stop(account, send)
             try:
                 await leave_room()
             except Exception as error:

@@ -129,7 +129,8 @@ Hecho:
   - Ocupación real de los canales (todos los canales comparten un único lobby por ahora).
   - Ver la ficha de otro jugador por su nombre.
   - El hash de contraseñas se calcula en otro hilo: un login no congela al resto.
-- Fase 3 (salas multijugador, preparada): hasta 6 jugadores por sala, dueño y traspaso, chat, canción e inicio solo del dueño, puntuaciones visibles para todos y resultados conjuntos (o 15 s después de que el último jugador que falta deje de tocar notas). En los modos por equipos, quien entra va al equipo con menos gente. Sin bots en modo público. **Faltan los identificadores** de lista de salas, entrar en sala y aviso de salida: constantes `None` al principio de `servidor/juego/rooms.py`.
+- Fase 3 (salas multijugador, preparada): hasta 6 jugadores por sala, dueño y traspaso, chat, canción e inicio solo del dueño, puntuaciones visibles para todos y resultados conjuntos (o 15 s después de que el último jugador que falta deje de tocar notas). En los modos por equipos, quien entra va al equipo con menos gente. Sin bots en modo público.
+- Lista de salas del lobby (`servidor/juego/rooms.py`, recuperada del cliente y probada con el juego): al entrar en el lobby el cliente pide la lista (91 → 95 la vacía y un 96 por sala) y el servidor le avisa de cada cambio (96 al crear, entrar, salir, empezar o terminar; 97 al cerrarse). El filtro por modo y las páginas los hace el propio juego. Entrar en una sala (27 → 29) desde la lista, con contraseña, por número o con «Ingreso rápido», con los mensajes de sala llena, contraseña incorrecta, partida en curso o sala inexistente. Los demás ven quién sale (35). Las salas 301 y 302 nunca se asignan: el juego las trata como salas especiales.
 - Cuenta Eñeños: pase firmado → ticket de un solo uso (sección anterior).
 - Login capturado con el juego real (9-dic-2026): paquete 1 de 24 bytes (uint32 + ID de 20 bytes, sin contraseña) y paquete 5 de 48 bytes (siete constantes y la IP local del PC en texto, sin cuenta). El cliente vuelve a entrar al game server al cambiar de canal: la sesión de su IP sigue válida mientras se use.
 - Respuestas del lobby leídas del ejecutable y probadas con el juego: ping del lobby (749 → 750 con latencia de referencia 0: el cliente muestra cinco barras verdes). Avisos que no esperan respuesta y se aceptan en silencio: 183 (`CS_REQ_SAVEITEM`), 774 (`CheckTimeGauge`), 1500 (`CheckRandBox`), 170 (resultado del ping) y 292 selector 5 (inicio de partida). Ver `NOTICES` en `servidor/juego/lobby_replies.py`.
@@ -137,7 +138,7 @@ Hecho:
 - Parejas (`servidor/juego/couple.py`): proponer desde la sala de espera (272/1 → 273/1 al otro jugador), aceptar o rechazar (272/2: **0 acepta, 1 rechaza**), diario de pareja con mensaje (272/5 y 272/6), ruptura normal e inmediata (272/9 y 272/0xb), nivel de pareja (2007 → 2008; hasta 15, +10 de experiencia por partida juntos en la misma sala, 50 × nivel para subir) y juego en pareja (cada nota 147 se reenvía a la sala como 148). Sin implementar: anillos del sistema antiguo (239-244; 245 responde lista vacía), bodas (selectores 0x65 en adelante) y objetos de pareja (272/7 responde inventario vacío).
 - Colgante del destino (`servidor/juego/couple.py`): el cuestionario de 30 preguntas que el cliente envía con 269 (mis respuestas y lo que busco) se guarda y se devuelve con 270 → 271; el cliente calcula los corazones de afinidad en la sala.
 - Amigo secreto (`servidor/juego/manito.py`, 292/293): pareja asignada al azar entre los personajes sin pareja, medidor con puntos por partida jugada en la misma sala y premio en oro (1000 × nivel) al llenarlo.
-- 77 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
+- 78 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
 
 **Pendiente de confirmar con el juego instalado:**
 - Mensajero, parejas y juego en pareja entre dos jugadores reales: probado con un cliente real (entra al lobby con la lista, el diario de pareja y los bloqueados) y con clientes simulados, no con dos juegos a la vez. El significado del icono de cada amigo (se envía 0) y de la primera lista del 148 (se envía vacía) no se ha descifrado.
@@ -145,7 +146,7 @@ Hecho:
 - El código que el cliente espera cuando el login falla (ahora se envía 0 y se cierra).
 - Que la música reconstruida produzca las mismas cabeceras en todas las PCs (mismo juego, misma versión). Si una canción no suena en otra PC, comparad `data/music-catalog.json`.
 
-Fases siguientes: completar el lobby (lista de jugadores, canales separados) y salas multijugador (lista de salas, entrar, inicio sincronizado, puntuaciones de todos). Requieren descubrir sus paquetes con el juego instalado:
+Fases siguientes: completar el lobby (lista de jugadores, canales separados) y probar las salas con varias personas en distintas PCs (inicio sincronizado y puntuaciones de todos). Lo que falte se descubre con el juego instalado:
 
 1. Inicia el servidor en tu PC con una cuenta de prueba y abre la consola en vivo (`herramientas\live_console.py`).
 2. En el juego, entra al lobby, abre la lista de jugadores, la lista de salas e intenta entrar en una sala.

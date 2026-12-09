@@ -682,7 +682,7 @@ class RoomTests(LobbyTests):
         await alice.send(25, create_room_body())
         created = [identifier for identifier, _ in await drain(alice)]
         self.assertEqual(created[:4], [26, 39, 34, 86])
-        await bob.send(TEST_JOIN, struct.pack("<H", 1) + bytes(8))
+        await bob.send(TEST_JOIN, struct.pack("<I", 1) + bytes(8))
         joined = await drain(bob)
         announced = await drain(alice)
         return alice, bob, joined, announced
@@ -690,7 +690,9 @@ class RoomTests(LobbyTests):
     async def test_join_shows_everyone_to_everyone(self):
         alice, bob, joined, announced = await self.two_players_in_a_room()
         identifiers = [identifier for identifier, _ in joined]
-        self.assertEqual(identifiers[0], 39)
+        self.assertEqual(joined[0], (29, b"\x01"))
+        self.assertEqual(identifiers[1], 39)
+        self.assertEqual(struct.unpack_from("<I", joined[1][1], 1)[0], 1)
         players = [body for identifier, body in joined if identifier == 34]
         self.assertEqual([struct.unpack_from("<I", body)[0] for body in players], [self.alice, self.bob])
         self.assertEqual([body[4] for body in players], [0, 1])
@@ -863,7 +865,7 @@ class RoomTests(LobbyTests):
         bob = await self.enter("bob_2", "secret2", "Roberto")
         await alice.send(25, create_room_body(mode=2))
         await drain(alice)
-        await bob.send(TEST_JOIN, struct.pack("<H", 1) + bytes(8))
+        await bob.send(TEST_JOIN, struct.pack("<I", 1) + bytes(8))
         joined = await drain(bob)
         announced = await drain(alice)
         teams = self.server.rooms.get(1).session.teams
@@ -920,6 +922,8 @@ class RoomTests(LobbyTests):
         alice, bob, _, _ = await self.two_players_in_a_room()
         await alice.send(30, b"")
         self.assertEqual(await alice.receive(), (31, b"\x01"))
+        # Primero la plaza que queda libre (plaza 0, bloque 0) y despues el nuevo dueño.
+        self.assertEqual(await bob.receive(), (35, b"\x00\x00"))
         identifier, body = await bob.receive()
         self.assertEqual(identifier, 86)
         self.assertEqual((body[0], struct.unpack_from("<I", body, 2)[0]), (1, self.bob))
@@ -935,14 +939,42 @@ class RoomTests(LobbyTests):
         bob = await self.enter("bob_2", "secret2", "Roberto")
         await alice.send(25, create_room_body(password=b"clave\0\0\0"))
         await drain(alice)
-        for body in (struct.pack("<H", 1) + bytes(8), struct.pack("<H", 9) + bytes(8)):
+        for body, code in ((struct.pack("<I", 1) + bytes(8), 4), (struct.pack("<I", 9) + bytes(8), 2)):
             await bob.send(TEST_JOIN, body)
-            self.assertEqual(await drain(bob), [])
+            self.assertEqual(await drain(bob), [(29, bytes((code,)))])
         self.assertEqual(self.server.rooms.listing()[0]["players"], 1)
-        await bob.send(TEST_JOIN, struct.pack("<H", 1) + b"clave\0\0\0")
+        await bob.send(TEST_JOIN, struct.pack("<I", 1) + b"clave\0\0\0")
         self.assertIn(39, [identifier for identifier, _ in await drain(bob)])
         alice.close()
         bob.close()
+
+    async def test_lobby_room_list_follows_rooms(self):
+        alice = await self.enter("alice", "secret1", "Alicia")
+        bob = await self.enter("bob_2", "secret2", "Roberto")
+        await bob.send(91, b"")
+        self.assertEqual(await drain(bob), [(95, b"")])
+        await alice.send(25, create_room_body(password=b"clave\0\0\0"))
+        await drain(alice)
+        listed = await drain(bob)
+        self.assertEqual([identifier for identifier, _ in listed], [96])
+        entry = listed[0][1]
+        self.assertEqual(len(entry), 73)
+        self.assertEqual(struct.unpack_from("<I", entry)[0], 1)
+        self.assertEqual((entry[4], entry[5], entry[31], entry[32]), (0, 1, 1, 6))
+        self.assertEqual(entry[34:41], bytes((3, 3, 3, 3, 3, 2, 2)))
+        # Quien entra despues en el lobby recibe la lista entera tras 95.
+        self.accounts.create("carol", "secret3")
+        carol = await self.enter("carol", "secret3", "Carolina")
+        await carol.send(91, b"")
+        self.assertEqual([identifier for identifier, _ in await drain(carol)], [95, 96])
+        await carol.send(92, b"")
+        self.assertEqual(await drain(carol), [(93, b"")])
+        alice.close()
+        await asyncio.sleep(0.3)
+        self.assertEqual(await drain(bob), [(97, struct.pack("<I", 1))])
+        self.assertEqual(await drain(carol), [])
+        bob.close()
+        carol.close()
 
     async def test_room_is_full_at_six(self):
         session = room_runtime.RoomSession(FakeCatalog(), songs_path=self.server.songs_path)

@@ -3,13 +3,15 @@
     "address": 7327401,
     "before": "d98098050000",
     "value": 556,
-    "description": "Normal/Jump arrow sequence X=reference_width/2-193.5+2=86.5; preserve 66.5 offset relative to timeline X20"
+    "description": "Normal/Jump arrow sequence X=reference_width/2-193.5+2=86.5; preserve 66.5 offset relative to timeline X20",
+    "base": 556
   },
   {
     "address": 7350900,
     "before": "d98098050000",
     "value": 556,
-    "description": "Normal/Jump arrow sequence X=reference_width/2-193.5+2=86.5; preserve 66.5 offset relative to timeline X20"
+    "description": "Normal/Jump arrow sequence X=reference_width/2-193.5+2=86.5; preserve 66.5 offset relative to timeline X20",
+    "base": 556
   },
   {
     "address": 7334000,

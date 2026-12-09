@@ -4,23 +4,35 @@ Cada sala envuelve un RoomSession (reglas de juego recuperadas del cliente) y re
 respuestas entre los jugadores sentados: al que envio la peticion, a todos o a los demas.
 Cada asiento guarda la funcion de envio de SU conexion (con su propio cifrado RC4).
 
-Paquetes pendientes de identificar con el juego instalado (ver SERVIDOR.md). Mientras sean None,
-la logica existe y esta probada, pero el cliente no puede pedirla:
-  CS_REQ_ROOMLIST / SC_SEND_ROOMLIST   lista de salas del lobby
-  CS_JOIN_ROOM / SC_JOIN_ROOM_RESULT    entrar en una sala existente
-  SC_BROADCAST_LEAVE_ROOM               avisar a los demas de que alguien salio
+Lista de salas del lobby (recuperada del cliente, sin captura del servidor original): el cliente
+envia 91 al entrar en el lobby; 95 vacia su lista y despues cada 96 inserta o actualiza una sala por
+numero y 97 la quita. El filtro por modo y las paginas son del cliente. 92 deja de escuchar (93).
+27 pide entrar (numero de sala y clave) y 29 responde con un codigo de un byte.
 """
 import asyncio
+import struct
 from dataclasses import dataclass
 
 from servidor.comun.protocol import CREATE_ROOM_PASSWORD_SIZE, encode_room_info, encode_room_master, encode_room_player
+from servidor.juego.avatar_inventory import character_gender
 from servidor.juego.room_runtime import encode_chat
 
-CS_REQ_ROOMLIST = None
-SC_SEND_ROOMLIST = None
-CS_JOIN_ROOM = None
-SC_JOIN_ROOM_RESULT = None
-SC_BROADCAST_LEAVE_ROOM = None
+CS_JOIN_ROOM = 27
+SC_JOIN_ROOM_RESULT = 29
+SC_BROADCAST_LEAVE_ROOM = 35
+CS_ROOMLIST_LISTEN = 91
+CS_ROOMLIST_STOP = 92
+SC_ROOMLIST_STOP = 93
+SC_ROOMLIST_RENEW = 95
+SC_ROOMLIST_INFO = 96
+SC_ROOMLIST_DELETE = 97
+# Codigos de SC_JOIN_ROOM (ventana 0x005c9ab3): 1 entra; el resto muestra el mensaje de error.
+JOIN_OK, JOIN_MISSING, JOIN_PLAYING, JOIN_PASSWORD, JOIN_FULL, JOIN_ERROR = 1, 2, 3, 4, 5, 6
+# Las salas 301 y 302 son salas especiales del cliente (16 plazas, 0x00511d5a): nunca se asignan.
+CLUB_ROOMS = frozenset((301, 302))
+# Iconos de plaza de la lista (0x00512c02): 0 chico, 1 chica, 2 cerrada, otro valor vacia.
+ICON_BOY, ICON_GIRL, ICON_CLOSED, ICON_EMPTY = 0, 1, 2, 3
+LIST_SLOTS = 8
 
 MAX_ROOMS = 999
 SEND_TIMEOUT_S = 2.0
@@ -41,23 +53,23 @@ MASTER_ONLY = {42, 68}
 
 
 def decode_join_request(body):
-    """PROVISIONAL hasta capturar CS_JOIN_ROOM: uint16 de sala y contraseña de 8 bytes.
-
-    Es el mismo tamaño de contraseña que CS_CREATE_ROOM y el mismo uint16 que SC_CREATE_ROOM.
-    Si la captura muestra otro orden, solo hay que cambiar esta funcion.
-    """
-    if len(body) != 2 + CREATE_ROOM_PASSWORD_SIZE:
+    """CS_JOIN_ROOM (27), emisor 0x005d6f6a: uint32 de sala y contraseña de 8 bytes con ceros."""
+    if len(body) != 4 + CREATE_ROOM_PASSWORD_SIZE:
         raise ValueError("Peticion de entrada a sala con longitud inesperada")
-    return int.from_bytes(body[:2], "little"), body[2:]
+    return struct.unpack_from("<I", body)[0], body[4:]
 
 
-def encode_join_result(ok, room_id=0):
-    """PROVISIONAL: resultado y uint16 de sala, como SC_CREATE_ROOM."""
-    return bytes((1 if ok else 0,)) + room_id.to_bytes(2, "little")
+def encode_join_result(code):
+    """SC_JOIN_ROOM (29), receptor 0x005d6e31: un byte (JOIN_OK o un codigo de error)."""
+    return bytes((code,))
 
 
 class JoinRefused(Exception):
-    """Motivo legible para el registro; el codigo que espera el cliente esta pendiente."""
+    """Motivo legible para el registro y codigo de SC_JOIN_ROOM para el cliente."""
+
+    def __init__(self, reason, code=JOIN_ERROR):
+        super().__init__(reason)
+        self.code = code
 
 
 @dataclass
@@ -85,6 +97,8 @@ class Room:
         self.event = event or (lambda *args, **kwargs: None)
         # Corrutina opcional on_results(room) tras enviar los resultados (amigo secreto).
         self.on_results = None
+        # Corrutina opcional on_change(room) cuando cambia lo que muestra la lista del lobby.
+        self.on_change = None
         self.bot_task = asyncio.create_task(self._run_bots()) if session.bots else None
 
     # --- consulta -------------------------------------------------------------------------------
@@ -105,7 +119,8 @@ class Room:
 
     # --- paquetes -------------------------------------------------------------------------------
     def info_packet(self):
-        return 39, encode_room_info(self.master_seat().account, self.session.room_name, self.session.room_mode,
+        # El uint32 de SC_SEND_ROOMINFO es el numero de sala (el cliente lo compara con 301/302).
+        return 39, encode_room_info(self.id, self.session.room_name, self.session.room_mode,
                                     self.session.password, self.session.theme_id)
 
     def master_packet(self):
@@ -129,18 +144,33 @@ class Room:
     def others(self, seat):
         return [s for s in self.seats.values() if s is not seat]
 
+    def list_entry(self):
+        """SC_ROOMLIST_INFO (96), receptor 0x00516b8a: 73 bytes por sala."""
+        icons = bytearray([ICON_EMPTY] * 24)
+        for slot in range(self.session.CAPACITY, LIST_SLOTS):
+            icons[slot] = ICON_CLOSED
+        occupied = set(self.session.occupied()) | set(self.seats)
+        for slot in occupied:
+            icons[slot] = ICON_BOY
+        for slot, seat in self.seats.items():
+            if character_gender(seat.appearance) == "Female":
+                icons[slot] = ICON_GIRL
+        name = bytes(self.session.room_name).split(b"\0", 1)[0][:19]
+        return struct.pack("<IBB20sBIBB24sIIII", self.id, int(bool(self.session.started)), int(self.has_password()),
+                           name, self.session.room_mode, 0, len(occupied), self.session.CAPACITY, bytes(icons), 0, 0, 0, 0)
+
     # --- entrar y salir ---------------------------------------------------------------------------
     def join(self, seat, password=bytes(CREATE_ROOM_PASSWORD_SIZE)):
         """Sienta a un jugador. Devuelve (paquetes para el, paquetes para los demas)."""
         if self.seat_of(seat.account) is not None:
             raise JoinRefused("ya_esta_en_la_sala")
-        if self.has_password() and bytes(password) != bytes(self.session.password):
-            raise JoinRefused("contrasena_incorrecta")
         if self.session.started:
-            raise JoinRefused("partida_en_curso")
+            raise JoinRefused("partida_en_curso", JOIN_PLAYING)
+        if self.has_password() and bytes(password) != bytes(self.session.password):
+            raise JoinRefused("contrasena_incorrecta", JOIN_PASSWORD)
         slot = self.session.free_slot()
         if slot is None:
-            raise JoinRefused("sala_llena")
+            raise JoinRefused("sala_llena", JOIN_FULL)
         self.session.add_human(slot, seat.account, seat.name, seat.level, seat.experience)
         seat.slot = slot
         self.seats[slot] = seat
@@ -170,11 +200,8 @@ class Room:
         if not self.seats:
             self.close()
             return []
-        packets = []
-        if SC_BROADCAST_LEAVE_ROOM is not None:
-            packets.append((SC_BROADCAST_LEAVE_ROOM, bytes((seat.slot,)) + account.to_bytes(4, "little")))
-        else:
-            self.event("room_leave_broadcast_pending", room_id=self.id, slot=seat.slot)
+        # SC_BROADCAST_LEAVE_ROOM (0x00542cf9): plaza y bloque de 8 plazas (siempre 0 en salas normales).
+        packets = [(SC_BROADCAST_LEAVE_ROOM, bytes((seat.slot, 0)))]
         if seat.slot == self.master:
             self.master = min(self.seats)
             packets.append(self.master_packet())
@@ -270,6 +297,8 @@ class Room:
         self.cancel_finish_timer()
         self.event("room_results", room_id=self.id, players=len(self.seats), song=self.session.song_id)
         await self.deliver(self.seats.values(), [(81, result)])
+        if self.on_change is not None:
+            await self.on_change(self)
         if self.on_results is not None:
             try:
                 await self.on_results(self)
@@ -316,16 +345,55 @@ class RoomRegistry:
     def __init__(self, event=None):
         self.rooms = {}
         self.event = event or (lambda *args, **kwargs: None)
+        # Jugadores del lobby que reciben la lista de salas (cuenta -> funcion de envio).
+        self.listeners = {}
+        self.entries = {}
 
     def create(self, session, owner):
         # El identificador mas bajo libre: en modo local la sala siempre es la 1, como antes.
-        room_id = next((n for n in range(1, MAX_ROOMS + 1) if n not in self.rooms), None)
+        room_id = next((n for n in range(1, MAX_ROOMS + 1) if n not in self.rooms and n not in CLUB_ROOMS), None)
         if room_id is None:
             raise ValueError("No hay salas libres en el servidor")
         room = Room(room_id, session, owner, self.event)
         room.on_results = self.on_results
+        room.on_change = self.refresh
         self.rooms[room_id] = room
         return room
+
+    # --- lista del lobby --------------------------------------------------------------------------
+    async def listen(self, account, send):
+        """CS_ROOMLIST_LISTEN: 95 vacia la lista del cliente y cada 96 añade una sala."""
+        self.listeners[account] = send
+        packets = [(SC_ROOMLIST_RENEW, b"")]
+        packets += [(SC_ROOMLIST_INFO, room.list_entry()) for room in sorted(self.rooms.values(), key=lambda r: r.id)]
+        await self._push({account: send}, packets)
+
+    def stop(self, account, send=None):
+        if account in self.listeners and (send is None or self.listeners[account] is send):
+            del self.listeners[account]
+
+    async def refresh(self, room):
+        """Envia a quien mira la lista el cambio de una sala (96) o su cierre (97)."""
+        if self.rooms.get(room.id) is room:
+            entry = room.list_entry()
+            if self.entries.get(room.id) == entry:
+                return
+            self.entries[room.id] = entry
+            packet = (SC_ROOMLIST_INFO, entry)
+        elif self.entries.pop(room.id, None) is not None:
+            packet = (SC_ROOMLIST_DELETE, struct.pack("<I", room.id))
+        else:
+            return
+        await self._push(dict(self.listeners), [packet])
+
+    async def _push(self, targets, packets):
+        for account, send in targets.items():
+            try:
+                for identifier, payload in packets:
+                    await asyncio.wait_for(send(identifier, payload), SEND_TIMEOUT_S)
+            except (ConnectionError, RuntimeError, OSError, asyncio.TimeoutError) as error:
+                self.stop(account, send)
+                self.event("roomlist_delivery_failed", account_id=account, detail=type(error).__name__)
 
     def get(self, room_id):
         return self.rooms.get(room_id)

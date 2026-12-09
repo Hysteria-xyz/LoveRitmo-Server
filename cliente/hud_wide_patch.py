@@ -165,6 +165,12 @@ def install(source, resolution):
     if image.OPTIONAL_HEADER.ImageBase != 0x400000 or image.OPTIONAL_HEADER.DllCharacteristics & 0x40:
         raise ValueError('La imagen no tiene la base fija esperada')
     output = bytearray(source)
+    logical = width * 768 / height
+
+    def follow(site):
+        # Sitios con "base": el valor sigue al ancho logico, para que el grupo de notas quede centrado
+        # como en el 4:3 original (con 1024 de ancho el resultado es el del juego sin parche).
+        return site['value'] + (logical - site['base']) if 'base' in site else site['value']
     integer_path=Path(__file__).resolve().parents[1]/'data/hud-gameplay-integer-sites.json'
     integer_sites=json.loads(integer_path.read_text(encoding='utf-8')) if integer_path.exists() else []
     for site in integer_sites:
@@ -174,7 +180,7 @@ def install(source, resolution):
         register=registers[site['register']]
         if len(expected)!=6 or source[offset:offset+6]!=expected or expected[0]!=0x8b or ((expected[1]>>3)&7)!=register:
             raise ValueError('Lectura entera de HUD no reconocida')
-        output[offset:offset+6]=bytes((0xb8+register,))+struct.pack('<I',site['value'])+b'\x90'
+        output[offset:offset+6]=bytes((0xb8+register,))+struct.pack('<I',int(round(follow(site))))+b'\x90'
     for address, expected, value in ((0x0096bd72,bytes.fromhex('c7461000040000'),resolution[0]),
                                       (0x0096bd79,bytes.fromhex('c7461400030000'),resolution[1])):
         offset=image.get_offset_from_rva(address-0x400000)
@@ -274,7 +280,7 @@ def install(source, resolution):
     override_values={}
     for site in override_sites:
         pos=align(len(payload),4)
-        payload=payload.ljust(pos,b'\0')+struct.pack('<f',site['value'])
+        payload=payload.ljust(pos,b'\0')+struct.pack('<f',follow(site))
         override_values[site['address']]=0x400000+virtual+pos
     raw_size = align(len(payload), image.OPTIONAL_HEADER.FileAlignment)
     output.extend(bytes(raw-len(output)))

@@ -287,7 +287,9 @@ def character_info(store, requested_name, account=1):
     head, face, top, bottom, shoes = store.current_appearance(account)
     # Receiver builds the appearance in order: header52, A, C, B, D, E, F, G.
     # Slot0=head, slot1=face, slot2=top, slot3=bottom, slot4=shoes; G=whole set.
-    struct.pack_into("<7I", packet, 338, account, face, head, top, bottom, shoes, 0xffffffff)
+    # El primer uint32 es un indice de tabla del cliente (0x0058b9c2 lee [0xd5bf1c + i*4]): vale 1, como en 14 y 34.
+    # Con el numero de cuenta, cualquier cuenta distinta de 1 cerraba el juego al abrir la ficha.
+    struct.pack_into("<7I", packet, 338, 1, face, head, top, bottom, shoes, 0xffffffff)
     packet[366] = 0  # accessory count; no unowned accessories are invented
     packet[412] = 1  # appearance visible (model+0x95)
     return bytes(packet)

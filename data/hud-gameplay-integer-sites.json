@@ -74,69 +74,79 @@
     "before": "8b8990050000",
     "register": "ecx",
     "value": 556,
-    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics",
+    "base": 556
   },
   {
     "address": 7271447,
     "before": "8b8990050000",
     "register": "ecx",
     "value": 556,
-    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics",
+    "base": 556
   },
   {
     "address": 7271592,
     "before": "8b8990050000",
     "register": "ecx",
     "value": 556,
-    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics",
+    "base": 556
   },
   {
     "address": 7271737,
     "before": "8b8990050000",
     "register": "ecx",
     "value": 556,
-    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics",
+    "base": 556
   },
   {
     "address": 7271874,
     "before": "8b8890050000",
     "register": "ecx",
     "value": 556,
-    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics",
+    "base": 556
   },
   {
     "address": 7272230,
     "before": "8b8990050000",
     "register": "ecx",
     "value": 556,
-    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics",
+    "base": 556
   },
   {
     "address": 7272377,
     "before": "8b8990050000",
     "register": "ecx",
     "value": 556,
-    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics",
+    "base": 556
   },
   {
     "address": 7272522,
     "before": "8b8990050000",
     "register": "ecx",
     "value": 556,
-    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics",
+    "base": 556
   },
   {
     "address": 7272667,
     "before": "8b8990050000",
     "register": "ecx",
     "value": 556,
-    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics",
+    "base": 556
   },
   {
     "address": 7272804,
     "before": "8b8890050000",
     "register": "ecx",
     "value": 556,
-    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics"
+    "description": "Judge factory width logical reference; center(278,367) follows note group, replacing physical integer application metrics",
+    "base": 556
   }
 ]
