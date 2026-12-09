@@ -25,6 +25,9 @@ MAX_ACCOUNT_ID = 4294  # uid de inventario = cuenta * 1000000 debe caber en uint
 USERNAME = re.compile(r"[A-Za-z0-9_]{3,16}")
 PASSWORD_MIN, PASSWORD_MAX = 4, 32
 SCRYPT = {"n": 2 ** 14, "r": 8, "p": 1, "dklen": 32}
+# Tickets de un solo uso para Cuenta Eñeños: sin 0/O ni 1/I para poder dictarlos o escribirlos a mano.
+TICKET_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+ENENOS_PREFIX = "e"
 
 
 def serialized(method):
@@ -57,6 +60,10 @@ def validate_password(password):
     return password
 
 
+def _digest(text):
+    return hashlib.sha256(text.encode("latin-1", "replace")).hexdigest()
+
+
 def _hash(secret, salt):
     return hashlib.scrypt(secret.encode("latin-1"), salt=salt, **SCRYPT)
 
@@ -86,6 +93,17 @@ class AccountStore:
             self.connection.execute("CREATE INDEX IF NOT EXISTS login_failures_at ON login_failures(at)")
             self.connection.execute("""CREATE TABLE IF NOT EXISTS ip_bans (
                 ip TEXT PRIMARY KEY, until REAL NOT NULL, reason TEXT NOT NULL)""")
+            # Cuenta Eñeños: su ID (el `sub` del pase) apunta a una cuenta local, creada la primera vez.
+            self.connection.execute("""CREATE TABLE IF NOT EXISTS enenos_links (
+                enenos_id INTEGER PRIMARY KEY, account INTEGER NOT NULL UNIQUE REFERENCES accounts(id),
+                name TEXT NOT NULL DEFAULT '', linked REAL NOT NULL)""")
+            # Solo huellas sha256 del ticket (y de su md5, por si el cliente envia la clave en md5).
+            self.connection.execute("""CREATE TABLE IF NOT EXISTS tickets (
+                plain_digest TEXT PRIMARY KEY, md5_digest TEXT NOT NULL, account INTEGER NOT NULL,
+                ip TEXT NOT NULL, expires REAL NOT NULL)""")
+            # Cada pase se canjea una vez: su jti se recuerda mientras podria seguir siendo valido.
+            self.connection.execute("""CREATE TABLE IF NOT EXISTS used_passes (
+                jti TEXT PRIMARY KEY, expires REAL NOT NULL)""")
 
     # --- cuentas -------------------------------------------------------------------------------
     @serialized
@@ -95,13 +113,16 @@ class AccountStore:
         salt = secrets.token_bytes(16)
         digest = _hash(client_secret(password, self.transform), salt)
         with self.connection:
-            if self.connection.execute("SELECT 1 FROM accounts WHERE username = ?", (username,)).fetchone():
-                raise ValueError("Ese usuario ya existe")
-            identifier = max(FIRST_ACCOUNT_ID - 1, self.connection.execute("SELECT COALESCE(MAX(id), 0) FROM accounts").fetchone()[0]) + 1
-            if identifier > MAX_ACCOUNT_ID:
-                raise ValueError("Se alcanzó el máximo de cuentas admitido por el inventario")
-            self.connection.execute("INSERT INTO accounts(id, username, salt, secret_hash, created) VALUES (?, ?, ?, ?, ?)",
-                                    (identifier, username, salt, digest, self.clock()))
+            return self._insert_account(username, salt, digest)
+
+    def _insert_account(self, username, salt, digest):
+        if self.connection.execute("SELECT 1 FROM accounts WHERE username = ?", (username,)).fetchone():
+            raise ValueError("Ese usuario ya existe")
+        identifier = max(FIRST_ACCOUNT_ID - 1, self.connection.execute("SELECT COALESCE(MAX(id), 0) FROM accounts").fetchone()[0]) + 1
+        if identifier > MAX_ACCOUNT_ID:
+            raise ValueError("Se alcanzó el máximo de cuentas admitido por el inventario")
+        self.connection.execute("INSERT INTO accounts(id, username, salt, secret_hash, created) VALUES (?, ?, ?, ?, ?)",
+                                (identifier, username, salt, digest, self.clock()))
         return identifier
 
     @serialized
@@ -235,6 +256,73 @@ class AccountStore:
             self.connection.execute("UPDATE sessions SET claimed = 1 WHERE token = ?", (row[0],))
         return row[1]
 
+    # --- Cuenta Eñeños -------------------------------------------------------------------------
+    @serialized
+    def redeem_pass(self, claims, ip, ttl, length):
+        """Canjea la carga de un pase YA verificado por un ticket de un solo uso.
+
+        Devuelve (usuario local, ticket, vence). Lanza ValueError si el pase ya se uso o la cuenta esta suspendida.
+        """
+        now = self.clock()
+        enenos_id = int(claims["sub"])
+        username = f"{ENENOS_PREFIX}{enenos_id}"
+        if not USERNAME.fullmatch(username):
+            raise ValueError("Eñeños ID demasiado largo para un usuario del juego")
+        name = str(claims.get("nombre", ""))[:32]
+        with self.connection:
+            self.connection.execute("DELETE FROM used_passes WHERE expires < ?", (now,))
+            self.connection.execute("DELETE FROM tickets WHERE expires < ?", (now,))
+            try:
+                self.connection.execute("INSERT INTO used_passes VALUES (?, ?)", (claims["jti"], max(now, claims["exp"]) + 3600))
+            except sqlite3.IntegrityError:
+                raise ValueError("pase_repetido") from None
+            row = self.connection.execute("SELECT l.account, a.banned_until FROM enenos_links l JOIN accounts a ON a.id = l.account WHERE l.enenos_id = ?", (enenos_id,)).fetchone()
+            if row is None:
+                # Cuenta local sin contraseña utilizable: solo se entra con tickets.
+                account = self._insert_account(username, secrets.token_bytes(16), secrets.token_bytes(32))
+                self.connection.execute("INSERT INTO enenos_links VALUES (?, ?, ?, ?)", (enenos_id, account, name, now))
+            else:
+                account = row[0]
+                if row[1] > now:
+                    raise ValueError("cuenta_suspendida")
+                self.connection.execute("UPDATE enenos_links SET name = ? WHERE enenos_id = ?", (name, enenos_id))
+            self.connection.execute("DELETE FROM tickets WHERE account = ?", (account,))
+            ticket = "".join(secrets.choice(TICKET_ALPHABET) for _ in range(length))
+            self.connection.execute("INSERT INTO tickets VALUES (?, ?, ?, ?, ?)",
+                                    (_digest(ticket), _digest(hashlib.md5(ticket.encode("ascii")).hexdigest()), account, ip, now + ttl))
+        return username, ticket, now + ttl
+
+    @serialized
+    def redeem_ticket(self, username, secret, ip, limits):
+        """Login del juego en modo Eñeños. Devuelve (cuenta, None) o (None, motivo)."""
+        if self.ip_banned(ip):
+            return None, "ip_bloqueada"
+        if not isinstance(username, str) or not USERNAME.fullmatch(username) or not isinstance(secret, str):
+            self.record_failure(ip, str(username)[:32], limits)
+            return None, "usuario_invalido"
+        if self.locked(ip, username, limits):
+            self.record_failure(ip, "", limits)
+            return None, "demasiados_intentos"
+        now = self.clock()
+        candidates = (_digest(secret), _digest(secret.upper()), _digest(secret.lower()))
+        row = self.connection.execute(
+            "SELECT t.plain_digest, t.account, a.banned_until FROM tickets t JOIN accounts a ON a.id = t.account "
+            "WHERE a.username = ? AND t.ip = ? AND t.expires >= ? AND (t.plain_digest IN (?, ?, ?) OR t.md5_digest IN (?, ?, ?))",
+            (username, ip, now, *candidates, *candidates)).fetchone()
+        if row is None:
+            self.record_failure(ip, username, limits)
+            return None, "ticket_invalido"
+        with self.connection:
+            self.connection.execute("DELETE FROM tickets WHERE plain_digest = ?", (row[0],))
+            if row[2] > now:
+                return None, "cuenta_suspendida"
+            self.connection.execute("UPDATE accounts SET last_login = ?, last_ip = ? WHERE id = ?", (now, ip, row[1]))
+        return row[1], None
+
+    @serialized
+    def enenos_links(self):
+        return self.connection.execute("SELECT l.enenos_id, a.username, l.name, a.id FROM enenos_links l JOIN accounts a ON a.id = l.account ORDER BY l.enenos_id").fetchall()
+
     def close(self):
         self.connection.close()
 
@@ -247,6 +335,7 @@ def main(argv=None):
     sub.add_parser("crear").add_argument("usuario")
     sub.add_parser("clave").add_argument("usuario")
     sub.add_parser("listar")
+    sub.add_parser("enenos", help="cuentas vinculadas a Cuenta Eñeños")
     ban = sub.add_parser("suspender")
     ban.add_argument("usuario")
     ban.add_argument("--horas", type=float, default=0, help="0 = indefinido")
@@ -275,6 +364,9 @@ def main(argv=None):
                 state = f"suspendida ({reason})" if banned > now else "activa"
                 seen = time.strftime("%Y-%m-%d %H:%M", time.localtime(last_login)) if last_login else "nunca"
                 print(f"{identifier:5d}  {username:16s}  {state:30s}  último acceso: {seen} {last_ip}")
+        elif args.command == "enenos":
+            for enenos_id, username, name, identifier in store.enenos_links():
+                print(f"Eñeños ID {enenos_id:<12d} usuario {username:16s} cuenta {identifier:5d}  {name}")
         elif args.command == "suspender":
             store.ban(args.usuario, int(args.horas * 3600), args.motivo)
             print("Cuenta suspendida.")

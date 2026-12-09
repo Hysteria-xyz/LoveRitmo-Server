@@ -1,5 +1,5 @@
 {
-  "_comentario": "Copia este archivo como server.json. Cambia public_address por la IP pública (o de VPN) que usarán tus jugadores.",
+  "_comentario": "Copia este archivo como server.json. Cambia public_address por la IP pública (o de VPN) que usarán tus jugadores. Para Cuenta Eñeños: auth 'enenos' y guarda la clave pública del portero en enenos_jwks (ver SERVIDOR.md).",
   "mode": "public",
   "bind_address": "0.0.0.0",
   "public_address": "203.0.113.7",
@@ -20,5 +20,13 @@
   "login_failure_window_s": 300,
   "lockout_s": 900,
   "session_ttl_s": 120,
-  "capture_login_layout": false
+  "capture_login_layout": false,
+  "auth": "local",
+  "enenos_jwks": "data/enenos-jwks.json",
+  "enenos_issuer": "r2beat-portero",
+  "enenos_game": "loveritmo",
+  "enenos_portero_url": "",
+  "canje_port": 16103,
+  "ticket_ttl_s": 120,
+  "ticket_length": 10
 }

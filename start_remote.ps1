@@ -2,6 +2,8 @@ param(
     [Parameter(Mandatory=$true)][string]$ServerIp,
     [int]$LoginPort = 16101,
     [string]$Username = '',
+    [switch]$Enenos,
+    [int]$CanjePort = 16103,
     [string]$GameRoot = ((Get-Content -LiteralPath (Join-Path $PSScriptRoot 'local_settings.json') -Raw | ConvertFrom-Json).game_root),
     [string]$ClientRoot = (Join-Path $PSScriptRoot 'client')
 )
@@ -23,6 +25,58 @@ Get-CimInstance Win32_Process -Filter "Name = 'LoveRitmo.exe'" | Where-Object { 
 & (Join-Path $PSScriptRoot 'activate_audio_overlay.ps1') -GameRoot $GameRoot -ClientRoot $ClientRoot
 & $python (Join-Path $PSScriptRoot 'apply_lab_patch.py') (Join-Path $GameRoot 'LoveRitmo.exe') $labExe --server-ip $ServerIp
 if ($LASTEXITCODE -ne 0) { throw 'No se pudo preparar el ejecutable para ese servidor.' }
+
+# Cuenta Enenos: el portero da un pase firmado y el servidor lo cambia por un ticket de un solo uso.
+# La clave de Enenos solo viaja al portero (HTTPS, como hash SHA-256); al servidor del juego no llega.
+$ticket = $null
+if ($Enenos) {
+    function Invoke-LabJson([string]$Method, [string]$Uri, $Body, [string]$Bearer) {
+        $headers = @{ 'X-R2' = '1' }
+        if ($Bearer) { $headers['Authorization'] = "Bearer $Bearer" }
+        $arguments = @{ Method = $Method; Uri = $Uri; Headers = $headers; TimeoutSec = 20; UseBasicParsing = $true }
+        if ($null -ne $Body) {
+            $arguments['Body'] = [Text.Encoding]::UTF8.GetBytes(($Body | ConvertTo-Json -Compress))
+            $arguments['ContentType'] = 'application/json; charset=utf-8'
+        }
+        try { return Invoke-RestMethod @arguments }
+        catch {
+            $detail = $_.ErrorDetails.Message
+            try { $parsedError = $detail | ConvertFrom-Json } catch { $parsedError = $null }
+            if ($parsedError -and $parsedError.texto) { throw $parsedError.texto }
+            if ($parsedError -and $parsedError.error) { throw "Rechazado: $($parsedError.error)" }
+            throw
+        }
+    }
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $canjeBase = "http://${ServerIp}:$CanjePort"
+    $info = Invoke-LabJson GET "$canjeBase/info" $null $null
+    $portero = [string]$info.portero
+    if ($portero -notmatch '^https://[^/\s]+') { throw 'El servidor no indica un portero https valido.' }
+    Write-Host ("Cuenta Enenos en " + ([Uri]$portero).Host + " (juego: " + $info.juego + ")")
+    $enenosUser = Read-Host 'Usuario de Cuenta Enenos'
+    $secure = Read-Host 'Clave de Cuenta Enenos (no se muestra)' -AsSecureString
+    $plainPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+    try {
+        $plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($plainPointer)
+        $sha = [Security.Cryptography.SHA256]::Create()
+        $hash = -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($plain)) | ForEach-Object { $_.ToString('X2') })
+    } finally {
+        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($plainPointer)
+        $plain = $null
+    }
+    $session = Invoke-LabJson POST "$($portero.TrimEnd('/'))/entrar" @{ usuario = $enenosUser; pass_sha256_upper = $hash } $null
+    $hash = $null
+    try {
+        $pass = Invoke-LabJson POST "$($portero.TrimEnd('/'))/pase" @{ juego = [string]$info.juego } $session.sesion
+    } finally {
+        # La sesion del portero no se guarda: se cierra en cuanto se tiene el pase.
+        try { Invoke-LabJson POST "$($portero.TrimEnd('/'))/salir" @{} $session.sesion | Out-Null } catch { }
+    }
+    $redeemed = Invoke-LabJson POST "$canjeBase/canje" @{ pase = [string]$pass.pase } $null
+    $Username = [string]$redeemed.usuario
+    $ticket = [string]$redeemed.ticket
+    if ($Username -notmatch '^[A-Za-z0-9_]{3,16}$' -or $ticket -notmatch '^[A-Z0-9]{6,16}$') { throw 'Respuesta de canje inesperada.' }
+}
 
 # NetSetup.ini de la copia: direccion del servidor y usuario. La contrasena nunca se guarda aqui.
 @"
@@ -48,6 +102,14 @@ if (-not $bkgRunning) {
 . (Join-Path $PSScriptRoot 'file_hash.ps1')
 $manifest = Get-Content -Raw -LiteralPath (Join-Path $ClientRoot 'LoveRitmo.lab-patch.json') | ConvertFrom-Json
 if ((Get-LabFileSha256 -LiteralPath $labExe) -ne $manifest.patched_sha256) { throw 'El ejecutable no coincide con su manifiesto de parche.' }
+if ($ticket) {
+    Set-Clipboard -Value $ticket
+    $seconds = [int]($redeemed.vence - [DateTimeOffset]::UtcNow.ToUnixTimeSeconds())
+    Write-Host ''
+    Write-Host "Usuario: $Username"
+    Write-Host "Clave:   $ticket   (copiada al portapapeles; sirve una vez, durante $seconds s)"
+    Write-Host ''
+}
 $process = Start-Process -FilePath $labExe -WorkingDirectory $ClientRoot -PassThru
 & (Join-Path $PSScriptRoot 'start_diagnostics.ps1') -ClientProcessId $process.Id -ClientRoot $ClientRoot
 & $python (Join-Path $PSScriptRoot 'display_adapter.py') --pid $process.Id --client-root $ClientRoot

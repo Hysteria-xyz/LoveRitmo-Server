@@ -4,10 +4,13 @@ No necesitan la instalacion del juego: progression (que lee data/levels.json, ge
 preparacion) se sustituye por un modulo minimo.
 """
 import asyncio
+import hashlib
 import json
+import os
 import struct
 import sys
 import tempfile
+import time
 import types
 import unittest
 from pathlib import Path
@@ -26,6 +29,8 @@ from lab_server import LabServer
 from transport import Codec, read_packet
 import room_runtime
 import rooms
+import enenos_pass
+from enenos_canje import CanjeServer
 
 REGISTRY = Path(__file__).resolve().parent / "packet_contracts.json"
 
@@ -550,6 +555,129 @@ class RoomTests(LobbyTests):
         with self.assertRaises(rooms.JoinRefused):
             room.join(rooms.Seat(99, 0, None, b"Z", [0] * 5, 1, 1))
         self.assertEqual(sorted(room.seats), [0, 1, 2, 3, 4, 5])
+
+
+PORTERO_SEED = bytes(range(32))
+PORTERO_URL = "https://portero.example/cuentas"
+
+
+def make_pass(seed=PORTERO_SEED, now=None, **claims):
+    now = int(time.time() if now is None else now)
+    header = {"alg": "EdDSA", "typ": "JWT", "kid": "prueba"}
+    payload = {"iss": "r2beat-portero", "aud": "loveritmo", "sub": "10000231", "iat": now, "exp": now + 300,
+               "jti": "jti-" + os.urandom(6).hex(), **claims}
+    a = enenos_pass.b64u(json.dumps(header).encode())
+    b = enenos_pass.b64u(json.dumps(payload).encode())
+    return f"{a}.{b}." + enenos_pass.b64u(enenos_pass.sign(seed, f"{a}.{b}".encode()))
+
+
+def portero_keys(seed=PORTERO_SEED):
+    return enenos_pass.load_jwks({"keys": [{"kty": "OKP", "crv": "Ed25519", "alg": "EdDSA", "kid": "prueba",
+                                            "x": enenos_pass.b64u(enenos_pass.public_key(seed))}]})
+
+
+class EnenosPassTests(unittest.TestCase):
+    def check(self, token, **kwargs):
+        return enenos_pass.check_pass(token, portero_keys(), "r2beat-portero", "loveritmo", **kwargs)
+
+    def test_rfc8032_vector(self):
+        seed = bytes.fromhex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
+        self.assertEqual(enenos_pass.public_key(seed).hex(), "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")
+        signature = enenos_pass.sign(seed, b"")
+        self.assertTrue(signature.hex().startswith("e5564300c360ac729086e2cc806e828a"))
+        self.assertTrue(enenos_pass.verify(enenos_pass.public_key(seed), b"", signature))
+
+    def test_valid_and_invalid_passes(self):
+        self.assertEqual(self.check(make_pass())["sub"], "10000231")
+        for token, reason in ((make_pass(aud="eda"), "juego"), (make_pass(iss="otro"), "emisor"),
+                              (make_pass(now=time.time() - 400), "vencido"), (make_pass(seed=bytes(32)), "firma"),
+                              (make_pass(sub="abc"), "sujeto"), ("no.es.jwt", "formato"), (None, "formato")):
+            with self.assertRaises(enenos_pass.PassRejected) as raised:
+                self.check(token)
+            self.assertEqual(str(raised.exception), reason)
+        a, b, c = make_pass().split(".")
+        forged = json.loads(enenos_pass.unb64u(b))
+        forged["sub"] = "1"
+        with self.assertRaises(enenos_pass.PassRejected):
+            self.check(".".join((a, enenos_pass.b64u(json.dumps(forged).encode()), c)))
+
+    def test_config(self):
+        with self.assertRaises(ValueError):
+            public_config(auth="enenos")
+        with self.assertRaises(ValueError):
+            public_config(auth="enenos", enenos_portero_url="http://inseguro.example")
+        with self.assertRaises(ValueError):
+            server_config.validate({"auth": "enenos", "enenos_portero_url": PORTERO_URL})
+        self.assertEqual(public_config(auth="enenos", enenos_portero_url=PORTERO_URL)["ticket_length"], 10)
+
+
+class EnenosLoginTests(ServerTestCase):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.config = self.server.config = public_config(auth="enenos", enenos_portero_url=PORTERO_URL)
+        self.canje = await asyncio.start_server(CanjeServer(self.config, self.accounts, portero_keys(), lambda *a, **k: None).handle, "127.0.0.1", 0)
+        self.canje_port = self.canje.sockets[0].getsockname()[1]
+
+    async def asyncTearDown(self):
+        self.canje.close()
+        await self.canje.wait_closed()
+        await super().asyncTearDown()
+
+    async def http(self, method, path, payload=None):
+        reader, writer = await asyncio.open_connection("127.0.0.1", self.canje_port)
+        body = json.dumps(payload).encode() if payload is not None else b""
+        writer.write(f"{method} {path} HTTP/1.1\r\nHost: x\r\nContent-Length: {len(body)}\r\n\r\n".encode() + body)
+        await writer.drain()
+        response = await asyncio.wait_for(reader.read(), 5)
+        writer.close()
+        head, _, data = response.partition(b"\r\n\r\n")
+        return int(head.split()[1]), json.loads(data)
+
+    async def test_pass_ticket_and_game_login(self):
+        self.assertEqual(await self.http("GET", "/info"), (200, {"juego": "loveritmo", "portero": PORTERO_URL}))
+        status, answer = await self.http("POST", "/canje", {"pase": make_pass(nombre="Lunita")})
+        self.assertEqual(status, 200)
+        self.assertEqual((answer["usuario"], answer["servidor"], len(answer["ticket"])), ("e10000231", "198.51.100.20", 10))
+        client, body = await self.login_as(answer["usuario"], answer["ticket"])
+        self.assertEqual(body[0], 1)
+        account = struct.unpack_from("<I", body, 1)[0]
+        self.assertGreaterEqual(account, 10)
+        client.close()
+        # El ticket sirve una sola vez.
+        client, body = await self.login_as(answer["usuario"], answer["ticket"])
+        self.assertEqual(body[0], 0)
+        client.close()
+        # Un segundo pase de la misma persona vuelve a la misma cuenta local.
+        status, again = await self.http("POST", "/canje", {"pase": make_pass()})
+        client, body = await self.login_as(again["usuario"], hashlib.md5(again["ticket"].encode()).hexdigest())
+        self.assertEqual((body[0], struct.unpack_from("<I", body, 1)[0]), (1, account))
+        client.close()
+        self.assertEqual(self.accounts.enenos_links(), [(10000231, "e10000231", "", account)])
+
+    async def test_rejections(self):
+        token = make_pass()
+        self.assertEqual((await self.http("POST", "/canje", {"pase": token}))[0], 200)
+        self.assertEqual(await self.http("POST", "/canje", {"pase": token}), (403, {"error": "pase_repetido"}))
+        self.assertEqual(await self.http("POST", "/canje", {"pase": make_pass(aud="eda")}), (401, {"error": "pase_invalido"}))
+        self.assertEqual((await self.http("GET", "/canje"))[0], 405)
+        self.assertEqual((await self.http("POST", "/otra", {}))[0], 404)
+        # Las cuentas con contraseña local no entran en modo Eñeños.
+        client, body = await self.login_as("alice", "secret1")
+        self.assertEqual(body[0], 0)
+        client.close()
+        # Suspendida en este servidor: no recibe tickets.
+        self.accounts.ban("e10000231", 3600, "prueba")
+        self.assertEqual(await self.http("POST", "/canje", {"pase": make_pass()}), (403, {"error": "cuenta_suspendida"}))
+
+    async def test_ticket_is_bound_to_the_ip(self):
+        _, ticket, _ = self.accounts.redeem_pass(enenos_pass.check_pass(make_pass(), portero_keys(), "r2beat-portero", "loveritmo"), "203.0.113.9", 120, 10)
+        self.assertEqual(self.accounts.redeem_ticket("e10000231", ticket, "127.0.0.1", self.config), (None, "ticket_invalido"))
+        self.assertEqual(self.accounts.redeem_ticket("e10000231", ticket, "203.0.113.9", self.config)[1], None)
+
+    async def test_rate_limit(self):
+        statuses = [(await self.http("POST", "/canje", {"pase": "x.y.z"}))[0] for _ in range(12)]
+        self.assertEqual(statuses[:10], [401] * 10)
+        self.assertEqual(statuses[-1], 429)
 
 
 class LocalModeTests(unittest.IsolatedAsyncioTestCase):

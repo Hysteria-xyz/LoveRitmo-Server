@@ -126,8 +126,12 @@ class LabServer:
             event("login_rejected", reason="formato_no_reconocido", payload_bytes=len(body))
             return None
         username, secret = credentials
-        # scrypt tarda decimas de segundo: en otro hilo, para no congelar a los demas jugadores.
-        account, reason = await asyncio.to_thread(self.accounts.authenticate, username, secret, ip, self.config)
+        if self.config.get("auth") == "enenos":
+            # Cuenta Eñeños: la "contraseña" es el ticket de un solo uso que dio el canje.
+            account, reason = await asyncio.to_thread(self.accounts.redeem_ticket, username, secret, ip, self.config)
+        else:
+            # scrypt tarda decimas de segundo: en otro hilo, para no congelar a los demas jugadores.
+            account, reason = await asyncio.to_thread(self.accounts.authenticate, username, secret, ip, self.config)
         if account is None:
             # Nunca se registra la contraseña; el usuario si, para auditar intentos.
             event("login_rejected", reason=reason, username=username[:16])
@@ -581,6 +585,15 @@ async def run(args):
             http_server = await asyncio.start_server(bkg.handle, "127.0.0.1", args.bkg_port)
             servers.append(http_server)
             implementation.event("listening", address="127.0.0.1", port=args.bkg_port, scope="bkg-http", directory=str(bkg.directory), exists=bkg.directory.is_dir())
+        if config is not None and config["auth"] == "enenos" and args.role != "game":
+            from enenos_canje import CanjeServer, load_keys
+            try:
+                keys = load_keys(config["enenos_jwks"])
+            except (OSError, ValueError, KeyError) as error:
+                raise SystemExit(f"Cuenta Eñeños: no se pudo leer la clave pública del portero ({config['enenos_jwks']}): {error}")
+            canje = CanjeServer(config, accounts, keys, implementation.event)
+            servers.append(await asyncio.start_server(canje.handle, bind, config["canje_port"], limit=16384))
+            implementation.event("listening", address=bind, port=config["canje_port"], scope="enenos-canje", game=config["enenos_game"], keys=len(keys))
         for port in dict.fromkeys(ports):
             server = await asyncio.start_server(implementation.handle, bind, port)
             servers.append(server)

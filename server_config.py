@@ -3,6 +3,10 @@
 El archivo server.json (no se sube al repositorio) se crea a partir de server.example.json.
 Modo "local": comportamiento original del laboratorio (solo 127.0.0.1, una cuenta, sin contraseña).
 Modo "public": cuentas reales, escucha en bind_address y anuncia public_address a los clientes.
+
+auth "local": cuentas creadas con accounts.py (usuario y contraseña propios del servidor).
+auth "enenos": Cuenta Eñeños. El lanzador entra al portero, recibe un pase firmado y lo canjea en
+canje_port por un ticket de un solo uso, que el juego envia como contraseña.
 """
 import ipaddress
 import json
@@ -32,7 +36,17 @@ DEFAULTS = {
     "lockout_s": 900,
     "session_ttl_s": 120,
     "capture_login_layout": False,
+    "auth": "local",
+    "enenos_jwks": "data/enenos-jwks.json",
+    "enenos_issuer": "r2beat-portero",
+    "enenos_game": "loveritmo",
+    "enenos_portero_url": "",
+    "canje_port": 16103,
+    "ticket_ttl_s": 120,
+    "ticket_length": 10,
 }
+
+AUTH_MODES = ("local", "enenos")
 
 MODES = ("local", "public")
 PASSWORD_TRANSFORMS = ("plain", "md5")
@@ -63,8 +77,24 @@ def validate(raw):
     # El parche del cliente reemplaza IP de 15 caracteres: una IPv4 siempre cabe.
     for field in ("login_port", "game_port", "bkg_port"):
         _integer(config[field], field, 1024, 65535)
-    if len({config["login_port"], config["game_port"], config["bkg_port"]}) != 3:
-        raise ValueError("login_port, game_port y bkg_port deben ser distintos")
+    _integer(config["canje_port"], "canje_port", 1024, 65535)
+    if len({config["login_port"], config["game_port"], config["bkg_port"], config["canje_port"]}) != 4:
+        raise ValueError("login_port, game_port, bkg_port y canje_port deben ser distintos")
+    if config["auth"] not in AUTH_MODES:
+        raise ValueError("auth: usa 'local' o 'enenos'")
+    if config["auth"] == "enenos" and config["mode"] != "public":
+        raise ValueError("auth 'enenos' solo tiene sentido con mode 'public'")
+    for field in ("enenos_issuer", "enenos_game"):
+        if not isinstance(config[field], str) or not 1 <= len(config[field]) <= 64:
+            raise ValueError(f"{field}: texto de 1 a 64 caracteres")
+    url = config["enenos_portero_url"]
+    if not isinstance(url, str) or (url and not url.startswith("https://")) or len(url) > 200:
+        raise ValueError("enenos_portero_url: direccion https:// del portero (por ejemplo https://ejemplo.link/cuentas)")
+    if config["auth"] == "enenos" and not url:
+        raise ValueError("enenos_portero_url: falta la direccion del portero de Cuenta Eñeños")
+    # El ticket va en el campo de contraseña del juego: entre 6 y 16 caracteres.
+    _integer(config["ticket_length"], "ticket_length", 6, 16)
+    _integer(config["ticket_ttl_s"], "ticket_ttl_s", 30, 900)
     if config["password_transform"] not in PASSWORD_TRANSFORMS:
         raise ValueError("password_transform: usa 'plain' o 'md5'")
     for field, low, high in (("max_connections", 1, 5000), ("max_connections_per_ip", 1, 100),
@@ -81,7 +111,7 @@ def validate(raw):
             raise ValueError("El modo local solo escucha en 127.0.0.1; usa mode 'public' para abrir el servidor")
     elif config["capture_login_layout"] and config["bind_address"] != "127.0.0.1":
         raise ValueError("capture_login_layout solo se permite con bind_address 127.0.0.1 (pruebas en tu PC)")
-    for field in ("accounts_database", "characters_database"):
+    for field in ("accounts_database", "characters_database", "enenos_jwks"):
         path = Path(config[field])
         config[field] = path if path.is_absolute() else BASE / path
     return config

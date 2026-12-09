@@ -1,11 +1,13 @@
 #Requires -RunAsAdministrator
-# Abre en el Firewall de Windows SOLO los puertos del login server y del game server.
+# Abre en el Firewall de Windows SOLO los puertos del login server, del game server y (con Cuenta Enenos) del canje.
 # El puerto de musica (16180) nunca se abre. Ejecutar como administrador; revisar antes.
 param([string]$Config = (Join-Path $PSScriptRoot 'server.json'))
 $ErrorActionPreference = 'Stop'
 $settings = Get-Content -LiteralPath $Config -Raw | ConvertFrom-Json
 $ports = @([int]$settings.login_port, [int]$settings.game_port)
 if (-not $ports[0]) { $ports = @(16101, 16102) }
+# Cuenta Enenos: tambien el puerto del canje de pases.
+if ($settings.auth -eq 'enenos') { $ports += $(if ($settings.canje_port) { [int]$settings.canje_port } else { 16103 }) }
 foreach ($port in $ports) {
     $name = "LoveRitmo servidor privado TCP $port"
     if (-not (Get-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue)) {
