@@ -24,6 +24,12 @@ from room_runtime import RoomSession, encode_chat
 from bots import load_settings as load_bots
 from match_results import MatchResults
 from lobby_replies import is_notice, lobby_reply
+import manito
+from manito import ManitoStore
+import messenger
+from messenger import MessengerStore
+import couple
+from couple import CoupleStore
 from protocol import CS_CHANGE_EQUIPCOMPOSITION, EQUIP_COMPOSITION_SIZE, SC_CHANGE_EQUIPCOMPOSITION, encode_equip_composition_result
 from avatar_inventory import change_composition, body_starter_items, inventory_record
 from lobby import Lobby
@@ -85,6 +91,10 @@ class LabServer:
             self.item_prices = {}
         self.tutorials = TutorialStore(database)
         self.results = MatchResults(self.characters.connection)
+        self.manito = ManitoStore(self.characters.connection)
+        self.messenger = MessengerStore(self.characters.connection)
+        self.couples = CoupleStore(self.characters.connection)
+        self.rooms.on_results = self.room_results
         self.layout = layout
         self.bkg_hosts = tuple(bkg_hosts)
         self.tutorial_ids = tuple(tutorial_ids)
@@ -94,6 +104,208 @@ class LabServer:
             raise ValueError("room_stage must be 'info' or 'full'")
         self.room_stage = room_stage
         self.room_theme = room_theme
+
+    def add_beat(self, account, amount):
+        """Suma oro (beat) al personaje y devuelve el paquete 136 con los saldos nuevos."""
+        profile = self.characters.profile(account)
+        profile["beat"] = min(2147483647, profile["beat"] + amount)
+        self.characters.update_profile(profile, account)
+        return 136, self.characters.economic(account)
+
+    async def room_results(self, room):
+        await self.manito_results(room)
+        await self.couple_results(room)
+
+    async def couple_results(self, room):
+        """Experiencia de pareja cuando los dos terminan una partida en la misma sala."""
+        present = {seat.account: seat for seat in room.seats.values()}
+        done = set()
+        for account in present:
+            partner = self.couples.partner(account)
+            if partner not in present or account in done:
+                continue
+            done.update((account, partner))
+            old, new, exp = self.couples.add_exp(account)
+            self.event("couple_exp", room_id=room.id, level=new, exp=exp)
+            packets = [(couple.SC_SEND_NEWCOUPLE, couple.encode_exp(old, new, exp))]
+            if new != old:
+                packets.append((couple.SC_ANS_COUPLELEVELINFO, bytes((new,))))
+            await room.deliver([present[account], present[partner]], packets)
+
+    async def couple_packet(self, account, identifier, body, send, event):
+        """Parejas y colgante del destino; devuelve False si el paquete no tiene la forma esperada."""
+        c = self.couples
+        names = lambda a: self.messenger.name_of(a) or b""
+        if identifier == couple.CS_REQ_COUPLELEVELINFO and not body:
+            await send(couple.SC_ANS_COUPLELEVELINFO, bytes((c.level(account),)))
+        elif identifier == couple.CS_REQ_WRITEDESTINY and len(body) == couple.DESTINY_SIZE:
+            event("destiny_saved", ok=c.write_destiny(account, body), selector=body[0])
+        elif identifier == couple.CS_REQ_READDESTINY and len(body) == 5 and body[0] in (1, 2):
+            await send(couple.SC_ANS_READDESTINY, c.read_destiny(body[0], struct.unpack_from("<I", body, 1)[0]))
+        elif identifier != couple.CS_SEND_NEWCOUPLE or not body:
+            return False
+        elif couple.decode_propose(body) is not None:
+            target = couple.decode_propose(body)
+            ok = self.is_online(target) and c.propose(account, target)
+            event("couple_propose", ok=bool(ok), target=target)
+            if ok:
+                await self.push(target, couple.SC_SEND_NEWCOUPLE, couple.encode_pair(couple.SEL_PROPOSE, account, names(account), target, names(target)))
+            else:
+                await send(couple.SC_SEND_NEWCOUPLE, couple.encode_pair(couple.SEL_ANSWER, account, names(account), target, names(target), couple.ANSWER_ERROR))
+        elif couple.decode_answer(body) is not None:
+            accepted, requester, _ = couple.decode_answer(body)
+            created = c.answer(account, requester, accepted)
+            result = couple.ANSWER_ERROR if created is False else (couple.ANSWER_YES if created else couple.ANSWER_NO)
+            event("couple_answer", result=result, requester=requester)
+            reply = couple.encode_pair(couple.SEL_ANSWER, requester, names(requester), account, names(account), result)
+            for member in (requester, account):
+                await self.push(member, couple.SC_SEND_NEWCOUPLE, reply)
+                if created:
+                    await self.push(member, couple.SC_SEND_NEWCOUPLE, couple.encode_created(couple.SEL_CREATED, created))
+                    await self.push(member, couple.SC_ANS_COUPLELEVELINFO, bytes((created["level"],)))
+        elif body[0] == couple.SEL_INFO and len(body) == 21:
+            target = self.characters.account_by_name(body[1:21]) or account
+            info = c.couple_of(target)
+            if info is None:
+                await send(couple.SC_SEND_NEWCOUPLE, bytes((couple.SEL_INFO, 0)))
+            else:
+                members = [(m, names(m), self.characters.current_appearance(m)) for m in (info["a"], info["b"])]
+                await send(couple.SC_SEND_NEWCOUPLE, couple.encode_info(info, members))
+        elif body[0] == couple.SEL_MODIFY and len(body) == couple.MODIFY_SIZE:
+            await send(couple.SC_SEND_NEWCOUPLE, bytes((couple.SEL_MODIFY, int(c.modify(account, body)))))
+        elif body[0] == couple.SEL_INVENTORY and len(body) == 1:
+            await send(couple.SC_SEND_NEWCOUPLE, bytes((couple.SEL_INVENTORY, 1, 0)))
+        elif body[0] in (couple.SEL_BREAKUP, couple.SEL_BREAKUP_NOW) and len(body) == 1:
+            broken = c.break_up(account)
+            event("couple_breakup", ok=broken is not None)
+            # 0xb solo admite 1 o 2: con cualquier otro valor el cliente se queda esperando.
+            await send(couple.SC_SEND_NEWCOUPLE, bytes((body[0], 1 if broken else 2)))
+            if broken:
+                partner = broken["b"] if broken["a"] == account else broken["a"]
+                ack = couple.SEL_BREAKUP_ACK if body[0] == couple.SEL_BREAKUP else couple.SEL_BREAKUP_NOW
+                await self.push(partner, couple.SC_SEND_NEWCOUPLE, bytes((ack, 1)))
+                for member in (account, partner):
+                    await self.push(member, couple.SC_SEND_NEWCOUPLE, couple.encode_created(couple.SEL_DESTROYED, broken))
+                    await self.push(member, couple.SC_ANS_COUPLELEVELINFO, b"\0")
+        elif body[0] == couple.SEL_BREAKUP_ACK and len(body) == 1:
+            await send(couple.SC_SEND_NEWCOUPLE, bytes((couple.SEL_BREAKUP_ACK, 1)))
+        else:
+            return False
+        return True
+
+    async def manito_results(self, room):
+        """Al terminar una partida: puntos para quien jugo en la misma sala que su amigo secreto."""
+        present = {seat.account: seat for seat in room.seats.values()}
+        for account, seat in present.items():
+            if self.manito.partner(account) in present:
+                gained = self.manito.add_game_points(account)
+                if gained:
+                    self.event("manito_points", room_id=room.id, account_id=account, points=gained)
+                    await room.deliver([seat], [(manito.SC_GENERIC_MANITO, manito.encode_game_points(gained))])
+
+    # --- mensajero -----------------------------------------------------------------------------
+    def is_online(self, account):
+        return account in self.lobby.members
+
+    async def push(self, account, identifier, payload):
+        """Envia a otro jugador conectado al game server; un cliente lento no frena a nadie."""
+        member = self.lobby.members.get(account)
+        if member is None:
+            return False
+        try:
+            await asyncio.wait_for(member.send(identifier, payload), 5)
+            return True
+        except (ConnectionError, RuntimeError, OSError, asyncio.TimeoutError):
+            return False
+
+    async def messenger_login(self, account, send):
+        m = self.messenger
+        await send(messenger.SC_SEND_MSNON, messenger.encode_msnon())
+        await send(messenger.SC_SEND_GROUPLIST, messenger.encode_group_list(m.groups(account)))
+        users = [(other, m.name_of(other) or b"?", group) for other, group in m.relations(account)]
+        for payload in messenger.encode_user_lists(users):
+            await send(messenger.SC_SEND_MSNLIST, payload)
+        mine = struct.pack("<I", account)
+        for other in m.friends(account):
+            if self.is_online(other) and other != account:
+                await send(messenger.SC_SEND_CONNECT, struct.pack("<I", other))
+                if account in m.friends(other):
+                    await self.push(other, messenger.SC_SEND_CONNECT, mine)
+
+    async def messenger_logout(self, account):
+        mine = struct.pack("<I", account)
+        for other in self.messenger.friends(account):
+            if other != account:
+                await self.push(other, messenger.SC_SEND_UNCONNECT, mine)
+
+    async def messenger_packet(self, account, identifier, body, send, event):
+        """Paquetes del mensajero; devuelve False si el cuerpo no tiene la forma esperada."""
+        m = self.messenger
+        me = m.name_of(account) or b""
+        u32 = lambda value: struct.pack("<I", value)
+        if identifier == messenger.CS_REQ_MSNON and len(body) == 1:
+            await self.messenger_login(account, send)
+        elif identifier == messenger.CS_BLOCKED_LIST and not body:
+            await send(messenger.SC_BLOCKED_LIST, messenger.encode_blocked_list([(b, m.name_of(b) or b"?") for b in m.blocked(account)]))
+        elif identifier == messenger.CS_REQCONNECT and len(body) == messenger.NAME:
+            result, target = m.request(account, messenger.read_name(body))
+            event("msn_request", result=result, target=target)
+            await send(messenger.SC_REQCONNECT, struct.pack("<BIB", result, target or 0, messenger.ICON))
+            if result == messenger.REQ_OK:
+                await self.push(target, messenger.SC_SENDCONNECT, u32(account) + messenger.name_field(me) + bytes((messenger.ICON,)))
+        elif identifier == messenger.CS_REQACCEPT and len(body) == 4:
+            requester = struct.unpack("<I", body)[0]
+            accepted = m.accept(account, requester)
+            event("msn_accept", ok=accepted, requester=requester)
+            await send(messenger.SC_REQACCEPT, bytes((int(accepted),)))
+            if accepted and self.is_online(requester):
+                await self.push(requester, messenger.SC_SENDACCEPT, u32(account))
+                await send(messenger.SC_SEND_CONNECT, u32(requester))
+        elif identifier == messenger.CS_USERDEL and len(body) == 4:
+            other = struct.unpack("<I", body)[0]
+            if m.delete(account, other):
+                await self.push(other, messenger.SC_SEND_UNCONNECT, u32(account))
+        elif identifier == messenger.CS_GROUPADD and len(body) == messenger.NAME:
+            group = m.add_group(account, body)
+            await send(messenger.SC_GROUPADD, struct.pack("<BI", int(group is not None), group or 0))
+        elif identifier == messenger.CS_GROUPSUB and len(body) == 4:
+            await send(messenger.SC_GROUPSUB, bytes((int(m.delete_group(account, struct.unpack("<I", body)[0])),)))
+        elif identifier == messenger.CS_GROUPRENEW and len(body) == 4 + messenger.NAME:
+            await send(messenger.SC_GROUPRENEW, bytes((int(m.rename_group(account, struct.unpack_from("<I", body)[0], body[4:])),)))
+        elif identifier == messenger.CS_GROUPMOVE and len(body) == 8:
+            await send(messenger.SC_GROUPMOVE, bytes((int(m.move(account, *struct.unpack("<II", body))),)))
+        elif identifier == messenger.CS_BLOCKED_ADD and len(body) == messenger.NAME:
+            name = messenger.read_name(body)
+            result, target = m.block(account, name)
+            event("msn_block", result=result, target=target)
+            await send(messenger.SC_BLOCKED_ADD, struct.pack("<BI", result, target or 0) + messenger.name_field(name) + bytes((messenger.ICON,)))
+            if result == messenger.BLOCK_OK:
+                await self.push(target, messenger.SC_SEND_UNCONNECT, u32(account))
+        elif identifier == messenger.CS_BLOCKED_DEL and len(body) == messenger.NAME:
+            name = messenger.read_name(body)
+            await send(messenger.SC_BLOCKED_DEL, bytes((int(m.unblock(account, name)),)) + messenger.name_field(name))
+        elif identifier == messenger.CS_REQWHISPER and messenger.decode_whisper(body) is not None:
+            target_name, text = messenger.decode_whisper(body)
+            target = m.account_by_name(target_name)
+            # El remitente es siempre el personaje de la conexion, no el nombre que trae el paquete.
+            delivered = (target is not None and target != account and not m.is_blocked(target, account)
+                         and await self.push(target, messenger.SC_SENDWHISPER, messenger.encode_whisper(me, m.name_of(target), text)))
+            event("msn_whisper", delivered=bool(delivered), length=len(text))
+            await send(messenger.SC_REQWHISPER, b"\x01" if delivered else b"\x02")
+        elif identifier == messenger.CS_REQINSTANCE and messenger.decode_instance(body) is not None:
+            names, text = messenger.decode_instance(body)
+            delivered = 0
+            for name in names[:20]:
+                target = m.account_by_name(name)
+                if target is not None and target != account and not m.is_blocked(target, account):
+                    delivered += await self.push(target, messenger.SC_SENDINSTANCE, messenger.encode_instance(me, m.name_of(target), text))
+            event("msn_instance", recipients=len(names), delivered=delivered)
+            await send(messenger.SC_REQINSTANCE, b"\x01")
+        elif identifier == messenger.CS_CHARINFORENEW and m.save_profile(account, body):
+            event("msn_profile_saved")
+        else:
+            return False
+        return True
 
     def event(self, event, **fields):
         record = {"time": time.time(), "event": event, **fields}
@@ -341,8 +553,8 @@ class LabServer:
                         kind={0x12:7,0xbc:9}.get(packet)
                         for payload in purchased_inventory(self.characters, kind, account) if kind else [b'\0']:
                             await send(packet,payload)
-                elif identifier == 500 and logged_in:
-                    await send(502, b"\0" * 11)
+                elif logged_in and identifier in messenger.HANDLED and await self.messenger_packet(account, identifier, body, send, event):
+                    pass
                 elif identifier == 100 and logged_in:
                     await send(101, b"")
                 elif identifier == 142 and logged_in:
@@ -424,7 +636,23 @@ class LabServer:
                         await room.deliver([seat], newcomer)
                         await room.deliver(room.others(seat), announcement)
                         event("room_joined", room_id=room.id, slot=seat.slot, players=len(room.seats))
-                elif room is not None and logged_in and (identifier in (186, 111, 134, 179, 38, 68, 42, 70, 45, 49, 201, 159, 40, 89, 47, 72, 74, 80, 84, 56, 36) or (identifier == 749 and len(body) == 3 and body[0] == 2) or (identifier == 292 and len(body) == 5 and body[0] == 1)):
+                elif identifier == manito.CS_GENERIC_MANITO and logged_in and len(body) == 5 and body[0] == manito.SEL_QUERY:
+                    # Diario (cualquier jugador) o entrada en sala (el propio). El receptor de la sala
+                    # ignora el cuerpo; el del diario necesita el medidor real.
+                    target = struct.unpack_from("<I", body, 1)[0]
+                    if target == account:
+                        self.manito.ensure_partner(account)
+                    await send(manito.SC_GENERIC_MANITO, manito.encode_gauge(target, self.manito.gauge(target)))
+                elif identifier == manito.CS_GENERIC_MANITO and logged_in and len(body) == 2 and body[0] == manito.SEL_CLAIM:
+                    claimed = self.manito.claim(account, body[1])
+                    await send(manito.SC_GENERIC_MANITO, manito.encode_claim(claimed and claimed[1]))
+                    if claimed:
+                        event("manito_reward", account_id=account, beat=claimed[0], level=claimed[1][1])
+                        await send(*self.add_beat(account, claimed[0]))
+                elif identifier == couple.CS_SEND_COUPLEJUDGEMENT and room is not None and logged_in and len(body) == 13:
+                    # Juego en pareja: cada nota se reenvia a toda la sala con el puesto de quien la toco.
+                    await room.deliver(room.seats.values(), [(couple.SC_BROADCAST_COUPLEJUDGEMENT, couple.encode_judgement_relay(seat.slot, body))])
+                elif room is not None and logged_in and (identifier in (186, 111, 134, 179, 38, 68, 42, 70, 45, 49, 201, 159, 40, 89, 47, 72, 74, 80, 84, 56, 36) or (identifier == 749 and len(body) == 3 and body[0] == 2)):
                     room_session = room.session
                     try:
                         handled = await room.handle(seat, identifier, body)
@@ -478,10 +706,8 @@ class LabServer:
                         event("cody_saved", bytes=len(self.characters.cody(account)))
                     except ValueError as error:
                         event("cody_rejected", detail=str(error))
-                elif identifier == CS_MSN_BLOCKED_LIST and logged_in:
-                    await send(SC_MSN_BLOCKED_LIST, b"\x00")
-                elif identifier == CS_SEND_NEWCOUPLE and logged_in and len(body) == 21 and body[0] == 5:
-                    await send(SC_SEND_NEWCOUPLE, b"\x05\x00")
+                elif logged_in and identifier in couple.HANDLED and await self.couple_packet(account, identifier, body, send, event):
+                    pass
                 elif identifier == CS_REQ_PUZZLE and logged_in and body == b"\x01":
                     await send(SC_SEND_PUZZLE, b"\x01\x00")
                 elif identifier == CS_REQUEST_GUILDINFO and logged_in and not body:
@@ -491,7 +717,9 @@ class LabServer:
                     # cargando hasta recibir 554 (receptor 0x005e0e12). Ruta de fallo: completa el paso.
                     _, requested_name = decode_msn_charinfo_request(body)
                     self.event("msn_charinfo", name=requested_name.split(b"\0", 1)[0].decode("latin-1"))
-                    await send(SC_MSN_CHARINFO, character_info(self.characters, requested_name, self.characters.account_by_name(requested_name) or account))
+                    target = self.characters.account_by_name(requested_name) or account
+                    # Perfil del diario guardado con 555 (descripcion, cumpleaños, fondo, piel y pose).
+                    await send(SC_MSN_CHARINFO, messenger.apply_profile(character_info(self.characters, requested_name, target), self.messenger.profile(target)))
                 elif identifier == CS_GENERIC_GUILD and logged_in and len(body) == 21 and body[0] == GENERIC_GUILD_NEWFAM_INFO:
                     # NetComponent_RequestNewFamInfo: el cliente espera 471 para seguir cargando.
                     await send(SC_GENERIC_GUILD, encode_newfam_info_none(body))
@@ -562,6 +790,11 @@ class LabServer:
                     except Exception as error:
                         event("session_refresh_failed", detail=str(error))
             if account is not None:
+                if logged_in and self.lobby.members.get(account) is not None and self.lobby.members[account].send is send:
+                    try:
+                        await self.messenger_logout(account)
+                    except Exception as error:
+                        event("msn_logout_failed", detail=str(error))
                 self.lobby.leave(account, send)
             if bot_task is not None:
                 bot_task.cancel()

@@ -76,6 +76,8 @@ class Room:
         self.finished = set()
         self.finish_task = None
         self.event = event or (lambda *args, **kwargs: None)
+        # Corrutina opcional on_results(room) tras enviar los resultados (amigo secreto).
+        self.on_results = None
         self.bot_task = asyncio.create_task(self._run_bots()) if session.bots else None
 
     # --- consulta -------------------------------------------------------------------------------
@@ -236,6 +238,11 @@ class Room:
         self.finished.clear()
         self.event("room_results", room_id=self.id, players=len(self.seats), song=self.session.song_id)
         await self.deliver(self.seats.values(), [(81, result)])
+        if self.on_results is not None:
+            try:
+                await self.on_results(self)
+            except Exception as error:
+                self.event("room_results_hook_failed", room_id=self.id, detail=str(error))
 
     async def _finish_later(self):
         await asyncio.sleep(FINISH_GRACE_S)
@@ -257,6 +264,8 @@ class Room:
 
 
 class RoomRegistry:
+    on_results = None
+
     def __init__(self, event=None):
         self.rooms = {}
         self.event = event or (lambda *args, **kwargs: None)
@@ -267,6 +276,7 @@ class RoomRegistry:
         if room_id is None:
             raise ValueError("No hay salas libres en el servidor")
         room = Room(room_id, session, owner, self.event)
+        room.on_results = self.on_results
         self.rooms[room_id] = room
         return room
 

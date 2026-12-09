@@ -36,11 +36,11 @@ CS_CHECKPING = 749
 SC_CHECKPING = 750
 CHECKPING_SELECTOR_LOBBY = 1
 
+# 555 CS_MSN_CHARINFORENEW tampoco tiene respuesta, pero se guarda: ver messenger.py.
 # Avisos del cliente que no tienen respuesta en el protocolo: el componente que los envia se da por
 # terminado justo despues de enviarlos (llamada [this+0x2c]->OnComplete). Se aceptan en silencio.
 # Leido de LoveRitmo.exe el 9-dic-2026.
 NOTICES = {
-    555: "CS_MSN_CHARINFORENEW",   # 0x005e1afa: 100 + 19 bytes + tres uint32 (131), sin SC_ pareja
     183: "CS_REQ_SAVEITEM",        # 0x00475917: al entrar en la tienda (CGameStage_Market), sin cuerpo
     774: "CheckTimeGauge",         # 0x005ce8af: NetComponent_CheckTimeGauge, un byte 1
     1500: "CheckRandBox",          # 0x005ce7a3: NetComponent_CheckRandBox, un byte 1
@@ -53,8 +53,6 @@ def is_notice(identifier, body):
     """Paquetes del cliente que no esperan respuesta."""
     if identifier == CS_GENERIC_MANITO:
         return body == bytes([MANITO_SELECTOR_GAME_START])
-    if identifier == 555:
-        return len(body) == 131
     if identifier == 183:
         return not body
     if identifier in (774, 1500):
@@ -95,28 +93,15 @@ def lobby_reply(identifier, body):
         # del primer listado (pares de bytes) y, siempre, otro byte con la del segundo (0x005cf2c2). Con un
         # solo byte el cliente leeria el segundo contador de datos viejos del buffer, asi que van los dos a 0.
         return SC_SEND_COLLECTION, body + b"\0\0"
-    if identifier == CS_REQ_COUPLELEVELINFO and not body:
-        # Receptor 0x005d010f: un byte que se guarda en el personaje (+0xcf) y completa el componente.
-        return SC_ANS_COUPLELEVELINFO, b"\0"
-    if identifier == CS_GENERIC_MANITO and len(body) == 5 and body[0] == 1:
-        # Receptor 0x005e9346, igual que dentro de una sala: selector, cuenta y seis bytes vacios.
-        return SC_GENERIC_MANITO, body + bytes(6)
     if identifier == CS_GENERIC_GUILD and body == bytes([GUILD_SELECTOR_LIST, 0]):
         # Receptor 0x005f145f (selector 15): selector, resultado 1 y cantidad. Cantidad 0 toma la
         # ruta de lista vacia y completa el componente por [this+0x2c]. Sin confirmar con el cliente.
         return SC_GENERIC_GUILD, bytes([GUILD_SELECTOR_LIST, 1, 0])
-    if identifier == CS_REQ_READDESTINY and len(body) == 5 and body[0] == READDESTINY_SELECTOR:
-        # NetComponent_ReadDestiny, receptor 0x005f1976: selector, uint32 que debe coincidir con
-        # el de la solicitud y un byte de resultado; distinto de 1 toma la ruta de error que
-        # registra el fallo y completa el componente. Se rellena hasta los 129 bytes del registro.
-        return SC_ANS_READDESTINY, (body + b"\0").ljust(READDESTINY_SIZE, b"\0")
-    if identifier == CS_REQ_READDESTINY and len(body) == 5 and body[0] == READDESTINY_SELECTOR_TARGET:
-        # NetComponent_RequestPendantOfDestinyTargetInfo, receptor 0x005f1e13: selector 2, el mismo
-        # userindex de la solicitud y un byte de resultado. Distinto de 1 (0x005f200d) registra el
-        # fallo, deja de escuchar el 271 y completa el componente: no hay colgante que mostrar.
-        return SC_ANS_READDESTINY, (body + b"\0").ljust(READDESTINY_SIZE, b"\0")
     if identifier == CS_CHECKPING and body == bytes([CHECKPING_SELECTOR_LOBBY]):
-        # NetComponent_CheckPing, receptor 0x005ce542: selector 1 y un uint16 de latencia. Tras cinco
-        # respuestas promedia y calcula las barras de conexion (0x005ce3bf); 0 da las cinco barras.
+        # NetComponent_CheckPing, receptor 0x005ce542: selector 1 y un uint16, la latencia de referencia
+        # del servidor. Tras cinco respuestas promedia la referencia (R) y la compara con su propia medida
+        # (M) en 0x005ce436: el nivel queda en 3 si R >= M/5 y en 5 si R == 0; los niveles 1, 2 y 4 no
+        # salen nunca por esa formula. Iconos MediaPath/UI/PingState/net01..05: 05 = cinco barras verdes.
+        # Con R = 0 todos ven la mejor senal; una referencia real solo podria bajarla a tres barras.
         return SC_CHECKPING, bytes([CHECKPING_SELECTOR_LOBBY, 0, 0])
     return None

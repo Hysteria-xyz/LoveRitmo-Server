@@ -379,9 +379,6 @@ class RoomSession:
         if identifier == 40 and len(body) == 1:
             # 0x00537ee2: resultado, slot, identificador de personaje.
             return [(41, struct.pack("<BBI", 1, slot, self.humans[slot]["account"]))]
-        if identifier == 292 and len(body) == 5 and body[0] == 1:
-            # 0x005e9346: selector, cuenta, dos indicadores y dos uint16.
-            return [(293, body + bytes(6))]
         if identifier == 56 and len(body) == 12:
             # Receptor 0x0054170d: dos bytes (grupo y slot) y los tres uint32 del original.
             return [(57, bytes((0, slot)) + body)]

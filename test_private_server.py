@@ -387,6 +387,130 @@ class LobbyTests(ServerTestCase):
         self.assertEqual(pending, [])
         game.close()
 
+    async def test_messenger_friends_whisper_profile_and_block(self):
+        name = lambda text: text.encode().ljust(20, b"\0")
+        alice = await self.enter("alice", "secret1", "Alicia")
+        bob = await self.enter("bob_2", "secret2", "Roberto")
+        # Entrada al mensajero: maximo de amigos, los cuatro grupos de sistema y lista vacia.
+        await alice.send(500, b"\x01")
+        packets = await drain(alice)
+        self.assertEqual([p[0] for p in packets], [502, 504, 505])
+        self.assertEqual(struct.unpack_from("<I", packets[0][1])[0], 100)
+        self.assertEqual(packets[1][1][0], 4)
+        self.assertEqual(packets[2][1], b"\x00")
+        # Solicitud de amistad por nombre (sin distinguir mayusculas) y aceptacion.
+        await alice.send(517, name("roberto"))
+        self.assertEqual(await alice.receive(), (518, struct.pack("<BIB", 1, self.bob, 0)))
+        self.assertEqual(await bob.receive(), (519, struct.pack("<I", self.alice) + name("Alicia") + b"\x00"))
+        await alice.send(517, name("Roberto"))
+        self.assertEqual((await alice.receive())[1][0], 4)       # ya solicitado
+        await alice.send(517, name("Nadie"))
+        self.assertEqual((await alice.receive())[1][0], 2)       # no existe
+        await bob.send(520, struct.pack("<I", self.alice))
+        self.assertEqual(await bob.receive(), (521, b"\x01"))
+        self.assertEqual(await bob.receive(), (506, struct.pack("<I", self.alice)))
+        self.assertEqual(await alice.receive(), (522, struct.pack("<I", self.bob)))
+        # Al volver a entrar, Bob aparece en el grupo 3 y conectado.
+        await alice.send(500, b"\x00")
+        packets = dict(await drain(alice))
+        self.assertEqual(packets[505][0], 1)
+        self.assertEqual(struct.unpack_from("<I", packets[505], 1 + 41)[0], 3)
+        self.assertEqual(packets[506], struct.pack("<I", self.bob))
+        await drain(bob)
+        # Susurro: el remitente siempre es el personaje real, aunque el paquete diga otro.
+        text = "hola".encode()
+        await alice.send(536, name("Falso") + b"\x01" + name("Roberto") + bytes(4) + bytes((len(text),)) + text)
+        self.assertEqual(await alice.receive(), (537, b"\x01"))
+        whisper = await bob.receive()
+        self.assertEqual((whisper[0], whisper[1][:20], whisper[1][45:]), (538, name("Alicia"), text))
+        # Perfil del diario (555) visible para otros en 554.
+        profile = b"Me gusta bailar".ljust(100, b"\0") + b"2001-02-03".ljust(19, b"\0") + struct.pack("<3I", 7, 8, 9)
+        await alice.send(555, profile)
+        await bob.send(553, b"\x00" + name("Alicia"))
+        identifier, info = await bob.receive()
+        self.assertEqual((identifier, info[58:73], info[319:329]), (554, b"Me gusta bailar", b"2001-02-03"))
+        self.assertEqual(struct.unpack_from("<3I", info, 367), (7, 8, 9))
+        # Grupo propio: crear, mover al amigo, renombrar y borrar (vuelve al grupo 3).
+        await alice.send(508, name("Baile"))
+        self.assertEqual(await alice.receive(), (509, struct.pack("<BI", 1, 4)))
+        await alice.send(514, struct.pack("<II", self.bob, 4))
+        self.assertEqual(await alice.receive(), (515, b"\x01"))
+        await alice.send(512, struct.pack("<I", 3) + name("X"))
+        self.assertEqual(await alice.receive(), (513, b"\x00"))  # los grupos de sistema no se renombran
+        await alice.send(510, struct.pack("<I", 4))
+        self.assertEqual(await alice.receive(), (511, b"\x01"))
+        self.assertEqual(self.server.messenger.relation(self.alice, self.bob), 3)
+        # Borrar y bloquear: Bob deja de recibir susurros de Alicia.
+        await bob.send(516, struct.pack("<I", self.alice))
+        self.assertEqual(await alice.receive(), (507, struct.pack("<I", self.bob)))
+        await bob.send(566, name("Alicia"))
+        self.assertEqual(await bob.receive(), (567, struct.pack("<BI", 1, self.alice) + name("Alicia") + b"\x00"))
+        await drain(alice)
+        await alice.send(536, name("Alicia") + b"\x01" + name("Roberto") + bytes(4) + bytes((len(text),)) + text)
+        self.assertEqual(await alice.receive(), (537, b"\x02"))
+        await bob.send(564, b"")
+        self.assertEqual(await bob.receive(), (565, b"\x01" + struct.pack("<I", self.alice) + name("Alicia") + b"\x00"))
+        await bob.send(568, name("Alicia"))
+        self.assertEqual(await bob.receive(), (569, b"\x01" + name("Alicia")))
+        alice.close()
+        bob.close()
+
+    async def test_couple_proposal_diary_pendant_and_breakup(self):
+        name = lambda text: text.encode().ljust(20, b"\0")
+        alice = await self.enter("alice", "secret1", "Alicia")
+        bob = await self.enter("bob_2", "secret2", "Roberto")
+        # Sin pareja: nivel 0 y diario vacio.
+        await alice.send(2007, b"")
+        self.assertEqual(await alice.receive(), (2008, b"\x00"))
+        await alice.send(272, b"\x05" + name("Alicia"))
+        self.assertEqual(await alice.receive(), (273, b"\x05\x00"))
+        # Una respuesta sin propuesta previa es un error para los dos.
+        await bob.send(272, b"\x02\x00" + struct.pack("<I", self.alice) + name("Alicia") + struct.pack("<I", self.bob) + name("Roberto"))
+        self.assertEqual((await bob.receive())[1][:2], b"\x02\x06")
+        await drain(alice)
+        # Propuesta: Bob recibe 273/1 con los dos jugadores.
+        await alice.send(272, b"\x01" + struct.pack("<I", self.bob) + name("Roberto"))
+        pair = struct.pack("<I", self.alice) + name("Alicia") + struct.pack("<I", self.bob) + name("Roberto")
+        self.assertEqual(await bob.receive(), (273, b"\x01" + pair))
+        # Acepta (0 = si): los dos reciben resultado 1, pareja creada y nivel 1.
+        await bob.send(272, b"\x02\x00" + pair)
+        for client in (alice, bob):
+            self.assertEqual(await client.receive(), (273, b"\x02\x01" + pair))
+            identifier, created = await client.receive()
+            self.assertEqual((identifier, created[0], created[5:]), (273, 0x0C, struct.pack("<II", self.alice, self.bob)))
+            self.assertEqual(await client.receive(), (2008, b"\x01"))
+        # Diario de pareja: 493 bytes con nivel, mensaje y los dos miembros.
+        message = b"Juntos".ljust(250, b"\0")
+        await alice.send(272, b"\x06" + bytes(32) + struct.pack("<IB", 0, 0) + message)
+        self.assertEqual(await alice.receive(), (273, b"\x06\x01"))
+        await bob.send(272, b"\x05" + name("Alicia"))
+        identifier, info = await bob.receive()
+        self.assertEqual((identifier, len(info), info[:2], info[34], info[125:131]), (273, 493, b"\x05\x01", 1, b"Juntos"))
+        self.assertEqual((struct.unpack_from("<I", info, 375)[0], info[379:386], struct.unpack_from("<I", info, 434)[0]), (self.alice, b"Alicia\0", self.bob))
+        # Una segunda propuesta con pareja ya formada es un error.
+        await alice.send(272, b"\x01" + struct.pack("<I", self.bob) + name("Roberto"))
+        self.assertEqual((await alice.receive())[1][:2], b"\x02\x06")
+        # Colgante del destino: lo que se guarda con 269 vuelve en 271.
+        answers = struct.pack("<30I", *range(1, 31))
+        await alice.send(269, b"\x01\x01\x17\x00" + answers)
+        await alice.send(269, b"\x02\x02\x12\x1e" + answers)
+        await bob.send(270, b"\x01" + struct.pack("<I", self.alice))
+        self.assertEqual(await bob.receive(), (271, b"\x01" + struct.pack("<I", self.alice) + b"\x01\x01\x17" + answers))
+        await bob.send(270, b"\x02" + struct.pack("<I", self.alice))
+        self.assertEqual(await bob.receive(), (271, b"\x02" + struct.pack("<I", self.alice) + b"\x01\x02\x12\x1e" + answers))
+        # Ruptura inmediata: confirmacion, aviso al otro, pareja destruida y nivel 0.
+        await bob.send(272, b"\x0b")
+        self.assertEqual(await bob.receive(), (273, b"\x0b\x01"))
+        self.assertEqual(await alice.receive(), (273, b"\x0b\x01"))
+        destroyed = struct.pack("<II", self.alice, self.bob)
+        for client in (bob, alice):
+            identifier, body = await client.receive()
+            self.assertEqual((identifier, body[0], body[5:]), (273, 0x0D, destroyed))
+            self.assertEqual(await client.receive(), (2008, b"\x00"))
+        self.assertIsNone(self.server.couples.couple_of(self.alice))
+        alice.close()
+        bob.close()
+
     async def test_lobby_chat_reaches_other_players(self):
         alice = await self.enter("alice", "secret1", "Alicia")
         bob = await self.enter("bob_2", "secret2", "Roberto")
@@ -492,6 +616,8 @@ class RoomTests(LobbyTests):
     # Las pruebas del lobby ya corren en LobbyTests.
     test_lobby_chat_reaches_other_players = test_players_in_a_room_do_not_get_lobby_chat = None
     test_chat_antispam = test_channel_occupancy_and_departure = test_profile_of_another_player = None
+    test_messenger_friends_whisper_profile_and_block = test_lobby_requests_captured_from_real_client = None
+    test_couple_proposal_diary_pendant_and_breakup = None
 
     async def two_players_in_a_room(self):
         alice = await self.enter("alice", "secret1", "Alicia")
@@ -557,6 +683,60 @@ class RoomTests(LobbyTests):
         self.assertEqual([(r[0], struct.unpack_from("<I", r, 1)[0]) for r in records], [(0, 1000), (1, 500)])
         saved = self.server.characters.connection.execute("SELECT account, score FROM match_results ORDER BY account").fetchall()
         self.assertEqual(saved, [(self.alice, 1000), (self.bob, 500)])
+        alice.close()
+        bob.close()
+
+    async def test_secret_friend_gauge_points_and_reward(self):
+        alice, bob, _, _ = await self.two_players_in_a_room()
+        # Cada uno mira su propio diario: los dos unicos personajes quedan emparejados entre si.
+        for client, account in ((alice, self.alice), (bob, self.bob)):
+            await client.send(292, struct.pack("<BI", 1, account))
+            self.assertEqual(await client.receive(), (293, struct.pack("<BIBBHH", 1, account, 0, 1, 0, 30)))
+        self.assertEqual(self.server.manito.partner(self.alice), self.bob)
+        # Diario de otro jugador: se responde con su medidor y su cuenta.
+        await alice.send(292, struct.pack("<BI", 1, self.bob))
+        self.assertEqual((await alice.receive())[1][:5], struct.pack("<BI", 1, self.bob))
+        # Una partida juntos: tras los resultados, aviso de puntos (selector 3) para ambos.
+        await alice.send(42, b"")
+        await drain(alice)
+        await drain(bob)
+        for client in (alice, bob):
+            await client.send(80, b"")
+        for client in (alice, bob):
+            packets = await drain(client)
+            self.assertEqual([p[0] for p in packets], [81, 293])
+            self.assertEqual(packets[1][1], struct.pack("<BBHHH", 3, 0, 10, 0, 0))
+        # Medidor sin llenar: el premio se rechaza.
+        await alice.send(292, b"\x02\x00")
+        self.assertEqual(await alice.receive(), (293, b"\x02\x00"))
+        # Medidor lleno: oro, siguiente nivel y saldos nuevos (136).
+        self.server.manito.connection.execute("UPDATE manito SET points = 30 WHERE account = ?", (self.alice,))
+        await alice.send(292, b"\x02\x00")
+        self.assertEqual(await alice.receive(), (293, struct.pack("<BBBHH", 2, 1, 2, 0, 40)))
+        identifier, balances = await alice.receive()
+        self.assertEqual((identifier, struct.unpack_from("<I", balances, 8)[0]), (136, 1000))
+        alice.close()
+        bob.close()
+
+    async def test_couple_play_relays_notes_and_earns_experience(self):
+        alice, bob, _, _ = await self.two_players_in_a_room()
+        self.server.couples.propose(self.alice, self.bob)
+        self.server.couples.answer(self.bob, self.alice, True)
+        await alice.send(42, b"")
+        await drain(alice)
+        await drain(bob)
+        # Cada nota del juego en pareja llega a toda la sala con el puesto de quien la toco.
+        note = struct.pack("<HIHBf", 7, 99, 2, 1, 0.5)
+        await bob.send(147, note)
+        for client in (alice, bob):
+            self.assertEqual(await client.receive(), (148, note[:2] + b"\x00\x01\x01" + note[2:]))
+        for client in (alice, bob):
+            await client.send(80, b"")
+        for client in (alice, bob):
+            packets = await drain(client)
+            self.assertEqual([p[0] for p in packets], [81, 273])
+            self.assertEqual(packets[1][1], struct.pack("<BBIB", 8, 1, 10, 1))
+        self.assertEqual(self.server.couples.couple_of(self.alice)["exp"], 10)
         alice.close()
         bob.close()
 
@@ -626,6 +806,56 @@ def make_pass(seed=PORTERO_SEED, now=None, **claims):
 def portero_keys(seed=PORTERO_SEED):
     return enenos_pass.load_jwks({"keys": [{"kty": "OKP", "crv": "Ed25519", "alg": "EdDSA", "kid": "prueba",
                                             "x": enenos_pass.b64u(enenos_pass.public_key(seed))}]})
+
+
+class CoupleStoreTests(unittest.TestCase):
+    def test_experience_levels_up_and_caps(self):
+        import sqlite3
+        from couple import CoupleStore, MAX_LEVEL, exp_needed
+        store = CoupleStore(sqlite3.connect(":memory:"), clock=lambda: 1_700_000_000.0)
+        self.assertTrue(store.propose(1, 2))
+        self.assertFalse(store.answer(2, 3, True))           # otra persona no puede responder
+        self.assertEqual(store.answer(2, 1, True)["level"], 1)
+        self.assertFalse(store.propose(3, 1))                # ya tiene pareja
+        self.assertEqual(store.add_exp(2, exp_needed(1)), (1, 2, 0))
+        self.assertEqual(store.add_exp(1, 10**6)[1], MAX_LEVEL)
+        self.assertEqual(store.level(2), MAX_LEVEL)
+        self.assertEqual(store.break_up(2)["a"], 1)
+        self.assertEqual(store.level(1), 0)
+
+
+class ManitoStoreTests(unittest.TestCase):
+    def setUp(self):
+        import sqlite3
+        from manito import ManitoStore
+        self.db = sqlite3.connect(":memory:")
+        self.db.execute("CREATE TABLE characters (account INTEGER PRIMARY KEY, creation BLOB)")
+        self.db.executemany("INSERT INTO characters VALUES (?, x'00')", [(10,), (11,), (12,)])
+        self.store = ManitoStore(self.db)
+
+    def test_pairs_are_mutual_and_exclusive(self):
+        partner = self.store.ensure_partner(10)
+        self.assertIn(partner, (11, 12))
+        self.assertEqual(self.store.partner(partner), 10)
+        self.assertEqual(self.store.ensure_partner(10), partner)
+        # El tercero se queda sin candidatos libres: medidor oculto.
+        third = ({11, 12} - {partner}).pop()
+        self.assertIsNone(self.store.ensure_partner(third))
+        self.assertEqual(self.store.gauge(third), (1, 0, 0, 1))
+        # Sin personaje no se empareja.
+        self.assertIsNone(self.store.ensure_partner(99))
+
+    def test_points_cap_and_level_rules(self):
+        self.store.ensure_partner(10)
+        for _ in range(5):
+            self.store.add_game_points(10)
+        self.assertEqual(self.store.gauge(10), (0, 1, 30, 30))
+        self.assertIsNone(self.store.claim(10, 3))   # niveles 1-4: la eleccion debe ser 0
+        self.assertEqual(self.store.claim(10, 0), (1000, (0, 2, 0, 40)))
+        self.db.execute("UPDATE manito SET level = 5, points = 70 WHERE account = 10")
+        self.assertIsNone(self.store.claim(10, 0))   # nivel 5: hay que elegir 1..10
+        self.assertEqual(self.store.claim(10, 4), (5000, (0, 5, 0, 70)))
+        self.assertIsNone(self.store.claim(10, 4))   # ya cobrado
 
 
 class EnenosPassTests(unittest.TestCase):
