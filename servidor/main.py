@@ -36,6 +36,7 @@ from servidor.juego.couple import CoupleStore
 from servidor.comun.protocol import CS_CHANGE_EQUIPCOMPOSITION, EQUIP_COMPOSITION_SIZE, SC_CHANGE_EQUIPCOMPOSITION, encode_equip_composition_result
 from servidor.juego.avatar_inventory import change_composition, body_starter_items, inventory_record
 from servidor.juego.lobby import Lobby
+from servidor.juego import lobby
 from servidor.juego import rooms
 from servidor.juego.rooms import JoinRefused, RoomRegistry, Seat
 from servidor.login.auth_protocol import ConnectionGuard, PacketRate, extract_credentials, extract_username, parse_direct_login, is_game_login, record_layout, LOGIN_PACKETS, GAME_LOGIN_PACKET
@@ -339,6 +340,23 @@ class LabServer:
             with self.log.open("a", encoding="utf-8") as stream:
                 stream.write(line + "\n")
 
+    def players(self, lobby_only=False, exclude=None):
+        """Jugadores conectados con personaje para las listas de Comunidad e Invitar."""
+        from servidor.juego.avatar_inventory import character_gender
+        players = []
+        for account, member in list(self.lobby.members.items()):
+            creation = self.characters.get(account)
+            if account == exclude or creation is None or (lobby_only and member.in_room):
+                continue
+            try:
+                gender = int(character_gender(self.characters.current_appearance(account)) == "Female")
+            except (OSError, ValueError, KeyError):
+                gender = 0
+            room = self.rooms.room_of(account)
+            players.append(lobby.Player(account, creation[:20], gender, max(1, self.characters.level(account)),
+                                        room.id if room else 0, bool(room and room.session.started)))
+        return players
+
     async def announce_room(self, send, room, room_id, account=LOCAL_ACCOUNT):
         """Informacion de la sala tras SC_CREATE_ROOM (receptores 0x005453f0, 0x005438b5, 0x005356f1)."""
         # El uint32 de este campo es la clave de WaitingRoomThemeTable (0xd5c730), no un id de cancion
@@ -548,6 +566,13 @@ class LabServer:
                 elif identifier == CS_ENTER_LOBBY and logged_in and not body:
                     # El emisor (0x5d2584) manda 122 y completa su paso sin esperar respuesta.
                     self.event("handled_no_reply", identifier=identifier, name=self.records.get(identifier, {}).get("name"))
+                elif identifier == lobby.CS_USERLIST_LISTEN and logged_in and not body:
+                    # Comunidad > Canal: lista entera cada vez (el cliente la vuelve a pedir cada 3 s).
+                    for payload in lobby.encode_channel_users(self.players()):
+                        await send(lobby.SC_USERLIST_ANSWER, payload)
+                elif identifier == lobby.CS_REQ_USERLIST and logged_in and not body:
+                    # Invitar (sala de espera): quien esta en el lobby, sin el que pregunta.
+                    await send(lobby.SC_SEND_USERLIST, lobby.encode_invite_users(self.players(lobby_only=True, exclude=account)))
                 elif identifier == 177 and logged_in and not body:
                     # 0x005e0895 consumes SC_SEND_CHANNELOUT without reading a body.
                     await send(178, b"")

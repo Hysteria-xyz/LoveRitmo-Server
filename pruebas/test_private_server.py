@@ -976,6 +976,29 @@ class RoomTests(LobbyTests):
         bob.close()
         carol.close()
 
+    async def test_community_and_invite_player_lists(self):
+        alice = await self.enter("alice", "secret1", "Alicia")
+        bob = await self.enter("bob_2", "secret2", "Roberto")
+        await alice.send(25, create_room_body())
+        await drain(alice)
+        # Comunidad > Canal: lista entera con reinicio; Alicia en la sala 1, Roberto en el lobby.
+        await bob.send(171, b"")
+        [(identifier, body)] = await drain(bob)
+        self.assertEqual((identifier, body[0], body[1]), (172, 1, 2))
+        rows = {struct.unpack_from("<I", body, 2 + 31 * i)[0]: struct.unpack_from("<I20sBBBI", body, 2 + 31 * i) for i in range(2)}
+        self.assertEqual(rows[self.alice][1].rstrip(b"\0"), b"Alicia")
+        self.assertEqual((rows[self.alice][4], rows[self.alice][5]), (0, 1))
+        self.assertEqual(rows[self.bob][5], 0xFFFF)
+        self.assertGreaterEqual(rows[self.bob][3], 1)
+        # Invitar desde la sala: solo quien esta en el lobby, sin quien pregunta.
+        await alice.send(131, b"")
+        [(identifier, body)] = await drain(alice)
+        self.assertEqual((identifier, body[0]), (132, 1))
+        self.assertEqual(struct.unpack_from("<I", body, 1)[0], self.bob)
+        self.assertEqual(body[7:27].rstrip(b"\0"), b"Roberto")
+        alice.close()
+        bob.close()
+
     async def test_room_is_full_at_six(self):
         session = room_runtime.RoomSession(FakeCatalog(), songs_path=self.server.songs_path)
         room = rooms.Room(1, session, rooms.Seat(1, 0, None, b"A", [0] * 5, 1, 1))

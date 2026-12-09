@@ -127,6 +127,7 @@ Hecho:
 - Fase 1: cuentas reales, login server y game server separados, IP pública configurable, modo cliente remoto, protecciones básicas.
 - Fase 2 (lobby compartido, parcial):
   - Chat del lobby entre todos los jugadores conectados que no están en una sala, con antispam (más de 5 mensajes en 5 s silencia 30 s).
+  - Listas de jugadores: «Comunidad» > Canal (171 → 172, todos los conectados con su sala o el lobby; el juego la pide cada 3 s) e «Invitar» en la sala de espera (131 → 132, quien está en el lobby). Falta el envío de la invitación (544).
   - Ocupación real de los canales (todos los canales comparten un único lobby por ahora).
   - Ver la ficha de otro jugador por su nombre.
   - El hash de contraseñas se calcula en otro hilo: un login no congela al resto.
@@ -139,14 +140,14 @@ Hecho:
 - Parejas (`servidor/juego/couple.py`): proponer desde la sala de espera (272/1 → 273/1 al otro jugador), aceptar o rechazar (272/2: **0 acepta, 1 rechaza**), diario de pareja con mensaje (272/5 y 272/6), ruptura normal e inmediata (272/9 y 272/0xb), nivel de pareja (2007 → 2008; hasta 15, +10 de experiencia por partida juntos en la misma sala, 50 × nivel para subir) y juego en pareja (cada nota 147 se reenvía a la sala como 148). Sin implementar: anillos del sistema antiguo (239-244; 245 responde lista vacía), bodas (selectores 0x65 en adelante) y objetos de pareja (272/7 responde inventario vacío).
 - Colgante del destino (`servidor/juego/couple.py`): el cuestionario de 30 preguntas que el cliente envía con 269 (mis respuestas y lo que busco) se guarda y se devuelve con 270 → 271; el cliente calcula los corazones de afinidad en la sala.
 - Amigo secreto (`servidor/juego/manito.py`, 292/293): pareja asignada al azar entre los personajes sin pareja, medidor con puntos por partida jugada en la misma sala y premio en oro (1000 × nivel) al llenarlo.
-- 78 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
+- 79 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
 
 **Pendiente de confirmar con el juego instalado:**
 - Mensajero, parejas y juego en pareja entre dos jugadores reales: probado con un cliente real (entra al lobby con la lista, el diario de pareja y los bloqueados) y con clientes simulados, no con dos juegos a la vez. El significado del icono de cada amigo (se envía 0) y de la primera lista del 148 (se envía vacía) no se ha descifrado.
 - El premio de nivel 5 del amigo secreto: se paga en oro porque no se encontró el paquete que entrega objetos.
 - Que la música reconstruida produzca las mismas cabeceras en todas las PCs (mismo juego, misma versión). Si una canción no suena en otra PC, comparad `data/music-catalog.json`.
 
-Fases siguientes: completar el lobby (lista de jugadores, canales separados) y probar las salas con varias personas en distintas PCs (inicio sincronizado y puntuaciones de todos). Lo que falte se descubre con el juego instalado:
+Fases siguientes: canales separados (el juego no dice en qué canal está: el servidor solo puede saberlo por el puerto, uno por canal), invitaciones a sala y probar las salas con varias personas en distintas PCs (inicio sincronizado y puntuaciones de todos). Lo que falte se descubre con el juego instalado:
 
 1. Inicia el servidor en tu PC con una cuenta de prueba y abre la consola en vivo (`herramientas\live_console.py`).
 2. En el juego, entra al lobby, abre la lista de jugadores, la lista de salas e intenta entrar en una sala.

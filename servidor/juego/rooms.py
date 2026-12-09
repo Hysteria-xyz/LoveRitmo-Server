@@ -403,6 +403,9 @@ class RoomRegistry:
     def get(self, room_id):
         return self.rooms.get(room_id)
 
+    def room_of(self, account):
+        return next((room for room in self.rooms.values() if room.seat_of(account) is not None), None)
+
     def leave(self, room, account):
         packets = room.leave(account)
         if not room.seats:

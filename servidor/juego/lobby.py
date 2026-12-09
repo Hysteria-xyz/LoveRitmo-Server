@@ -7,10 +7,12 @@ pausas intermedias, por lo que dos tareas no pueden mezclar paquetes en el mismo
 Paquetes usados (ya verificados por el laboratorio con un jugador):
   CS 47 -> SC 48 chat: tipo, grupo, slot, nombre de 20 bytes, largo y texto (receptor 0x0040d222).
   SC 130 (0x82) ocupacion de canales: identificador y cantidad de usuarios (receptor 0x005e044a).
-Todavia sin identificar: la lista de jugadores del lobby y la lista de salas; se capturaran con el
-juego instalado (aparecen como "unimplemented" en el registro del servidor).
+  CS 171 -> SC 172 lista de Comunidad > Canal (receptor 0x0044b77e): el cliente la pide cada 3 s
+    mientras la pestaña esta abierta; cada respuesta es la lista entera.
+  CS 131 -> SC 132 lista de Invitar de la sala de espera (receptor 0x004026e1).
 """
 import asyncio
+import struct
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -19,6 +21,52 @@ CHAT_MESSAGES = 5
 CHAT_WINDOW_S = 5.0
 CHAT_MUTE_S = 30.0
 SEND_TIMEOUT_S = 2.0
+
+
+CS_USERLIST_LISTEN, SC_USERLIST_ANSWER = 171, 172
+CS_REQ_USERLIST, SC_SEND_USERLIST = 131, 132
+# Ubicacion de 172: una sala (1..300) muestra su numero; 303 o mas, el lobby. 301 y 302 son las
+# salas especiales del cliente y 0xFFFFFFFF hace que descarte la fila.
+LOCATION_LOBBY = 0xFFFF
+USERLIST_MAX = 255
+
+
+@dataclass
+class Player:
+    """Lo que muestran las listas: cuenta, nombre (hasta 19 bytes), 0 chico / 1 chica, nivel y sala."""
+    account: int
+    name: bytes
+    gender: int
+    level: int
+    room: int = 0
+    playing: bool = False
+
+
+def _row_name(name):
+    return bytes(name).split(b"\0", 1)[0][:19]
+
+
+def encode_channel_users(players):
+    """SC_USERLIST_ANSWER (172): [1 reinicia la lista][cantidad] y 31 bytes por jugador.
+
+    El cliente descarta las filas sin nombre o con nivel 0 y no quita repetidos: cada respuesta
+    empieza con 1 y, si hay mas de 255 jugadores, los paquetes siguientes llevan 0 (se añaden).
+    """
+    rows = [p for p in players if _row_name(p.name) and p.level > 0]
+    packets = []
+    for start in range(0, max(len(rows), 1), USERLIST_MAX):
+        chunk = rows[start:start + USERLIST_MAX]
+        body = bytes((1 if start == 0 else 0, len(chunk)))
+        body += b"".join(struct.pack("<I20sBBBI", p.account, _row_name(p.name), p.gender & 1, min(p.level, 255),
+                                     int(p.playing), p.room if p.room else LOCATION_LOBBY) for p in chunk)
+        packets.append(body)
+    return packets
+
+
+def encode_invite_users(players):
+    """SC_SEND_USERLIST (132): [cantidad] y 26 bytes por jugador (cuenta, genero, nivel, nombre)."""
+    rows = [p for p in players if _row_name(p.name) and p.level > 0][:USERLIST_MAX]
+    return bytes((len(rows),)) + b"".join(struct.pack("<IBB20s", p.account, p.gender & 1, min(p.level, 255), _row_name(p.name)) for p in rows)
 
 
 @dataclass
