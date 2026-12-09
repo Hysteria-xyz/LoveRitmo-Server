@@ -1,6 +1,7 @@
 {
   "schema": 1,
   "files": {
+    ".gitattributes": "cde7bf0a61d5abda9d759e698176bfd107fee3c07f6d064d195abb82df17a5a2",
     ".github/workflows/check.yml": "c8f3481ddf3fc19a4d34cd66750d385361ea86807568de14b0b966551afb1915",
     ".gitignore": "e2ec8e698077435c5d69c8f7075e30716ce65e64ba81c156a4d08ce7c7c4584b",
     "Conectar_a_Servidor.bat": "73f67831efd8d009f4f5b8ac3085e4ae5f18671b150d30ae614e50d81f282ae2",
