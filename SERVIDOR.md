@@ -147,7 +147,7 @@ Hecho:
 - El premio de nivel 5 del amigo secreto: se paga en oro porque no se encontró el paquete que entrega objetos.
 - Que la música reconstruida produzca las mismas cabeceras en todas las PCs (mismo juego, misma versión). Si una canción no suena en otra PC, comparad `data/music-catalog.json`.
 
-Fases siguientes: canales separados (el juego no dice en qué canal está: el servidor solo puede saberlo por el puerto, uno por canal), invitaciones a sala y probar las salas con varias personas en distintas PCs (inicio sincronizado y puntuaciones de todos). Lo que falte se descubre con el juego instalado:
+Fases siguientes: invitaciones a sala; por ahora hay un solo canal («Libre 1») para que todos se vean (separar canales exigiría un puerto por canal: el juego no dice en cuál está; `--layout` permite más) y probar las salas con varias personas en distintas PCs (inicio sincronizado y puntuaciones de todos). Lo que falte se descubre con el juego instalado:
 
 1. Inicia el servidor en tu PC con una cuenta de prueba y abre la consola en vivo (`herramientas\live_console.py`).
 2. En el juego, entra al lobby, abre la lista de jugadores, la lista de salas e intenta entrar en una sala.

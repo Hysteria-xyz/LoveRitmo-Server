@@ -129,6 +129,7 @@ def apply(pid, client_root, resolution):
     user.GetWindowLongW.restype=wintypes.LONG
     user.AdjustWindowRectEx.argtypes=[ctypes.POINTER(wintypes.RECT),wintypes.DWORD,wintypes.BOOL,wintypes.DWORD]
     user.SetWindowPos.argtypes=[wintypes.HWND,wintypes.HWND,ctypes.c_int,ctypes.c_int,ctypes.c_int,ctypes.c_int,wintypes.UINT]
+    user.GetWindowTextW.argtypes=[wintypes.HWND,wintypes.LPWSTR,ctypes.c_int]
     kernel.QueryFullProcessImageNameW.argtypes=[wintypes.HANDLE,wintypes.DWORD,wintypes.LPWSTR,ctypes.POINTER(wintypes.DWORD)]
     expected=(Path(client_root)/'LoveRitmo.exe').resolve()
     manifest=json.loads(expected.with_suffix('.lab-patch.json').read_text(encoding='utf-8'))
@@ -139,7 +140,7 @@ def apply(pid, client_root, resolution):
         name=ctypes.create_unicode_buffer(32768);length=wintypes.DWORD(len(name))
         if not kernel.QueryFullProcessImageNameW(client.handle,0,name,ctypes.byref(length)) or Path(name.value).resolve()!=expected:
             raise ValueError('El proceso no corresponde a la copia del laboratorio')
-        hwnd=None;deadline=time.monotonic()+40
+        hwnd=None;deadline=time.monotonic()+40;candidate=None
         while time.monotonic()<deadline and client.alive():
             found=[]
             @client.callback
@@ -148,11 +149,18 @@ def apply(pid, client_root, resolution):
                 rect=wintypes.RECT()
                 if owner.value==pid and user.IsWindowVisible(window):
                     user.GetClientRect(window,ctypes.byref(rect))
-                    if rect.right>=640 and rect.bottom>=480:found.append(window)
+                    if rect.right>=640 and rect.bottom>=480:
+                        title=ctypes.create_unicode_buffer(256);user.GetWindowTextW(window,title,256)
+                        found.append((title.value,window))
                 return True
             user.EnumWindows(visit,0)
-            if found:hwnd=found[0];break
+            # Al arrancar el juego muestra antes una ventana "Please Wait..." sin marco; solo vale la
+            # ventana principal ("Love Ritmo"). Si no aparece, se usa la ultima candidata vista.
+            main=[window for title,window in found if title=='Love Ritmo']
+            if main:hwnd=main[0];break
+            if found:candidate=found[0][1]
             time.sleep(.25)
+        hwnd=hwnd or (candidate if client.alive() else None)
         if not hwnd:raise RuntimeError('No apareció la ventana del juego')
         if resolution=='original':return dict(pid=pid,resolution=resolution,**geometry(resolution))
         time.sleep(2)
