@@ -4,12 +4,14 @@ No necesitan la instalacion del juego: progression (que lee data/levels.json, ge
 preparacion) se sustituye por un modulo minimo.
 """
 import asyncio
+import json
 import struct
 import sys
 import tempfile
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 if "progression" not in sys.modules:
     stub = types.ModuleType("progression")
@@ -22,6 +24,8 @@ from accounts import AccountStore, client_secret
 from auth_protocol import ConnectionGuard, PacketRate, extract_credentials, layout_summary
 from lab_server import LabServer
 from transport import Codec, read_packet
+import room_runtime
+import rooms
 
 REGISTRY = Path(__file__).resolve().parent / "packet_contracts.json"
 
@@ -206,7 +210,10 @@ class ServerTestCase(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         for listener in (self.login, self.game):
             listener.close()
-            await listener.wait_closed()
+            if hasattr(listener, "close_clients"):
+                # Si una prueba falla con clientes abiertos, wait_closed no debe colgarse.
+                listener.close_clients()
+            await asyncio.wait_for(listener.wait_closed(), 5)
         self.server.characters.close()
         self.server.tutorials.close()
         self.accounts.close()
@@ -381,6 +388,168 @@ class LobbyTests(ServerTestCase):
         self.assertEqual(struct.unpack_from("<I", body, 1)[0], self.bob)
         self.assertEqual(body[5:12], b"Roberto")
         alice.close()
+
+
+class FakeCatalog:
+    entries = {"0:100": {}, "0:200": {}}
+
+    def get(self, kind, identifier):
+        return None
+
+
+def create_room_body(name=b"Sala de prueba", mode=1, password=bytes(8)):
+    return bytes((len(name),)) + name + bytes((mode, 0)) + password + struct.pack("<I", 0)
+
+
+TEST_JOIN = 0x7F00
+
+
+async def drain(client, wait=0.3):
+    packets = []
+    try:
+        while True:
+            packets.append(await asyncio.wait_for(read_packet(client.reader, client.codec), wait))
+    except asyncio.TimeoutError:
+        return packets
+
+
+class RoomTests(LobbyTests):
+    """Salas con varios jugadores. El paquete de entrada aun no esta capturado: se usa uno de prueba."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        songs = Path(self.directory.name) / "songs.json"
+        songs.write_text(json.dumps([{"ID": 100, "BPM": 120, "Second": 90, "StartDelayTime": 0},
+                                     {"ID": 200, "BPM": 140, "Second": 80, "StartDelayTime": 0}]), encoding="utf-8")
+        self.server.songs_path = songs
+        self.server.music_catalog = FakeCatalog()
+        self.server.room_stage = "full"
+        self.server.modes = {**self.server.modes, TEST_JOIN: 1}  # identificador de prueba, cifrado RC4
+        patches = [mock.patch("bots.validate_settings", lambda value: {"count": 0, "profiles": []}),
+                   mock.patch.object(rooms, "CS_JOIN_ROOM", TEST_JOIN),
+                   mock.patch.object(rooms, "FINISH_GRACE_S", 0.5)]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    # Las pruebas del lobby ya corren en LobbyTests.
+    test_lobby_chat_reaches_other_players = test_players_in_a_room_do_not_get_lobby_chat = None
+    test_chat_antispam = test_channel_occupancy_and_departure = test_profile_of_another_player = None
+
+    async def two_players_in_a_room(self):
+        alice = await self.enter("alice", "secret1", "Alicia")
+        bob = await self.enter("bob_2", "secret2", "Roberto")
+        await alice.send(25, create_room_body())
+        created = [identifier for identifier, _ in await drain(alice)]
+        self.assertEqual(created[:4], [26, 39, 34, 86])
+        await bob.send(TEST_JOIN, struct.pack("<H", 1) + bytes(8))
+        joined = await drain(bob)
+        announced = await drain(alice)
+        return alice, bob, joined, announced
+
+    async def test_join_shows_everyone_to_everyone(self):
+        alice, bob, joined, announced = await self.two_players_in_a_room()
+        identifiers = [identifier for identifier, _ in joined]
+        self.assertEqual(identifiers[0], 39)
+        players = [body for identifier, body in joined if identifier == 34]
+        self.assertEqual([struct.unpack_from("<I", body)[0] for body in players], [self.alice, self.bob])
+        self.assertEqual([body[4] for body in players], [0, 1])
+        self.assertIn(86, identifiers)
+        self.assertEqual(identifiers.count(69), 2)
+        self.assertEqual([identifier for identifier, _ in announced], [34, 41])
+        self.assertEqual(announced[0][1][16:23], b"Roberto")
+        self.assertEqual(self.server.rooms.listing()[0]["players"], 2)
+        alice.close()
+        bob.close()
+
+    async def test_room_chat_start_scores_and_shared_results(self):
+        alice, bob, _, _ = await self.two_players_in_a_room()
+        await bob.send(47, chat("listo"))
+        for client in (alice, bob):
+            identifier, body = await client.receive()
+            self.assertEqual(identifier, 48)
+            self.assertEqual(body[3:10], b"Roberto")
+        # Solo el dueño puede empezar.
+        await bob.send(42, b"")
+        self.assertEqual(await drain(bob), [])
+        await alice.send(42, b"")
+        for client in (alice, bob):
+            self.assertEqual(await drain(client), [(43, b"\x01"), (44, b"")])
+        seeds = []
+        for client in (alice, bob):
+            await client.send(70, b"")
+            seeds.append(await client.receive())
+        self.assertEqual(seeds[0], seeds[1])
+        await alice.send(72, struct.pack("<I", 1000) + bytes(14))
+        own, seen = await alice.receive(), await bob.receive()
+        self.assertEqual(own, seen)
+        self.assertEqual((own[0], own[1][0], struct.unpack_from("<I", own[1], 1)[0]), (73, 0, 1000))
+        await bob.send(72, struct.pack("<I", 500) + bytes(14))
+        own = await bob.receive()
+        self.assertEqual((own[1][0], struct.unpack_from("<I", own[1], 1)[0]), (1, 500))
+        await alice.receive()
+        # Resultados cuando terminan los dos, iguales para ambos.
+        await alice.send(80, b"")
+        self.assertEqual(await drain(alice), [])
+        await bob.send(80, b"")
+        results = [await client.receive() for client in (alice, bob)]
+        self.assertEqual(results[0], results[1])
+        identifier, body = results[0]
+        self.assertEqual((identifier, body[26]), (81, 2))
+        records = [body[27 + 78 * i:27 + 78 * (i + 1)] for i in range(2)]
+        self.assertEqual([(r[0], struct.unpack_from("<I", r, 1)[0]) for r in records], [(0, 1000), (1, 500)])
+        saved = self.server.characters.connection.execute("SELECT account, score FROM match_results ORDER BY account").fetchall()
+        self.assertEqual(saved, [(self.alice, 1000), (self.bob, 500)])
+        alice.close()
+        bob.close()
+
+    async def test_results_do_not_wait_forever_for_a_stuck_player(self):
+        alice, bob, _, _ = await self.two_players_in_a_room()
+        await alice.send(42, b"")
+        await drain(alice)
+        await drain(bob)
+        await alice.send(80, b"")
+        identifier, body = await asyncio.wait_for(read_packet(alice.reader, alice.codec), 3)
+        self.assertEqual((identifier, body[26]), (81, 2))
+        alice.close()
+        bob.close()
+
+    async def test_master_leaves_and_ownership_moves(self):
+        alice, bob, _, _ = await self.two_players_in_a_room()
+        await alice.send(30, b"")
+        self.assertEqual(await alice.receive(), (31, b"\x01"))
+        identifier, body = await bob.receive()
+        self.assertEqual(identifier, 86)
+        self.assertEqual((body[0], struct.unpack_from("<I", body, 2)[0]), (1, self.bob))
+        await bob.send(42, b"")
+        self.assertEqual([i for i, _ in await drain(bob)], [43, 44])
+        bob.close()
+        await asyncio.sleep(0.3)
+        self.assertEqual(self.server.rooms.listing(), [])
+        alice.close()
+
+    async def test_join_refusals(self):
+        alice = await self.enter("alice", "secret1", "Alicia")
+        bob = await self.enter("bob_2", "secret2", "Roberto")
+        await alice.send(25, create_room_body(password=b"clave\0\0\0"))
+        await drain(alice)
+        for body in (struct.pack("<H", 1) + bytes(8), struct.pack("<H", 9) + bytes(8)):
+            await bob.send(TEST_JOIN, body)
+            self.assertEqual(await drain(bob), [])
+        self.assertEqual(self.server.rooms.listing()[0]["players"], 1)
+        await bob.send(TEST_JOIN, struct.pack("<H", 1) + b"clave\0\0\0")
+        self.assertIn(39, [identifier for identifier, _ in await drain(bob)])
+        alice.close()
+        bob.close()
+
+    async def test_room_is_full_at_six(self):
+        session = room_runtime.RoomSession(FakeCatalog(), songs_path=self.server.songs_path)
+        room = rooms.Room(1, session, rooms.Seat(1, 0, None, b"A", [0] * 5, 1, 1))
+        for account in range(2, 7):
+            room.join(rooms.Seat(account, 0, None, b"P", [0] * 5, 1, 1))
+        with self.assertRaises(rooms.JoinRefused):
+            room.join(rooms.Seat(99, 0, None, b"Z", [0] * 5, 1, 1))
+        self.assertEqual(sorted(room.seats), [0, 1, 2, 3, 4, 5])
 
 
 class LocalModeTests(unittest.IsolatedAsyncioTestCase):

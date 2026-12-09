@@ -27,6 +27,8 @@ from lobby_replies import lobby_reply
 from protocol import CS_CHANGE_EQUIPCOMPOSITION, EQUIP_COMPOSITION_SIZE, SC_CHANGE_EQUIPCOMPOSITION, encode_equip_composition_result
 from avatar_inventory import change_composition, body_starter_items, inventory_record
 from lobby import Lobby
+import rooms
+from rooms import JoinRefused, RoomRegistry, Seat
 from auth_protocol import ConnectionGuard, PacketRate, extract_credentials, extract_username, record_layout, LOGIN_PACKETS, GAME_LOGIN_PACKET
 import shop
 
@@ -74,6 +76,8 @@ class LabServer:
         self.online = {}
         # Lambda: respeta un self.event reemplazado despues (registro o pruebas).
         self.lobby = Lobby(lambda *args, **fields: self.event(*args, **fields))
+        self.rooms = RoomRegistry(lambda *args, **fields: self.event(*args, **fields))
+        self.songs_path = None  # evidence/songs.json por defecto (RoomSession)
         self.characters = CharacterStore(database)
         try:
             self.item_prices = shop.load_prices()
@@ -104,7 +108,7 @@ class LabServer:
         # El uint32 de este campo es la clave de WaitingRoomThemeTable (0xd5c730), no un id de cancion
         # ni de musica de lobby; room_theme permite probar un id real de esa tabla.
         music_id = self.room_theme if self.room_theme is not None else 0
-        await send(SC_SEND_ROOMINFO, encode_room_info(1, room.name[:19], room.mode, room.password, music_id))
+        await send(SC_SEND_ROOMINFO, encode_room_info(account, room.name[:19], room.mode, room.password, music_id))
         self.event("room_state", room_id=room_id, theme_id=music_id, stage=self.room_stage)
         creation = self.characters.get(account)
         if self.room_stage == "full" and creation is not None:
@@ -172,7 +176,8 @@ class LabServer:
         in_room = False
         last_received = None
         last_sent = None
-        room_session = None
+        room = None
+        seat = None
         bot_task = None
         connection_id = secrets.token_hex(6)
         rate = PacketRate(self.config["max_packets_per_second"]) if self.public else None
@@ -192,23 +197,26 @@ class LabServer:
             extra = diagnostic_body(identifier, body, in_room)
             event("sent", identifier=identifier, name=self.records.get(identifier, {}).get("name"), payload_bytes=len(body), **extra)
 
-        async def run_bots():
-            try:
-                while not writer.is_closing():
-                    await asyncio.sleep(0.05)
-                    session = room_session
-                    if session is not None:
-                        match_id = session.match_id
-                        for response, payload in session.tick_bots():
-                            if session is not room_session or not session.started or session.match_id != match_id:
-                                break
-                            await send(response, payload)
-            except (ConnectionError, asyncio.CancelledError):
-                pass
-            except Exception as error:
-                event("bots_error", detail=str(error), traceback=traceback.format_exc())
+        def make_seat():
+            creation = self.characters.get(account)
+            if creation is None:
+                raise ValueError("Primero crea un personaje")
+            name = creation[:20].split(b"\0", 1)[0][:19] or b"Jugador"
+            return Seat(account, 0, send, name, self.characters.current_appearance(account),
+                        self.characters.level(account), max(1, self.characters.profile(account)["experience"]))
 
-        bot_task = asyncio.create_task(run_bots())
+        async def leave_room():
+            nonlocal room, seat, in_room
+            if room is None:
+                return
+            current = room
+            room, seat, in_room = None, None, False
+            packets = self.rooms.leave(current, account)
+            if packets:
+                await current.deliver(current.seats.values(), packets)
+            self.lobby.set_in_room(account, False)
+            event("room_left", room_id=current.id, remaining=len(current.seats))
+
         try:
             while True:
                 identifier, body = await asyncio.wait_for(read_packet(reader, codec), timeout)
@@ -335,18 +343,29 @@ class LabServer:
                 elif identifier == CS_REQ_LOGINEVENT and logged_in and not body:
                     await send(SC_ANS_LOGINEVENT, encode_loginevent_none())
                 elif identifier == CS_CREATE_ROOM and logged_in and body and len(body) == body[0] + 15:
-                    room = decode_create_room_request(body)
+                    request = decode_create_room_request(body)
+                    await leave_room()
+                    in_room = True
                     creation = self.characters.get(account)
-                    try:
-                        bot_settings = load_bots(Path(__file__).resolve().parent)
-                    except (OSError, ValueError, TypeError) as error:
-                        event("bots_config_rejected", detail=str(error))
+                    if self.public:
+                        # En el servidor privado los slots son para personas, no para bots del anfitrion.
                         bot_settings = {"count": 0}
-                    room_session = RoomSession(self.music_catalog, room.mode, character_name=creation[:20] if creation else b"Jugador", level=self.characters.level(account), results=self.results, experience=max(1, self.characters.profile(account)["experience"]), room_name=room.name, password=room.password, theme_id=self.room_theme if self.room_theme is not None else 0, bot_count=bot_settings["count"] if self.room_stage == "full" else 0, bot_profiles=bot_settings.get("profiles"), account=account)
-                    self.event("create_room", name=room.name.decode("latin-1"), mode=room.mode, option=room.option, has_password=any(room.password), music_id=room.music_id)
-                    await send(SC_CREATE_ROOM, encode_create_room_result(1))
+                    else:
+                        try:
+                            bot_settings = load_bots(Path(__file__).resolve().parent)
+                        except (OSError, ValueError, TypeError) as error:
+                            event("bots_config_rejected", detail=str(error))
+                            bot_settings = {"count": 0}
+                    room_session = RoomSession(self.music_catalog, request.mode, character_name=creation[:20] if creation else b"Jugador", level=self.characters.level(account), results=self.results, experience=max(1, self.characters.profile(account)["experience"]), room_name=request.name, password=request.password, theme_id=self.room_theme if self.room_theme is not None else 0, bot_count=bot_settings["count"] if self.room_stage == "full" else 0, bot_profiles=bot_settings.get("profiles"), account=account, songs_path=self.songs_path)
+                    profile = self.characters.profile(account) if creation is not None else {"level": 1, "experience": 1}
+                    seat = Seat(account, 0, send, (creation[:20] if creation else b"Jugador").split(b"\0", 1)[0][:19] or b"Jugador",
+                                self.characters.current_appearance(account) if creation is not None else [0] * 5,
+                                self.characters.level(account), max(1, profile["experience"]))
+                    room = self.rooms.create(room_session, seat)
+                    self.event("create_room", room_id=room.id, name=request.name.decode("latin-1"), mode=request.mode, option=request.option, has_password=any(request.password), music_id=request.music_id)
+                    await send(SC_CREATE_ROOM, encode_create_room_result(room.id))
                     self.lobby.set_in_room(account, True)
-                    await self.announce_room(send, room, 1, account)
+                    await self.announce_room(send, request, room.id, account)
                     if self.room_stage == "full" and creation is not None:
                         for response, payload in room_session.bot_join_packets(self.characters.current_appearance(account)):
                             await send(response, payload)
@@ -360,25 +379,47 @@ class LabServer:
                         await send(69, room_session.info())
                         await send(69, room_session.info())
                         event("room_music_initialized", music_id=room_session.song_id)
-                elif room_session is not None and logged_in and (identifier in (186, 111, 134, 179, 38, 68, 42, 70, 45, 49, 201, 159, 40, 89, 47, 72, 74, 80, 84, 56, 36) or (identifier == 749 and len(body) == 3 and body[0] == 2) or (identifier == 292 and len(body) == 5 and body[0] == 1)):
+                elif rooms.CS_JOIN_ROOM is not None and identifier == rooms.CS_JOIN_ROOM and logged_in:
+                    # Entrar en la sala de otro jugador. Identificador y formato pendientes de captura.
                     try:
-                        replies = room_session.handle(identifier, body)
+                        room_id, password = rooms.decode_join_request(body)
+                        target = self.rooms.get(room_id)
+                        if target is None:
+                            raise JoinRefused("sala_inexistente")
+                        if target is room:
+                            raise JoinRefused("ya_esta_en_la_sala")
+                        new_seat = make_seat()
+                        await leave_room()
+                        newcomer, announcement = target.join(new_seat, password)
+                    except (JoinRefused, ValueError) as error:
+                        event("join_refused", room_id=locals().get("room_id"), reason=str(error))
+                        if rooms.SC_JOIN_ROOM_RESULT is not None:
+                            await send(rooms.SC_JOIN_ROOM_RESULT, rooms.encode_join_result(False))
+                    else:
+                        room, seat, in_room = target, new_seat, True
+                        self.lobby.set_in_room(account, True)
+                        if rooms.SC_JOIN_ROOM_RESULT is not None:
+                            await send(rooms.SC_JOIN_ROOM_RESULT, rooms.encode_join_result(True, room.id))
+                        await room.deliver([seat], newcomer)
+                        await room.deliver(room.others(seat), announcement)
+                        event("room_joined", room_id=room.id, slot=seat.slot, players=len(room.seats))
+                elif room is not None and logged_in and (identifier in (186, 111, 134, 179, 38, 68, 42, 70, 45, 49, 201, 159, 40, 89, 47, 72, 74, 80, 84, 56, 36) or (identifier == 749 and len(body) == 3 and body[0] == 2) or (identifier == 292 and len(body) == 5 and body[0] == 1)):
+                    room_session = room.session
+                    try:
+                        handled = await room.handle(seat, identifier, body)
                     except ValueError as error:
                         event("room_request_rejected", identifier=identifier, detail=str(error))
-                        replies = [(39, room_session.room_info())] if identifier == 38 else ([(69, room_session.info())] if identifier == 68 and room_session.info() is not None else [])
-                    if replies is None:
-                        event("room_request_rejected", identifier=identifier, detail="Longitud o estado no admitidos")
+                        fallback = [room.info_packet()] if identifier == 38 else ([(69, room_session.info())] if identifier == 68 and room_session.info() is not None else [])
+                        await room.deliver([seat], fallback)
                     else:
-                        for response, payload in replies:
-                            await send(response, payload)
-                        event("room_request_handled", identifier=identifier, music_id=room_session.song_id, started=room_session.started, score=room_session.score)
+                        if not handled:
+                            event("room_request_rejected", identifier=identifier, detail="Longitud, estado o permiso no admitidos")
+                        else:
+                            event("room_request_handled", room_id=room.id, identifier=identifier, music_id=room_session.song_id, started=room_session.started, score=room_session.slot_score(seat.slot))
                 elif identifier == 30 and logged_in and not body:
                     # Receptor 0x0053cd59: resultado 1 limpia el estado de sala del cliente.
                     await send(31, b"\x01")
-                    room_session = None
-                    in_room = False
-                    self.lobby.set_in_room(account, False)
-                    event("room_left")
+                    await leave_room()
                 elif identifier == 47 and logged_in:
                     try:
                         creation = self.characters.get(account)
@@ -484,6 +525,10 @@ class LabServer:
         except Exception as error:
             event("server_error", detail=str(error), traceback=traceback.format_exc(), last_received=last_received, last_sent=last_sent)
         finally:
+            try:
+                await leave_room()
+            except Exception as error:
+                event("room_cleanup_failed", detail=str(error))
             if account is not None and self.online.get(account) is writer:
                 del self.online[account]
             if account is not None:

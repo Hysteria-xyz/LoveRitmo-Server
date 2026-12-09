@@ -52,14 +52,52 @@ class RoomSession:
         self.level = level
         self.experience = experience
         self.results = results
-        self.score = 0
-        self.judgements = 0
+        # Jugadores humanos por slot. El creador ocupa el 0; los bots, 1..bot_count; quien se une
+        # en multijugador recibe el primer slot libre.
+        self.humans = {0: {"account": account, "name": character_name, "level": level, "experience": experience}}
+        self.scores = {0: 0}
+        self.judgement_counts = {0: 0}
         self.match_id = None
         self.final_result = None
         if self.song_id is not None:
             # 18 bytes del emisor 0x00531e78; selector 0 = cancion concreta.
             self.request = struct.pack("<BBI6BHHBB", mode, 1, self.song_id,
                                        1, 1, 1, 0, 0, 0, 70, 310, 0, 0)
+
+    CAPACITY = 6
+
+    @property
+    def score(self):
+        return self.scores.get(0, 0)
+
+    @property
+    def judgements(self):
+        return self.judgement_counts.get(0, 0)
+
+    def occupied(self):
+        return set(self.humans) | set(self.bots)
+
+    def free_slot(self):
+        return next((slot for slot in range(self.CAPACITY) if slot not in self.occupied()), None)
+
+    def add_human(self, slot, account, name, level, experience):
+        if slot in self.occupied() or not 0 <= slot < self.CAPACITY:
+            raise ValueError("Slot ocupado o fuera de la sala")
+        if self.started:
+            raise ValueError("La partida ya empezó")
+        self.humans[slot] = {"account": account, "name": name, "level": level, "experience": experience}
+        self.scores[slot] = 0
+        self.judgement_counts[slot] = 0
+        self.teams[slot] = 0
+
+    def remove_human(self, slot):
+        self.humans.pop(slot, None)
+        self.scores.pop(slot, None)
+        self.judgement_counts.pop(slot, None)
+        self.teams.pop(slot, None)
+
+    def slot_score(self, slot):
+        return self.scores[slot] if slot in self.humans else self.bot_scores.get(slot, 0)
 
     def info(self):
         if self.request is None:
@@ -95,21 +133,26 @@ class RoomSession:
         self.bot_step = 0
         self.bot_combos = dict.fromkeys(self.bots, 0)
         self.started = True
-        self.score = 0
-        self.judgements = 0
+        self.scores = dict.fromkeys(self.humans, 0)
+        self.judgement_counts = dict.fromkeys(self.humans, 0)
         self.match_id = uuid.uuid4().hex
         self.final_result = None
         # 0x00538116 confirma; 0x0053e3ed comienza la carga con la cancion sincronizada.
         return [(43, b"\x01"), (44, b"")]
 
-    def judgement(self, body, bonus=False):
+    def add_score(self, slot, delta, judged=True):
+        self.scores[slot] = min(0xffffffff, self.scores[slot] + delta)
+        self.judgement_counts[slot] += int(judged)
+        return self.scores[slot]
+
+    def judgement(self, body, bonus=False, slot=0):
         expected = 5 if bonus else 18
         if len(body) != expected or not self.started:
             raise ValueError("Puntuacion fuera de una partida o con longitud invalida")
-        # 0x00802606 asigna el total recibido; el cliente envia incrementos.
-        self.score = min(0xffffffff, self.score + struct.unpack_from("<I", body)[0])
-        self.judgements += int(not bonus)
-        return b"\0" + struct.pack("<I", self.score) + body[4:]
+        # 0x00802606 asigna el total recibido; el cliente envia incrementos. El primer byte es el
+        # slot del jugador, como en los juicios de los bots.
+        total = self.add_score(slot, struct.unpack_from("<I", body)[0], not bonus)
+        return bytes((slot,)) + struct.pack("<I", total) + body[4:]
 
     def finish(self):
         if self.final_result is not None:
@@ -119,12 +162,15 @@ class RoomSession:
         # Receptor 0x00860284: cabecera 27 bytes y un registro de jugador de 78 bytes.
         # No se inventan premios: campos de economia a cero y nivel/XP actuales.
         header = bytearray(27)
-        header[26] = 1 + self.bot_count
-        player = bytearray(78)
-        struct.pack_into("<I", player, 1, self.score)
-        player[69] = self.level
-        struct.pack_into("<I", player, 70, self.experience)
-        players = bytearray(player)
+        header[26] = len(self.humans) + self.bot_count
+        players = bytearray()
+        for slot, human in sorted(self.humans.items()):
+            player = bytearray(78)
+            player[0] = slot
+            struct.pack_into("<I", player, 1, self.scores[slot])
+            player[69] = human["level"]
+            struct.pack_into("<I", player, 70, human["experience"])
+            players.extend(player)
         for slot, score in self.bot_scores.items():
             record = bytearray(78)
             record[0] = slot
@@ -135,7 +181,9 @@ class RoomSession:
             players.extend(record)
         self.final_result = bytes(header + players)
         if self.results is not None:
-            self.results.save(self.match_id, self.song_id, self.mode, self.score, self.judgements, self.account)
+            for slot, human in self.humans.items():
+                match = self.match_id if slot == 0 else f"{self.match_id}-{slot}"
+                self.results.save(match, self.song_id, self.mode, self.scores[slot], self.judgement_counts[slot], human["account"])
         self.started = False
         return self.final_result
 
@@ -148,9 +196,9 @@ class RoomSession:
             packets.append((41, struct.pack("<BBI", 1, slot, 1000 + slot)))
         return packets
 
-    def score_packets(self, body, bonus=False):
+    def score_packets(self, body, bonus=False, slot=0):
         packet = 75 if bonus else 73
-        replies = [(packet, self.judgement(body, bonus=bonus))]
+        replies = [(packet, self.judgement(body, bonus=bonus, slot=slot))]
         return replies
 
     def assign_teams(self):
@@ -163,7 +211,7 @@ class RoomSession:
     def team_score(self, slot, score, tail):
         # 0x8b4b63: slot,total,reservado,dance,count,judge,time,
         # puntos de ambos equipos, combos de ambos equipos y reservado.
-        totals = [sum((self.score if s == 0 else self.bot_scores[s]) for s, team in self.teams.items() if team == t) for t in (1, 2)]
+        totals = [sum(self.slot_score(s) for s, team in self.teams.items() if team == t) for t in (1, 2)]
         combos = [min(65535, sum(self.bot_combos.get(s, 0) for s, team in self.teams.items() if team == t)) for t in (1, 2)]
         return bytes((slot,)) + struct.pack("<I", score) + tail[:11] + struct.pack("<IIHHB", *[min(0xffffffff,t) for t in totals], *combos, 0)
 
@@ -180,7 +228,7 @@ class RoomSession:
         # Estado del jefe sin cambios; no inventar daño/recompensas.
         return struct.pack("<HBB", 30, 1, 1) + record
 
-    def mode_score(self, body):
+    def mode_score(self, body, slot=0):
         if len(body) < 3 or not self.started:
             raise ValueError("Puntuación de modo fuera de partida")
         mode, = struct.unpack_from("<H", body)
@@ -191,10 +239,9 @@ class RoomSession:
             if len(body) != 20:
                 raise ValueError("Juicio WOW debe tener 20 bytes")
             delta, = struct.unpack_from("<I",body,7)
-            self.score = min(0xffffffff,self.score+delta)
-            self.judgements += 1
-            response = bytearray(body[:3] + b"\0" + body[3:])
-            struct.pack_into("<I",response,8,self.score)
+            total = self.add_score(slot, delta)
+            response = bytearray(body[:3] + bytes((slot,)) + body[3:])
+            struct.pack_into("<I",response,8,total)
             return [(187,bytes(response))]
         if mode == 30:
             if len(body) != 20:
@@ -204,14 +251,13 @@ class RoomSession:
             judge, moment = body[14], struct.unpack_from("<f",body,15)[0]
             if judge not in (0,1,2,3,4,255):
                 raise ValueError("Juicio Monster inválido")
-            self.score = min(0xffffffff,self.score+delta)
-            self.judgements += 1
-            return [(187,self.monster_score(0,self.score,dance,judge,moment,body[19]))]
+            total = self.add_score(slot, delta)
+            return [(187,self.monster_score(slot,total,dance,judge,moment,body[19]))]
         raise ValueError(f"Puntuación aún no reconstruida para modo {mode}")
 
     def survival_score(self, slot, score, tail):
         # 0x8b8133: cabecera 12 y registros de 17 bytes (máximo 8).
-        totals = [min(0xffffffff, sum((self.score if s == 0 else self.bot_scores[s]) for s,t in self.teams.items() if t == team)) for team in (1,2)]
+        totals = [min(0xffffffff, sum(self.slot_score(s) for s,t in self.teams.items() if t == team)) for team in (1,2)]
         header = struct.pack("<BIIBBB", 0, *totals, 0, 0, 1)
         return header + bytes((slot,)) + struct.pack("<I",score) + tail[:11] + b"\0"
 
@@ -268,26 +314,24 @@ class RoomSession:
         self.theme_id = struct.unpack_from("<I", body, 30)[0]
         return self.room_info()
 
-    def handle(self, identifier, body):
+    def handle(self, identifier, body, slot=0):
         if identifier == 186:
-            return self.mode_score(body)
+            return self.mode_score(body, slot)
         if identifier == 111:
             if len(body) != 1 or body[0] not in (1, 2) or self.started:
                 raise ValueError("Cambio de equipo inválido o durante partida")
-            self.teams[0] = body[0]
-            return [(112, bytes((0, body[0])))]
+            self.teams[slot] = body[0]
+            return [(112, bytes((slot, body[0])))]
         if identifier == 179:
             if len(body) != 15 or not self.started:
                 raise ValueError("Juicio de supervivencia inválido")
-            self.score = min(0xffffffff, self.score + struct.unpack_from("<I",body)[0])
-            self.judgements += 1
-            return [(180, self.survival_score(0,self.score,body[4:]))]
+            total = self.add_score(slot, struct.unpack_from("<I",body)[0])
+            return [(180, self.survival_score(slot,total,body[4:]))]
         if identifier == 134:
             if len(body) != 17 or not self.started:
                 raise ValueError("Juicio de equipo inválido")
-            self.score = min(0xffffffff, self.score + struct.unpack_from("<I", body)[0])
-            self.judgements += 1
-            return [(135, self.team_score(0, self.score, body[4:15]))]
+            total = self.add_score(slot, struct.unpack_from("<I", body)[0])
+            return [(135, self.team_score(slot, total, body[4:15]))]
         if identifier == 38:
             if body == b"\x01":
                 return [(39, self.room_info())]
@@ -295,9 +339,9 @@ class RoomSession:
         if identifier == 47:
             return [(48, encode_chat(body, self.character_name))]
         if identifier == 72:
-            return self.score_packets(body)
+            return self.score_packets(body, slot=slot)
         if identifier == 74:
-            return self.score_packets(body, bonus=True)
+            return self.score_packets(body, bonus=True, slot=slot)
         if identifier == 80 and not body:
             return [(81, self.finish())]
         if identifier == 84 and not body and self.final_result is not None:
@@ -326,24 +370,27 @@ class RoomSession:
             return [(202, b"")]
         if identifier == 159 and len(body) == 1:
             # 0x00531807: grupo, slot y estado de carga/accion.
-            return [(160, bytes((0, slot)) + body) for slot in range(self.bot_count + 1)]
+            # El propio estado y el de los bots; el de los demas humanos llega por su conexion.
+            return [(160, bytes((0, s)) + body) for s in [slot, *sorted(self.bots)]]
         if identifier == 749 and len(body) == 3 and body[0] == 2:
             # 0x00531943: selector, tick, cantidad y pares (slot, ping).
-            return [(750, b"\x02" + body[1:3] + bytes((self.bot_count + 1,)) + b"".join(struct.pack("<BH", slot, 0) for slot in range(self.bot_count + 1)))]
+            slots = sorted(self.occupied())
+            return [(750, b"\x02" + body[1:3] + bytes((len(slots),)) + b"".join(struct.pack("<BH", s, 0) for s in slots))]
         if identifier == 40 and len(body) == 1:
             # 0x00537ee2: resultado, slot, identificador de personaje.
-            return [(41, struct.pack("<BBI", 1, 0, 1))]
+            return [(41, struct.pack("<BBI", 1, slot, self.humans[slot]["account"]))]
         if identifier == 292 and len(body) == 5 and body[0] == 1:
             # 0x005e9346: selector, cuenta, dos indicadores y dos uint16.
             return [(293, body + bytes(6))]
         if identifier == 56 and len(body) == 12:
             # Receptor 0x0054170d: dos bytes (grupo y slot) y los tres uint32 del original.
-            return [(57, b"\0\0" + body)]
+            return [(57, bytes((0, slot)) + body)]
         if identifier == 36 and not body:
             # Receptor 0x00542ee4: resultado distinto de 1 toma la rama de rechazo y no mueve
             # a nadie de slot, asi que no se corrompe la sala.
             return [(37, bytes(5))]
         # 0x005354c5: slot y grupo preceden los 20 bytes originales de movimiento.
         if identifier == 49 and len(body) == 20:
-            return [(50, b"\0\0" + body)]
+            # Orden segun el comentario del receptor (slot, grupo); sin confirmar con varios jugadores.
+            return [(50, bytes((slot, 0)) + body)]
         return None

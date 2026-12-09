@@ -46,7 +46,7 @@
     "hud_wide_patch.py": "4b05f33b04a8ea2cb77d7f10e20eb7036c658f9ced7bfea80f6c461e7660ec07",
     "hud_world_overlay.py": "d30e177b1a94ad20f217f65c9d61c36d4671463f4b6a70756631d19af384accc",
     "key_bindings.py": "5eb1fe5cd4a1874f91a2b55bb7419bdccc1932db3f06fc5882388298f5818e65",
-    "lab_server.py": "d8825feb5aa296ae5da3947cb2ea921d3f445c8898b69b9d5c58dabbb511e945",
+    "lab_server.py": "aa15fdb19e4030f64a1fd96bd4e7cd65539cb0cf8bf234772602ca7929048afc",
     "launcher_app.py": "73cd06eea9603e4197cd634061a582a312f3656cc4fa056cfb62ed000494e959",
     "launcher_dialogs.py": "a471a5538753e9de68fa4135e1150be2ffde24bad4695c32af58c5ee57339eed",
     "launcher_profiles.py": "4f97da3a11f439ba32da2803132e5ff5a2f290dab8615e65c1516df4617a83db",
@@ -63,7 +63,8 @@
     "protocol.py": "8c18367307d8099a1ab9c3539b000babff3d2119e914a3b48d441b313610886f",
     "requirements.txt": "ac19cd45d9dbb7d2e01ceb794be93616a9a12e6443c34003f500816f452ba913",
     "resources.py": "10710213aa4e646a29fe194a25b55a1a266f34906be46d9274c9101c7e48fdfb",
-    "room_runtime.py": "8edcef179e066c4e477b37e4d9c5d37f7dfd3b5bc70039b23bc8f5eafe892b45",
+    "room_runtime.py": "8fe2be468081618527db073eb530935da3f2fe0b2b42b1eb2bb3e24fed8e88d2",
+    "rooms.py": "0f1d36b494d7163b34a201240fea616ed62096d18512d37f4ae558c94c230a97",
     "run_client.ps1": "79402a9b10aa8b0820283fbe7a19a47b9f022d9b32168ecc855212d71f1d8027",
     "server.example.json": "764a87a03a8d78424b85b3546520e7d71916c0f4a652fe4628fd7f5bb2cb0fd0",
     "server_config.py": "22cacad0855bf93c8f3a542bd14c55b327f0e49e7e74864d9622390ebeff5fe8",
@@ -74,7 +75,7 @@
     "start_remote.ps1": "d631db85dfbcb425bb6c9084eaf9b2d26d3bd2adc422bd901a1dd8f30795f5e3",
     "sylk.py": "bbde9ef3abec6c04c7103008172c1b463578236faaf5e8c18039cd9bda0889bc",
     "test_distribution.py": "9cdd293cf82229eeadc032a2bd07e7eefc1074671ef4a7d7a4a997924cb07f75",
-    "test_private_server.py": "048775a5ffe6afac85ddd4237bf44e00f4ea098af2519bc84d1eb507d3d239b2",
+    "test_private_server.py": "d395d5d431765b7b327a65bc8a3b157d5334809cbe1fb3b417a3b3e5b2144aca",
     "transport.py": "715fba97f3a2fc04566c5cb6a2ae47d8cb744bde7ef1cdc211f9592e6f11c746",
     "tutorials.py": "9920534e270447c605807ac1d4629f2fa049201b81f7e14a06ce3fbe79e7b50a"
   }
