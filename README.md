@@ -1,40 +1,85 @@
-# LoveRitmoLab — demo local experimental
+# LoveRitmo Server
 
-Código del launcher y servidor local emulado. No incluye el juego, música, imágenes, tablas extraídas, perfiles ni archivos de otros usuarios. No ofrece multijugador ni es un cliente oficial.
+Servidor privado de LoveRitmo, con fines educativos y de preservación. Los servidores oficiales del juego cerraron, y este proyecto los reemplaza a partir del protocolo leído del propio cliente. Así se puede volver a jugar en línea entre amigos.
+
+El repositorio solo contiene código. No incluye el juego, la música, las imágenes, las tablas extraídas ni datos de jugadores: cada persona usa **su propia instalación original** de LoveRitmo.
+
+## Qué funciona
+
+- **Login server y game server** en el mismo programa o por separado, abiertos a Internet con cuentas propias (contraseñas con scrypt) o con **Cuenta Eñeños**.
+- **Entrada al juego con ticket de un solo uso**: el lanzador pide el ticket y abre el juego, que entra solo. La alerta de XIGNCODE se acepta automáticamente.
+- **Lobby compartido**: chat con antispam, ocupación de canales y ficha de otros jugadores.
+- **Salas multijugador**: hasta 6 jugadores, dueño de la sala, chat, elección de canción y resultados conjuntos.
+- **Personaje e inventario**: ropa, conjuntos guardados, tienda y monedas (oro, cash, puntos y corazones).
+- **Mensajero**:
+  - amigos con grupos, solicitudes y aviso de conexión;
+  - bloqueos;
+  - susurros y mensajes instantáneos;
+  - perfil del diario.
+- **Parejas**:
+  - proponer, aceptar y romper;
+  - diario de pareja;
+  - nivel de pareja que sube jugando juntos;
+  - juego en pareja.
+- **Colgante del destino**: el cuestionario de afinidad.
+- **Amigo secreto**: medidor que se llena jugando en la misma sala y premio en oro.
+- **Modo local**: jugar solo en tu PC con bots, autoplay y HUD 16:9 experimental.
+
+El detalle de cada función, lo que falta y cómo administrar el servidor está en **[SERVIDOR.md](SERVIDOR.md)**.
 
 ## Requisitos
 
 - Windows de 64 bits y Python 3.11 o superior con Tkinter y el comando `py`.
-- Una instalación propia compatible de LoveRitmo, con sus dependencias gráficas originales.
-- FFmpeg instalado localmente, para verificar la reconstrucción de audio.
-- Espacio suficiente para una copia del ejecutable y música preparada. El resto de recursos se enlaza localmente.
+- Una instalación propia de LoveRitmo. Ejecutable admitido (SHA-256):
+  `c9d6f39b0cd6d41cafea6f6cac479cdd3bc38b706c915c68a2adfa165e788803`
+- FFmpeg, para verificar la música que se reconstruye desde tu instalación.
 
-Ejecutable original admitido (SHA-256):
-`c9d6f39b0cd6d41cafea6f6cac479cdd3bc38b706c915c68a2adfa165e788803`
+## Inicio rápido
 
-## Uso
+Extrae el proyecto en una carpeta escribible, fuera del juego y de Archivos de programa. Luego abre `Launcher.bat` una vez: crea el entorno de Python, te pide la carpeta del juego y `ffmpeg.exe`, y prepara las tablas y la música en tu PC. No descarga contenido del juego.
 
-1. Extraer el proyecto en una carpeta escribible fuera del directorio del juego. No ejecutarlo dentro del ZIP ni en Archivos de programa.
-2. Abrir `Launcher.bat`. La primera ejecución crea un entorno Python y obtiene las dependencias de `requirements.txt` mediante pip.
-3. Seleccionar la instalación original y `ffmpeg.exe`. La preparación genera tablas y música en esta PC; no descarga contenido del juego.
-4. Crear o editar un perfil y pulsar Lanzar juego. El servidor escucha solamente en 127.0.0.1.
+| Quiero… | Abre |
+|---|---|
+| Montar el servidor para mis amigos | `Iniciar_Servidor.bat` (la primera vez crea `server.json`: pon tu IP pública) y `Crear_Cuenta.bat` |
+| Conectarme a un servidor con usuario y contraseña | `Conectar_a_Servidor.bat` |
+| Conectarme con mi Cuenta Eñeños | `Conectar_con_Cuenta_Enenos.bat` |
+| Jugar solo en mi PC (bots, autoplay) | `Launcher.bat` → Lanzar juego |
 
-Conservar las rutas originales después de preparar los recursos: los enlaces locales dependen de ellas. No hace falta abrir puertos. Si ya hay otro laboratorio usando 16101, 16102 o 16180, cerrarlo antes de iniciar esta copia.
+Para abrir el servidor a Internet tienes que abrir los puertos 16101, 16102 y 16103 en el firewall y en el router. Los pasos están en [SERVIDOR.md](SERVIDOR.md#montar-el-servidor-pc-anfitrión). El juego original nunca se modifica: se trabaja sobre una copia en `client\`.
 
-## Servidor privado
+## Carpetas
 
-Para jugar con otras personas, cada una con su propia instalación, consulta [SERVIDOR.md](SERVIDOR.md): login server, game server, cuentas y seguridad.
+```
+├─ *.bat               lo que se abre con doble clic
+├─ servidor/
+│  ├─ main.py          arranca el login server y el game server
+│  ├─ login/           cuentas, tickets, Cuenta Eñeños, lista de servidores
+│  ├─ juego/           lobby, salas, mensajero, parejas, amigo secreto, tienda
+│  └─ comun/           protocolo, cifrado, configuración
+├─ cliente/            lanzador, preparación y parches de la copia del juego
+├─ herramientas/       consola en vivo, informes, auditoría, firewall
+├─ pruebas/            pruebas automáticas
+├─ data/               tablas generadas y bases de datos locales (no se suben)
+└─ evidence/           registros y diagnósticos locales (no se suben)
+```
+
+## Desarrollo
+
+- **Pruebas** (no necesitan el juego): `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`.
+- **Consola en vivo**: `.venv\Scripts\python.exe herramientas\live_console.py` muestra cada paquete mientras juegas. Las peticiones que el servidor aún no conoce aparecen como `!!`, y son el punto de partida para implementarlas.
+- **Formatos de los paquetes**: están documentados en el código de cada módulo, con la dirección del ejecutable donde se leyó cada campo.
+- **GitHub Actions**: valida cada push, con la auditoría del paquete, las pruebas y la compilación.
 
 ## Límites conocidos
 
-Esta publicación es una vista previa experimental del código, no una demo garantizada sin errores. La recuperación automática solo acepta audio cuyo encabezado pueda reconstruirse con recursos de la propia instalación y que FFmpeg valide. Algunas canciones y el tutorial pueden no recuperarse. Los archivos de audio recuperados manualmente en el laboratorio de desarrollo NO están incluidos. No se promete la misma cobertura musical.
-
-El servidor aún tiene funciones incompletas de tienda, eventos y modos especiales. Los bots simulan puntuaciones; no reproducen todas las reglas. El autoplay no cubre todos los modos. El HUD 16:9 es experimental; 4:3 es el valor predeterminado. No se han probado todas las versiones de Windows ni otras computadoras físicas.
-
-Los errores de preparación se muestran y se guardan en `evidence/setup-error.log`. El panel permite exportar diagnósticos; revisarlos antes de publicarlos porque pueden contener nombres y rutas locales.
+- **Funciones sin implementar**: correo del mensajero, bodas, anillos del sistema antiguo de parejas, objetos de pareja, eventos y algunos modos especiales. Además, la lista de salas y entrar en una sala todavía no tienen sus paquetes identificados.
+- **Sin probar entre dos personas**: el mensajero y las parejas se han probado con el juego real y con clientes simulados, no con dos personas jugando a la vez.
+- **Música**: solo se recupera el audio cuya cabecera puede reconstruirse con los recursos de tu instalación y que FFmpeg valida. Algunas canciones y el tutorial pueden no funcionar.
+- **Bots, autoplay y HUD**: los bots simulan puntuaciones sin todas las reglas, el autoplay no cubre todos los modos y el HUD 16:9 es experimental (4:3 por defecto).
+- **Errores de preparación**: se guardan en `evidence/setup-error.log`. Los diagnósticos exportados pueden contener nombres y rutas locales; revísalos antes de compartirlos.
 
 ## Publicar el código
 
-Subir únicamente el contenido limpio de este paquete. No subir una carpeta después de usarla sin revisar los archivos ignorados. `python herramientas/audit_release.py` comprueba que no se hayan añadido recursos ni datos personales. No incluir `client`, `local-media`, `evidence`, `.venv`, `local_settings.json` ni los catálogos generados.
+Sube solo el contenido limpio del repositorio. `python herramientas/audit_release.py` comprueba que no se hayan colado recursos del juego ni datos personales. No subas `client`, `local-media`, `evidence`, `.venv`, `local_settings.json`, `server.json` ni las bases de datos de `data/`.
 
-El proyecto no descarga ni redistribuye el ejecutable original. Cada participante aporta su instalación compatible. Las dependencias de terceros conservan sus propias licencias. No se ha asignado una licencia de distribución al código del proyecto; el titular debe decidirla antes de presentarlo como software de código abierto.
+El proyecto no descarga ni redistribuye el ejecutable original. Las dependencias de terceros conservan sus licencias. El código del proyecto aún no tiene licencia de distribución; su titular debe elegirla antes de publicarlo como código abierto.
