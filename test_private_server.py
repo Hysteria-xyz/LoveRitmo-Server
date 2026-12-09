@@ -100,13 +100,39 @@ class AccountTests(unittest.TestCase):
         self.store.unban("alice")
         self.assertIsNotNone(self.store.authenticate("alice", "secret1", "10.0.0.1", self.limits)[0])
 
-    def test_session_claimed_once_by_ip_and_name(self):
+    def test_session_by_ip_and_reusable_while_valid(self):
         alice = self.store.create("alice", "secret1")
         self.store.open_session(alice, "10.0.0.1", 60)
         self.assertIsNone(self.store.claim_session("10.0.0.2"))
         self.assertIsNone(self.store.claim_session("10.0.0.1", "bob_2"))
         self.assertEqual(self.store.claim_session("10.0.0.1", "alice"), alice)
-        self.assertIsNone(self.store.claim_session("10.0.0.1", "alice"))
+        # El cliente vuelve a entrar al game server al cambiar de canal.
+        self.assertEqual(self.store.claim_session("10.0.0.1", ttl=60), alice)
+        self.clock.now += 50
+        self.store.refresh_session(alice, "10.0.0.1", 60)
+        self.clock.now += 50
+        self.assertEqual(self.store.claim_session("10.0.0.1"), alice)
+        self.clock.now += 61
+        self.assertIsNone(self.store.claim_session("10.0.0.1"))
+
+    def test_two_players_behind_one_ip(self):
+        alice = self.store.create("alice", "secret1")
+        bob = self.store.create("bob_2", "secret2")
+        self.store.open_session(alice, "10.0.0.1", 60)
+        self.clock.now += 1
+        self.store.open_session(bob, "10.0.0.1", 60)
+        # Entradas nuevas por orden de llegada.
+        self.assertEqual(self.store.claim_session("10.0.0.1", ttl=60), alice)
+        self.assertEqual(self.store.claim_session("10.0.0.1", ttl=60, exclude=(alice,)), bob)
+        # Alice cambia de canal mientras Bob sigue dentro: recupera su propia sesion, no la de Bob.
+        self.clock.now += 5
+        self.store.refresh_session(alice, "10.0.0.1", 60)
+        self.assertEqual(self.store.claim_session("10.0.0.1", ttl=60, exclude=(bob,)), alice)
+        # Con los dos dentro no hay reconexion posible...
+        self.assertIsNone(self.store.claim_session("10.0.0.1", exclude=(alice, bob)))
+        # ...pero un login nuevo de Bob (su juego anterior se colgo) si entra.
+        self.store.open_session(bob, "10.0.0.1", 60)
+        self.assertEqual(self.store.claim_session("10.0.0.1", exclude=(alice, bob)), bob)
 
     def test_session_expires(self):
         alice = self.store.create("alice", "secret1")
@@ -334,6 +360,32 @@ class LobbyTests(ServerTestCase):
         await game.send(11, character.encode().ljust(20, b"\0") + struct.pack("<5I", 1, 2, 3, 4, 5))
         self.assertEqual((await game.receive())[0], 12)
         return game
+
+    async def test_lobby_requests_captured_from_real_client(self):
+        client, _ = await self.login_as("alice", "secret1")
+        client.close()
+        game = FakeClient(self.server)
+        await game.connect(self.ports[1])
+        await game.send(5, b"alice\0")
+        await game.receive()
+        self.events = []
+        self.server.event = lambda kind, **fields: self.events.append({"event": kind, **fields})
+        # Avisos sin respuesta: el servidor no contesta y no los registra como pendientes.
+        for identifier, body in ((555, bytes(131)), (183, b""), (774, b"\x01"), (1500, b"\x01"), (292, b"\x05")):
+            await game.send(identifier, body)
+        # Ping del lobby: cinco rondas de 749 -> 750 con latencia 0.
+        for _ in range(5):
+            await game.send(749, b"\x01")
+            self.assertEqual(await game.receive(), (750, b"\x01\x00\x00"))
+        await game.send(170, struct.pack("<II", 2, 0))
+        # Colgante del destino de otro jugador: resultado 0, sin datos.
+        await game.send(270, b"\x02\x0a\x00\x00\x00")
+        identifier, body = await game.receive()
+        self.assertEqual((identifier, body[:6], len(body)), (271, b"\x02\x0a\x00\x00\x00\x00", 129))
+        await asyncio.sleep(0.2)
+        pending = [e for e in self.events if e.get("event") == "unimplemented"]
+        self.assertEqual(pending, [])
+        game.close()
 
     async def test_lobby_chat_reaches_other_players(self):
         alice = await self.enter("alice", "secret1", "Alicia")
@@ -611,11 +663,19 @@ class EnenosPassTests(unittest.TestCase):
         self.assertEqual(public_config(auth="enenos", enenos_portero_url=PORTERO_URL)["ticket_length"], 10)
 
 
-class EnenosLoginTests(ServerTestCase):
+def direct_login_body(identifier_text):
+    """Paquete 1 del login directo capturado con el juego: uint32 + ID de 20 bytes (sin contraseña)."""
+    return struct.pack("<I", 4) + identifier_text.encode("ascii").ljust(20, b"\0")
+
+
+class TicketGateTestCase(ServerTestCase):
+    auth = {}
+    keys = {}
+
     async def asyncSetUp(self):
         await super().asyncSetUp()
-        self.config = self.server.config = public_config(auth="enenos", enenos_portero_url=PORTERO_URL)
-        self.canje = await asyncio.start_server(CanjeServer(self.config, self.accounts, portero_keys(), lambda *a, **k: None).handle, "127.0.0.1", 0)
+        self.config = self.server.config = public_config(**self.auth)
+        self.canje = await asyncio.start_server(CanjeServer(self.config, self.accounts, self.keys, lambda *a, **k: None).handle, "127.0.0.1", 0)
         self.canje_port = self.canje.sockets[0].getsockname()[1]
 
     async def asyncTearDown(self):
@@ -633,8 +693,62 @@ class EnenosLoginTests(ServerTestCase):
         head, _, data = response.partition(b"\r\n\r\n")
         return int(head.split()[1]), json.loads(data)
 
+    async def direct_login(self, ticket):
+        client = FakeClient(self.server)
+        await client.connect(self.ports[0])
+        await client.send(1, direct_login_body(ticket))
+        identifier, body = await client.receive()
+        self.assertEqual(identifier, 2)
+        return client, body
+
+
+class PasswordTicketTests(TicketGateTestCase):
+    async def test_direct_login_with_password_ticket(self):
+        self.assertEqual(await self.http("GET", "/info"), (200, {"auth": "local", "juego": "loveritmo", "portero": ""}))
+        status, answer = await self.http("POST", "/entrar", {"usuario": "alice", "clave": "secret1"})
+        self.assertEqual((status, answer["usuario"], len(answer["ticket"])), (200, "alice", 10))
+        client, body = await self.direct_login(answer["ticket"])
+        self.assertEqual((body[0], struct.unpack_from("<I", body, 1)[0]), (1, self.alice))
+        client.close()
+        # Paquete 5 como el del juego real (48 bytes: constantes e IP local en texto). El juego se
+        # reconecta al game server al cambiar de canal: las dos entradas deben ser de alice.
+        real_packet_5 = struct.pack("<7I", 1, 196610, 285624614, 0, 0, 0, 0) + b"192.168.10.123" + bytes(6)
+        for _ in range(2):
+            game = FakeClient(self.server)
+            await game.connect(self.ports[1])
+            await game.send(5, real_packet_5)
+            self.assertEqual(await game.receive(), (6, bytes((1, 0, 0))))
+            await asyncio.sleep(0.1)
+            self.assertIs(self.server.online.get(self.alice) is not None, True)
+            game.close()
+            await asyncio.sleep(0.2)
+        # Un solo uso.
+        client, body = await self.direct_login(answer["ticket"])
+        self.assertEqual(body[0], 0)
+        client.close()
+
+    async def test_password_rejections(self):
+        self.assertEqual(await self.http("POST", "/entrar", {"usuario": "alice", "clave": "mala"}), (401, {"error": "credenciales_incorrectas"}))
+        self.assertEqual(await self.http("POST", "/entrar", {"usuario": "nadie", "clave": "secret1"}), (401, {"error": "credenciales_incorrectas"}))
+        self.assertEqual((await self.http("POST", "/canje", {"pase": "x"}))[0], 404)
+        self.accounts.ban("bob_2", 3600, "prueba")
+        self.assertEqual(await self.http("POST", "/entrar", {"usuario": "bob_2", "clave": "secret2"}), (403, {"error": "cuenta_suspendida"}))
+
+    async def test_anonymous_failures_do_not_lock_other_players(self):
+        for _ in range(6):
+            self.accounts.redeem_ticket(None, "NOEXISTE00", "203.0.113.50", self.config)
+        status, answer = await self.http("POST", "/entrar", {"usuario": "alice", "clave": "secret1"})
+        client, body = await self.direct_login(answer["ticket"])
+        self.assertEqual(body[0], 1)
+        client.close()
+
+
+class EnenosLoginTests(TicketGateTestCase):
+    auth = {"auth": "enenos", "enenos_portero_url": PORTERO_URL}
+    keys = portero_keys()
+
     async def test_pass_ticket_and_game_login(self):
-        self.assertEqual(await self.http("GET", "/info"), (200, {"juego": "loveritmo", "portero": PORTERO_URL}))
+        self.assertEqual(await self.http("GET", "/info"), (200, {"auth": "enenos", "juego": "loveritmo", "portero": PORTERO_URL}))
         status, answer = await self.http("POST", "/canje", {"pase": make_pass(nombre="Lunita")})
         self.assertEqual(status, 200)
         self.assertEqual((answer["usuario"], answer["servidor"], len(answer["ticket"])), ("e10000231", "198.51.100.20", 10))
@@ -673,6 +787,12 @@ class EnenosLoginTests(ServerTestCase):
         _, ticket, _ = self.accounts.redeem_pass(enenos_pass.check_pass(make_pass(), portero_keys(), "r2beat-portero", "loveritmo"), "203.0.113.9", 120, 10)
         self.assertEqual(self.accounts.redeem_ticket("e10000231", ticket, "127.0.0.1", self.config), (None, "ticket_invalido"))
         self.assertEqual(self.accounts.redeem_ticket("e10000231", ticket, "203.0.113.9", self.config)[1], None)
+
+    async def test_direct_login_with_enenos_ticket(self):
+        status, answer = await self.http("POST", "/canje", {"pase": make_pass()})
+        client, body = await self.direct_login(answer["ticket"])
+        self.assertEqual(body[0], 1)
+        client.close()
 
     async def test_rate_limit(self):
         statuses = [(await self.http("POST", "/canje", {"pase": "x.y.z"}))[0] for _ in range(12)]

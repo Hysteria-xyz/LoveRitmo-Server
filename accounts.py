@@ -104,6 +104,10 @@ class AccountStore:
             # Cada pase se canjea una vez: su jti se recuerda mientras podria seguir siendo valido.
             self.connection.execute("""CREATE TABLE IF NOT EXISTS used_passes (
                 jti TEXT PRIMARY KEY, expires REAL NOT NULL)""")
+            # login_id: lo que el cliente envio como ID al entrar (el ticket); el game server lo usa para
+            # encontrar la sesion si el paquete 5 repite ese ID en lugar del usuario.
+            if "login_id" not in {row[1] for row in self.connection.execute("PRAGMA table_info(sessions)")}:
+                self.connection.execute("ALTER TABLE sessions ADD COLUMN login_id TEXT NOT NULL DEFAULT ''")
 
     # --- cuentas -------------------------------------------------------------------------------
     @serialized
@@ -183,8 +187,10 @@ class AccountStore:
     @serialized
     def locked(self, ip, username, limits):
         window = limits["login_failure_window_s"]
+        # Sin usuario (login directo con ticket) solo cuenta la IP: los fallos anonimos de otras IPs
+        # no deben bloquear a nadie.
         return (self._recent_failures("ip", ip, window) >= limits["login_failures_per_ip"]
-                or self._recent_failures("username", username, window) >= limits["login_failures_per_account"])
+                or bool(username) and self._recent_failures("username", username, window) >= limits["login_failures_per_account"])
 
     @serialized
     def record_failure(self, ip, username, limits):
@@ -228,33 +234,56 @@ class AccountStore:
             return row[0], None
 
     @serialized
-    def open_session(self, account, ip, ttl):
+    def open_session(self, account, ip, ttl, login_id=""):
         token = secrets.token_hex(16)
         now = self.clock()
         with self.connection:
             self.connection.execute("DELETE FROM sessions WHERE expires < ? OR account = ?", (now, account))
-            self.connection.execute("INSERT INTO sessions VALUES (?, ?, ?, ?, ?, 0)", (token, account, ip, now, now + ttl))
+            self.connection.execute("INSERT INTO sessions(token, account, ip, created, expires, claimed, login_id) VALUES (?, ?, ?, ?, ?, 0, ?)",
+                                    (token, account, ip, now, now + ttl, login_id or ""))
         return token
 
     @serialized
-    def claim_session(self, ip, username=None):
+    def claim_session(self, ip, username=None, account=None, ttl=None, exclude=()):
         """El game server identifica la cuenta por la sesion abierta en el login server.
 
-        Si el paquete de entrada trae el usuario, se exige que coincida; si no, se toma la sesion
-        mas reciente de esa IP (dos jugadores detras de la misma IP deben entrar uno por vez).
+        El cliente real no envia nada que identifique la cuenta (ver auth_protocol.is_game_login): solo
+        la IP. La sesion puede reutilizarse mientras siga vigente (el cliente vuelve a entrar al cambiar
+        de canal); con ttl se renueva al usarla. Con varios jugadores detras de la misma IP:
+          - una reconexion nunca toma la sesion de una cuenta que ya esta dentro (exclude); un login
+            nuevo de esa cuenta si, y el game server cierra entonces la conexion anterior;
+          - primero las sesiones recien abiertas en el login server, por orden de llegada;
+          - despues las reconexiones, empezando por la cuenta que salio mas recientemente.
         """
         now = self.clock()
-        query = "SELECT s.token, s.account FROM sessions s JOIN accounts a ON a.id = s.account WHERE s.ip = ? AND s.expires >= ? AND s.claimed = 0 AND a.banned_until <= ?"
+        query = "SELECT s.token, s.account FROM sessions s JOIN accounts a ON a.id = s.account WHERE s.ip = ? AND s.expires >= ? AND a.banned_until <= ?"
         params = [ip, now, now]
-        if username:
-            query += " AND a.username = ?"
-            params.append(username)
-        row = self.connection.execute(query + " ORDER BY s.created DESC LIMIT 1", params).fetchone()
+        excluded = [int(value) for value in exclude]
+        if excluded:
+            query += " AND (s.claimed = 0 OR s.account NOT IN (%s))" % ",".join("?" * len(excluded))
+            params.extend(excluded)
+        if account is not None:
+            query += " AND s.account = ?"
+            params.append(account)
+        elif username:
+            query += " AND (a.username = ? OR s.login_id = ?)"
+            params.extend((username, username))
+        order = " ORDER BY (s.claimed = 0) DESC, CASE WHEN s.claimed = 0 THEN s.created ELSE -s.expires END LIMIT 1"
+        row = self.connection.execute(query + order, params).fetchone()
         if row is None:
             return None
         with self.connection:
-            self.connection.execute("UPDATE sessions SET claimed = 1 WHERE token = ?", (row[0],))
+            if ttl is None:
+                self.connection.execute("UPDATE sessions SET claimed = claimed + 1 WHERE token = ?", (row[0],))
+            else:
+                self.connection.execute("UPDATE sessions SET claimed = claimed + 1, expires = MAX(expires, ?) WHERE token = ?", (now + ttl, row[0]))
         return row[1]
+
+    @serialized
+    def refresh_session(self, account, ip, ttl):
+        """Al salir del game server la sesion sigue valida ttl segundos, para volver a entrar."""
+        with self.connection:
+            self.connection.execute("UPDATE sessions SET expires = MAX(expires, ?) WHERE account = ? AND ip = ?", (self.clock() + ttl, account, ip))
 
     # --- Cuenta Eñeños -------------------------------------------------------------------------
     @serialized
@@ -286,31 +315,50 @@ class AccountStore:
                 if row[1] > now:
                     raise ValueError("cuenta_suspendida")
                 self.connection.execute("UPDATE enenos_links SET name = ? WHERE enenos_id = ?", (name, enenos_id))
-            self.connection.execute("DELETE FROM tickets WHERE account = ?", (account,))
-            ticket = "".join(secrets.choice(TICKET_ALPHABET) for _ in range(length))
-            self.connection.execute("INSERT INTO tickets VALUES (?, ?, ?, ?, ?)",
-                                    (_digest(ticket), _digest(hashlib.md5(ticket.encode("ascii")).hexdigest()), account, ip, now + ttl))
+            ticket = self._issue_ticket(account, ip, now + ttl, length)
         return username, ticket, now + ttl
+
+    def _issue_ticket(self, account, ip, expires, length):
+        self.connection.execute("DELETE FROM tickets WHERE account = ? OR expires < ?", (account, self.clock()))
+        ticket = "".join(secrets.choice(TICKET_ALPHABET) for _ in range(length))
+        self.connection.execute("INSERT INTO tickets VALUES (?, ?, ?, ?, ?)",
+                                (_digest(ticket), _digest(hashlib.md5(ticket.encode("ascii")).hexdigest()), account, ip, expires))
+        return ticket
+
+    def password_ticket(self, username, password, ip, limits, ttl, length):
+        """Cuentas propias: valida usuario y contraseña (scrypt) y da un ticket. Devuelve (ticket, vence) o (None, motivo)."""
+        account, reason = self.authenticate(username, client_secret(password, self.transform) if isinstance(password, str) else "", ip, limits)
+        if account is None:
+            return None, reason
+        with self.lock, self.connection:
+            expires = self.clock() + ttl
+            return self._issue_ticket(account, ip, expires, length), expires
 
     @serialized
     def redeem_ticket(self, username, secret, ip, limits):
-        """Login del juego en modo Eñeños. Devuelve (cuenta, None) o (None, motivo)."""
+        """Entrada al login server con un ticket. Devuelve (cuenta, None) o (None, motivo).
+
+        username=None: login directo del cliente, que solo envia el ID (ahi va el ticket).
+        """
         if self.ip_banned(ip):
             return None, "ip_bloqueada"
-        if not isinstance(username, str) or not USERNAME.fullmatch(username) or not isinstance(secret, str):
-            self.record_failure(ip, str(username)[:32], limits)
+        if username is not None and (not isinstance(username, str) or not USERNAME.fullmatch(username)) or not isinstance(secret, str) or not 6 <= len(secret) <= 64:
+            self.record_failure(ip, str(username or "")[:32], limits)
             return None, "usuario_invalido"
-        if self.locked(ip, username, limits):
+        if self.locked(ip, username or "", limits):
             self.record_failure(ip, "", limits)
             return None, "demasiados_intentos"
         now = self.clock()
         candidates = (_digest(secret), _digest(secret.upper()), _digest(secret.lower()))
-        row = self.connection.execute(
-            "SELECT t.plain_digest, t.account, a.banned_until FROM tickets t JOIN accounts a ON a.id = t.account "
-            "WHERE a.username = ? AND t.ip = ? AND t.expires >= ? AND (t.plain_digest IN (?, ?, ?) OR t.md5_digest IN (?, ?, ?))",
-            (username, ip, now, *candidates, *candidates)).fetchone()
+        query = ("SELECT t.plain_digest, t.account, a.banned_until FROM tickets t JOIN accounts a ON a.id = t.account "
+                 "WHERE t.ip = ? AND t.expires >= ? AND (t.plain_digest IN (?, ?, ?) OR t.md5_digest IN (?, ?, ?))")
+        params = [ip, now, *candidates, *candidates]
+        if username is not None:
+            query += " AND a.username = ?"
+            params.append(username)
+        row = self.connection.execute(query, params).fetchone()
         if row is None:
-            self.record_failure(ip, username, limits)
+            self.record_failure(ip, username or "", limits)
             return None, "ticket_invalido"
         with self.connection:
             self.connection.execute("DELETE FROM tickets WHERE plain_digest = ?", (row[0],))
@@ -327,6 +375,30 @@ class AccountStore:
         self.connection.close()
 
 
+# Monedas del personaje (tabla character_settings de la base de personajes). El "oro" de la
+# tienda (GMoney) es el campo beat.
+CURRENCY_FLAGS = {"oro": "beat", "cash": "cash", "cash-extra": "bonus_cash", "puntos": "points", "corazones": "hearts"}
+CURRENCY_MAX = 2147483647
+
+
+def give_currency(store, config, username, amounts):
+    """Suma (o resta, con negativos) monedas al personaje; el jugador las ve al volver a entrar."""
+    from characters import CharacterStore
+    row = store.connection.execute("SELECT id FROM accounts WHERE username = ?", (username,)).fetchone()
+    if row is None:
+        raise ValueError("Esa cuenta no existe")
+    characters = CharacterStore(config["characters_database"])
+    try:
+        profile = characters.profile(row[0])
+        for field, amount in amounts.items():
+            profile[field] = max(0, min(CURRENCY_MAX, profile[field] + amount))
+        characters.update_profile(profile, row[0])
+        return "Saldo de {}: oro {:,}, cash {:,}, cash extra {:,}, puntos {:,}, corazones {:,}. Se ve al volver a entrar al juego.".format(
+            username, profile["beat"], profile["cash"], profile["bonus_cash"], profile["points"], profile["hearts"])
+    finally:
+        characters.close()
+
+
 def main(argv=None):
     from server_config import load
     parser = argparse.ArgumentParser(description="Administra las cuentas del servidor privado")
@@ -336,6 +408,10 @@ def main(argv=None):
     sub.add_parser("clave").add_argument("usuario")
     sub.add_parser("listar")
     sub.add_parser("enenos", help="cuentas vinculadas a Cuenta Eñeños")
+    give = sub.add_parser("dar", help="suma oro, cash u otras monedas al personaje de una cuenta")
+    give.add_argument("usuario")
+    for flag, field in CURRENCY_FLAGS.items():
+        give.add_argument(f"--{flag}", dest=field, type=int, default=0)
     ban = sub.add_parser("suspender")
     ban.add_argument("usuario")
     ban.add_argument("--horas", type=float, default=0, help="0 = indefinido")
@@ -364,6 +440,8 @@ def main(argv=None):
                 state = f"suspendida ({reason})" if banned > now else "activa"
                 seen = time.strftime("%Y-%m-%d %H:%M", time.localtime(last_login)) if last_login else "nunca"
                 print(f"{identifier:5d}  {username:16s}  {state:30s}  último acceso: {seen} {last_ip}")
+        elif args.command == "dar":
+            print(give_currency(store, config, args.usuario, {field: getattr(args, field) for field in CURRENCY_FLAGS.values()}))
         elif args.command == "enenos":
             for enenos_id, username, name, identifier in store.enenos_links():
                 print(f"Eñeños ID {enenos_id:<12d} usuario {username:16s} cuenta {identifier:5d}  {name}")

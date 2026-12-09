@@ -6,8 +6,9 @@ Proyecto educativo y de preservación: LoveRitmo cerró sus servidores oficiales
 
 | Pieza | Puerto | Quién lo abre |
 |---|---|---|
-| Login server: comprueba usuario y contraseña, entrega la lista de canales | 16101 | Servidor (abierto a Internet) |
+| Login server: recibe el ticket del juego, entrega la lista de canales | 16101 | Servidor (abierto a Internet) |
 | Game server: personaje, inventario, tienda, salas | 16102 | Servidor (abierto a Internet) |
+| Puerta de tickets (HTTP): usuario y contraseña, o Cuenta Eñeños → ticket | 16103 | Servidor (abierto a Internet) |
 | Música (`.snb`) | 16180 | Cada PC, **solo 127.0.0.1**; nunca se abre |
 
 Ambos servidores corren en el mismo proceso por defecto (`--role both`). También pueden ir separados (`--role login` / `--role game`) compartiendo `data/accounts.sqlite`.
@@ -18,8 +19,8 @@ Ambos servidores corren en el mismo proceso por defecto (`--role both`). Tambié
 2. Abre `Iniciar_Servidor.bat`. La primera vez crea `server.json`: pon tu IP pública en `public_address` (o la IP de la VPN si usáis una).
 3. Crea las cuentas con `Crear_Cuenta.bat` (la contraseña se pide sin mostrarse y se guarda con scrypt).
 4. Abre los puertos:
-   - Firewall de Windows: ejecuta `abrir_firewall.ps1` **como administrador** (solo abre 16101 y 16102).
-   - Router: redirige TCP 16101 y 16102 a la IP local de este PC.
+   - Firewall de Windows: ejecuta `abrir_firewall.ps1` **como administrador** (abre 16101, 16102 y 16103).
+   - Router: redirige TCP 16101, 16102 y 16103 a la IP local de este PC.
 5. Vuelve a abrir `Iniciar_Servidor.bat`. El registro queda en `evidence/server-public.ndjson`.
 
 Administración (`.venv\Scripts\python.exe accounts.py --config server.json ...`):
@@ -32,13 +33,20 @@ accounts.py suspender <usuario> --horas 24 --motivo "..."
 accounts.py reactivar <usuario>
 accounts.py bloquear-ip <ip> --horas 0
 accounts.py desbloquear-ip <ip>
+accounts.py dar <usuario> --oro 100000 --cash 5000
 ```
+
+`dar` suma monedas al personaje (`--oro`, `--cash`, `--cash-extra`, `--puntos`, `--corazones`; con negativos resta). El jugador lo ve al volver a entrar.
 
 ## Conectarse (cada jugador)
 
 1. Instala el juego original y abre `Launcher.bat` una vez (prepara tu música local).
-2. Abre `Conectar_a_Servidor.bat`, escribe la IP del servidor y tu usuario.
-3. Escribe tu contraseña en la pantalla de login del juego.
+2. Abre `Conectar_a_Servidor.bat`, escribe la IP del servidor, tu usuario y tu contraseña.
+3. El juego se abre y entra solo: no tiene pantalla de login.
+
+Cómo funciona (capturado con el juego real): la copia de laboratorio usa el login directo y solo envía el `ID` de `NetSetup.ini`, nunca una contraseña. Por eso el lanzador pide antes un **ticket** a la puerta de tickets (`POST /entrar`), lo escribe como `ID` y abre el juego. El ticket sirve una vez, solo desde tu IP y durante `ticket_ttl_s` segundos (300).
+
+Al arrancar, XIGNCODE intenta actualizarse desde servidores que ya no existen y muestra `SECURITY ALERT` (0xE0191009). El lanzador pulsa **OK** solo (`xigncode_alert.py`) y el juego sigue; no se modifica ningún archivo de XIGNCODE.
 
 Tu copia de laboratorio (`client\`) se parchea con la IP del servidor; el juego original no se modifica. Para volver a jugar en local, usa el launcher normal.
 
@@ -49,11 +57,11 @@ En lugar de crear cuentas en este servidor, los jugadores pueden entrar con su *
 ```
 lanzador ── POST /entrar, /pase {juego: loveritmo} ──▶ portero de Eñeños (HTTPS)  → pase firmado (5 min)
 lanzador ── POST /canje {pase} ──────────────────────▶ este servidor (canje_port) → usuario e<ID> + ticket
-juego    ── login con usuario e<ID> y el ticket como clave ──▶ login server
+juego    ── login directo con el ticket como ID (lo escribe el lanzador) ──▶ login server
 ```
 
 - El servidor **solo comprueba la firma** del pase (Ed25519) con la clave pública del portero. No se conecta nunca al portero y no ve la clave de Eñeños.
-- El ticket sirve **una vez**, desde la misma IP que hizo el canje y durante `ticket_ttl_s` segundos (120). Cada pase también se acepta una sola vez.
+- El ticket sirve **una vez**, desde la misma IP que hizo el canje y durante `ticket_ttl_s` segundos (300). Cada pase también se acepta una sola vez.
 - La primera vez se crea una cuenta local `e<Eñeños ID>` sin contraseña; las siguientes veces se vuelve a la misma. Se puede suspender con `accounts.py suspender e10000231`, y `accounts.py enenos` lista los vínculos.
 
 **Lo que tiene que hacer el equipo de Eñeños** (es su servicio, no se puede hacer desde aquí):
@@ -67,17 +75,13 @@ juego    ── login con usuario e<ID> y el ticket como clave ──▶ login s
 "enenos_jwks": "data/enenos-jwks.json",
 "canje_port": 16103
 ```
-Abre también `canje_port` en el router/firewall (`abrir_firewall.ps1` lo incluye).
+**Jugadores:** `Conectar_con_Cuenta_Enenos.bat` → IP del servidor → usuario y clave de Eñeños. El lanzador canjea el pase y abre el juego con el ticket.
 
-**Jugadores:** `Conectar_con_Cuenta_Enenos.bat` → IP del servidor → usuario y clave de Eñeños. El lanzador muestra el usuario `e…` y el ticket (copiado al portapapeles) para pegarlos en la pantalla de login del juego.
-
-Límites conocidos:
-- El canje va por HTTP simple. Quien pueda espiar la red podría adelantarse y canjear tu pase. En Internet abierto conviene poner `canje_port` detrás de HTTPS (Caddy, por ejemplo) o usar VPN.
-- Falta confirmar con el juego instalado cuántos caracteres admite el campo de contraseña y si se envía en MD5. El ticket mide 10 caracteres (`ticket_length`, de 6 a 16), y se aceptan tanto el ticket tal cual como su MD5.
+Límite conocido: el canje va por HTTP simple. Quien pueda espiar la red podría adelantarse y canjear tu pase. En Internet abierto conviene poner `canje_port` detrás de HTTPS (Caddy, por ejemplo) o usar VPN.
 
 ## Seguridad: leer antes de abrir a Internet
 
-- **El cifrado del juego es débil** (intercambio de claves de 31 bits + RC4, fijado en el cliente). Cualquiera que intercepte el tráfico puede leer la contraseña. **Usa una contraseña exclusiva para este servidor.** Una VPN (Tailscale, ZeroTier, Radmin) protege mucho mejor que abrir puertos.
+- **La contraseña viaja por HTTP simple** hasta la puerta de tickets (16103), y el cifrado del propio juego es débil (intercambio de claves de 31 bits + RC4, fijado en el cliente). Cualquiera que intercepte el tráfico puede leerla. **Usa una contraseña exclusiva para este servidor.** Una VPN (Tailscale, ZeroTier, Radmin) o un proxy HTTPS delante de 16103 protege mucho mejor.
 - El servidor guarda las contraseñas con scrypt y sal; nunca en claro ni en los registros.
 - Protecciones activas en `mode: public`:
   - Antes de iniciar sesión solo se aceptan el intercambio de claves y el login; cualquier otro paquete cierra la conexión.
@@ -85,6 +89,7 @@ Límites conocidos:
   - Límite de paquetes por segundo por conexión.
   - Bloqueo temporal tras intentos fallidos por cuenta y por IP; bloqueo de la IP ante fuerza bruta evidente.
   - Una cuenta solo puede estar conectada una vez al game server.
+  - **Varios jugadores detrás de la misma IP:** la entrada al game server (paquete 5) no identifica la cuenta, así que el servidor la reconoce por la IP. Funciona, pero deben **entrar de uno en uno** (esperar a que el anterior llegue al lobby).
   - Nombres de personaje únicos entre cuentas.
 - La música nunca se sirve a otras PCs.
 - Mantén el PC actualizado y no ejecutes el servidor como administrador.
@@ -100,11 +105,11 @@ Hecho:
   - El hash de contraseñas se calcula en otro hilo: un login no congela al resto.
 - Fase 3 (salas multijugador, preparada): hasta 6 jugadores por sala, dueño y traspaso, chat, canción e inicio solo del dueño, puntuaciones visibles para todos y resultados conjuntos (o tras 15 s si alguien se cuelga). Sin bots en modo público. **Faltan los identificadores** de lista de salas, entrar en sala y aviso de salida: constantes `None` al principio de `rooms.py`.
 - Cuenta Eñeños: pase firmado → ticket de un solo uso (sección anterior).
-- 45 pruebas automáticas (`test_private_server.py` y `test_distribution.py`), con varios clientes simulados a la vez.
+- Login capturado con el juego real (9-dic-2026): paquete 1 de 24 bytes (uint32 + ID de 20 bytes, sin contraseña) y paquete 5 de 48 bytes (siete constantes y la IP local del PC en texto, sin cuenta). El cliente vuelve a entrar al game server al cambiar de canal: la sesión de su IP sigue válida mientras se use.
+- Respuestas del lobby leídas del ejecutable y probadas con el juego: ping del lobby (749 → 750, cinco barras), colgante del destino de otro jugador (270 selector 2 → 271 sin datos). Avisos que no esperan respuesta y se aceptan en silencio: 555 (`CS_MSN_CHARINFORENEW`), 183 (`CS_REQ_SAVEITEM`), 774 (`CheckTimeGauge`), 1500 (`CheckRandBox`), 170 (resultado del ping) y 292 selector 5 (inicio de partida). Ver `NOTICES` en `lobby_replies.py`.
+- 52 pruebas automáticas (`test_private_server.py` y `test_distribution.py`), con varios clientes simulados a la vez.
 
 **Pendiente de confirmar con el juego instalado:**
-- El formato exacto del paquete de login (1/601/603) y de entrada al game server (5). Ahora se leen las dos primeras cadenas de texto del paquete como usuario y contraseña. Para confirmarlo, en un servidor de prueba con `bind_address: 127.0.0.1` activa `"capture_login_layout": true`: se guarda en `evidence/login-layout.ndjson` la forma del paquete (posiciones y largos, nunca el contenido).
-- Si el cliente envía la contraseña como MD5, cambia `password_transform` a `"md5"` **antes** de crear cuentas.
 - El código que el cliente espera cuando el login falla (ahora se envía 0 y se cierra).
 - Que la música reconstruida produzca las mismas cabeceras en todas las PCs (mismo juego, misma versión). Si una canción no suena en otra PC, comparad `data/music-catalog.json`.
 

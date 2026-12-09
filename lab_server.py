@@ -23,13 +23,13 @@ from transport import Codec, read_packet
 from room_runtime import RoomSession, encode_chat
 from bots import load_settings as load_bots
 from match_results import MatchResults
-from lobby_replies import lobby_reply
+from lobby_replies import is_notice, lobby_reply
 from protocol import CS_CHANGE_EQUIPCOMPOSITION, EQUIP_COMPOSITION_SIZE, SC_CHANGE_EQUIPCOMPOSITION, encode_equip_composition_result
 from avatar_inventory import change_composition, body_starter_items, inventory_record
 from lobby import Lobby
 import rooms
 from rooms import JoinRefused, RoomRegistry, Seat
-from auth_protocol import ConnectionGuard, PacketRate, extract_credentials, extract_username, record_layout, LOGIN_PACKETS, GAME_LOGIN_PACKET
+from auth_protocol import ConnectionGuard, PacketRate, extract_credentials, extract_username, parse_direct_login, is_game_login, record_layout, LOGIN_PACKETS, GAME_LOGIN_PACKET
 import shop
 
 
@@ -121,6 +121,16 @@ class LabServer:
         """Comprueba el paquete de login contra la base de cuentas; devuelve la cuenta o None."""
         if self.config.get("capture_login_layout"):
             record_layout(self.base, identifier, body)
+        ticket = parse_direct_login(body) if identifier == 1 else None
+        if ticket is not None:
+            # Login directo del cliente de laboratorio: el ID es el ticket que dio el lanzador.
+            account, reason = await asyncio.to_thread(self.accounts.redeem_ticket, None, ticket, ip, self.config)
+            if account is None:
+                event("login_rejected", reason=reason, method="ticket")
+                return None
+            self.accounts.open_session(account, ip, self.config["session_ttl_s"], login_id=ticket)
+            event("login_accepted", method="ticket", account_id=account, username=self.accounts.username(account))
+            return account
         credentials = extract_credentials(body)
         if credentials is None:
             event("login_rejected", reason="formato_no_reconocido", payload_bytes=len(body))
@@ -281,7 +291,14 @@ class LabServer:
                     if self.public and account is None:
                         if self.config.get("capture_login_layout"):
                             record_layout(self.base, identifier, body)
-                        account = self.accounts.claim_session(ip, extract_username(body))
+                        ttl = self.config["session_ttl_s"]
+                        # Las cuentas ya conectadas nunca se reasignan (varios jugadores en la misma IP).
+                        inside = tuple(key for key, other in self.online.items() if not other.is_closing())
+                        if is_game_login(body):
+                            # El cliente real solo permite reconocer la sesion por la IP.
+                            account = self.accounts.claim_session(ip, ttl=ttl, exclude=inside)
+                        else:
+                            account = self.accounts.claim_session(ip, extract_username(body), ttl=ttl, exclude=inside)
                         if account is None:
                             event("game_login_rejected", reason="sin_sesion_de_login")
                             await send(6, b"\x00\x00\x00")
@@ -519,6 +536,8 @@ class LabServer:
                     await send(shop.SC_ITEM_BUY, reply)
                 elif logged_in and lobby_reply(identifier, body) is not None:
                     await send(*lobby_reply(identifier, body))
+                elif logged_in and is_notice(identifier, body):
+                    pass
                 else:
                     extra = diagnostic_body(identifier, body, True)
                     event("unimplemented", identifier=identifier, name=self.records.get(identifier, {}).get("name"), payload_bytes=len(body), **extra, subcommand=body[0] if identifier == 294 and body else None)
@@ -535,6 +554,13 @@ class LabServer:
                 event("room_cleanup_failed", detail=str(error))
             if account is not None and self.online.get(account) is writer:
                 del self.online[account]
+                if self.public and logged_in and writer.get_extra_info("sockname")[1] == self.game_port:
+                    # El cliente vuelve a entrar al game server al cambiar de canal: la sesion de su IP
+                    # sigue valida unos minutos despues de cada desconexion.
+                    try:
+                        self.accounts.refresh_session(account, ip, self.config["session_ttl_s"])
+                    except Exception as error:
+                        event("session_refresh_failed", detail=str(error))
             if account is not None:
                 self.lobby.leave(account, send)
             if bot_task is not None:
@@ -585,15 +611,19 @@ async def run(args):
             http_server = await asyncio.start_server(bkg.handle, "127.0.0.1", args.bkg_port)
             servers.append(http_server)
             implementation.event("listening", address="127.0.0.1", port=args.bkg_port, scope="bkg-http", directory=str(bkg.directory), exists=bkg.directory.is_dir())
-        if config is not None and config["auth"] == "enenos" and args.role != "game":
+        if config is not None and args.role != "game":
+            # Puerta de tickets: el cliente de laboratorio solo envia un ID, asi que el lanzador
+            # consigue antes un ticket (usuario y contraseña del servidor, o pase de Cuenta Eñeños).
             from enenos_canje import CanjeServer, load_keys
-            try:
-                keys = load_keys(config["enenos_jwks"])
-            except (OSError, ValueError, KeyError) as error:
-                raise SystemExit(f"Cuenta Eñeños: no se pudo leer la clave pública del portero ({config['enenos_jwks']}): {error}")
+            keys = {}
+            if config["auth"] == "enenos":
+                try:
+                    keys = load_keys(config["enenos_jwks"])
+                except (OSError, ValueError, KeyError) as error:
+                    raise SystemExit(f"Cuenta Eñeños: no se pudo leer la clave pública del portero ({config['enenos_jwks']}): {error}")
             canje = CanjeServer(config, accounts, keys, implementation.event)
             servers.append(await asyncio.start_server(canje.handle, bind, config["canje_port"], limit=16384))
-            implementation.event("listening", address=bind, port=config["canje_port"], scope="enenos-canje", game=config["enenos_game"], keys=len(keys))
+            implementation.event("listening", address=bind, port=config["canje_port"], scope="tickets", auth=config["auth"], keys=len(keys))
         for port in dict.fromkeys(ports):
             server = await asyncio.start_server(implementation.handle, bind, port)
             servers.append(server)

@@ -42,7 +42,7 @@ DEFAULTS = {
     "enenos_game": "loveritmo",
     "enenos_portero_url": "",
     "canje_port": 16103,
-    "ticket_ttl_s": 120,
+    "ticket_ttl_s": 300,
     "ticket_length": 10,
 }
 

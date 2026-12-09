@@ -1,7 +1,7 @@
 """Respuestas de las solicitudes de lobby que quedaban sin contestar.
 
 Cada contrato se leyo del desensamblado de LoveRitmo.exe; ver evidence/lobby-queue-findings.md.
-Ninguna esta confirmada todavia con el cliente real.
+Ninguna esta confirmada todavia con el cliente real. Los avisos sin respuesta estan en NOTICES.
 """
 
 CS_REQ_ATTENDANCE = 2031
@@ -30,7 +30,38 @@ ATTENDANCE_SELECTOR_INFO = 1
 ATTENDANCE_TYPE_EVENT = 1
 ATTENDANCE_SELECTOR_CLAIM = 2
 READDESTINY_SELECTOR = 1
+READDESTINY_SELECTOR_TARGET = 2
 READDESTINY_SIZE = 129
+CS_CHECKPING = 749
+SC_CHECKPING = 750
+CHECKPING_SELECTOR_LOBBY = 1
+
+# Avisos del cliente que no tienen respuesta en el protocolo: el componente que los envia se da por
+# terminado justo despues de enviarlos (llamada [this+0x2c]->OnComplete). Se aceptan en silencio.
+# Leido de LoveRitmo.exe el 9-dic-2026.
+NOTICES = {
+    555: "CS_MSN_CHARINFORENEW",   # 0x005e1afa: 100 + 19 bytes + tres uint32 (131), sin SC_ pareja
+    183: "CS_REQ_SAVEITEM",        # 0x00475917: al entrar en la tienda (CGameStage_Market), sin cuerpo
+    774: "CheckTimeGauge",         # 0x005ce8af: NetComponent_CheckTimeGauge, un byte 1
+    1500: "CheckRandBox",          # 0x005ce7a3: NetComponent_CheckRandBox, un byte 1
+    170: "CheckPing resultado",    # 0x005ce4b2: latencia medida tras cinco 750, dos uint32
+}
+MANITO_SELECTOR_GAME_START = 5   # 0x0053e480: OnRecv_SC_BROADCAST_GAME_START; el receptor 293 de la sala no lee el cuerpo
+
+
+def is_notice(identifier, body):
+    """Paquetes del cliente que no esperan respuesta."""
+    if identifier == CS_GENERIC_MANITO:
+        return body == bytes([MANITO_SELECTOR_GAME_START])
+    if identifier == 555:
+        return len(body) == 131
+    if identifier == 183:
+        return not body
+    if identifier in (774, 1500):
+        return body == b"\x01"
+    if identifier == 170:
+        return len(body) <= 16
+    return False
 
 
 def lobby_reply(identifier, body):
@@ -79,4 +110,13 @@ def lobby_reply(identifier, body):
         # el de la solicitud y un byte de resultado; distinto de 1 toma la ruta de error que
         # registra el fallo y completa el componente. Se rellena hasta los 129 bytes del registro.
         return SC_ANS_READDESTINY, (body + b"\0").ljust(READDESTINY_SIZE, b"\0")
+    if identifier == CS_REQ_READDESTINY and len(body) == 5 and body[0] == READDESTINY_SELECTOR_TARGET:
+        # NetComponent_RequestPendantOfDestinyTargetInfo, receptor 0x005f1e13: selector 2, el mismo
+        # userindex de la solicitud y un byte de resultado. Distinto de 1 (0x005f200d) registra el
+        # fallo, deja de escuchar el 271 y completa el componente: no hay colgante que mostrar.
+        return SC_ANS_READDESTINY, (body + b"\0").ljust(READDESTINY_SIZE, b"\0")
+    if identifier == CS_CHECKPING and body == bytes([CHECKPING_SELECTOR_LOBBY]):
+        # NetComponent_CheckPing, receptor 0x005ce542: selector 1 y un uint16 de latencia. Tras cinco
+        # respuestas promedia y calcula las barras de conexion (0x005ce3bf); 0 da las cinco barras.
+        return SC_CHECKPING, bytes([CHECKPING_SELECTOR_LOBBY, 0, 0])
     return None

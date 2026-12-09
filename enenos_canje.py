@@ -1,12 +1,13 @@
-"""Canje del pase de Cuenta Eñeños por un ticket del juego (HTTP minimo, solo biblioteca estandar).
+"""Puerta de tickets del servidor publico (HTTP minimo, solo biblioteca estandar).
 
-    GET  /info    {"juego": "loveritmo", "portero": "https://.../cuentas"}  (lo usa el lanzador)
-    POST /canje   {"pase": "<JWT del portero>"}
-    200 {"usuario": "e10000231", "ticket": "K7QX3MPA9D", "vence": <epoch>, "servidor": "<IP>", "puerto": 16101}
+La copia de laboratorio entra con el login directo: solo envia el ID de NetSetup.ini, sin contraseña.
+El lanzador consigue antes un ticket de un solo uso (atado a su IP, valido ticket_ttl_s segundos)
+y lo escribe como ID. Nunca se registran contraseñas, pases ni tickets.
 
-El campo de contraseña del juego no admite el pase entero (~300 bytes): por eso se canjea por un
-ticket corto de un solo uso, atado a la IP de quien canjea y valido ticket_ttl_s segundos.
-Nunca se registran el pase ni el ticket.
+    GET  /info    {"auth": "local"|"enenos", "juego": "loveritmo", "portero": "https://.../cuentas"}
+    POST /entrar  {"usuario": "...", "clave": "..."}       (auth "local": cuentas de accounts.py)
+    POST /canje   {"pase": "<JWT del portero de Eñeños>"}  (auth "enenos")
+    200 {"usuario": "...", "ticket": "K7QX3MPA9D", "vence": <epoch>, "servidor": "<IP>", "puerto": 16101}
 """
 import asyncio
 import json
@@ -77,9 +78,11 @@ class CanjeServer:
             return 400, {"error": "peticion_invalida"}
         method, path, _version = parts
         route = path.split("?", 1)[0]
+        enenos = self.config["auth"] == "enenos"
         if route == "/info" and method == "GET":
-            return 200, {"juego": self.config["enenos_game"], "portero": self.config["enenos_portero_url"]}
-        if route not in ("/canje", "/loveritmo/canje"):
+            return 200, {"auth": self.config["auth"], "juego": self.config["enenos_game"],
+                         "portero": self.config["enenos_portero_url"] if enenos else ""}
+        if route not in (("/canje", "/loveritmo/canje") if enenos else ("/entrar",)):
             return 404, {"error": "ruta"}
         if method != "POST":
             return 405, {"error": "metodo"}
@@ -97,7 +100,11 @@ class CanjeServer:
         if not 0 < length <= MAX_BODY:
             return 413 if length > MAX_BODY else 400, {"error": "cuerpo"}
         data = json.loads(await reader.readexactly(length))
-        token = data.get("pase") if isinstance(data, dict) else None
+        if not isinstance(data, dict):
+            return 400, {"error": "cuerpo"}
+        if not enenos:
+            return await self._password(data, ip)
+        token = data.get("pase")
         try:
             claims = check_pass(token, self.keys, self.config["enenos_issuer"], self.config["enenos_game"], now=self.clock())
         except PassRejected as error:
@@ -110,5 +117,23 @@ class CanjeServer:
             self.event("canje_rejected", ip=ip, reason=str(error), enenos_id=claims["sub"])
             return 403, {"error": str(error)}
         self.event("canje_accepted", ip=ip, enenos_id=claims["sub"], username=username)
-        return 200, {"usuario": username, "ticket": ticket, "vence": int(expires),
-                     "servidor": self.config["public_address"], "puerto": self.config["login_port"]}
+        return 200, self._answer(username, ticket, expires)
+
+    def _answer(self, username, ticket, expires):
+        return {"usuario": username, "ticket": ticket, "vence": int(expires),
+                "servidor": self.config["public_address"], "puerto": self.config["login_port"]}
+
+    async def _password(self, data, ip):
+        username, password = data.get("usuario"), data.get("clave")
+        if not isinstance(username, str) or not isinstance(password, str):
+            return 400, {"error": "cuerpo"}
+        # scrypt tarda: en otro hilo para no frenar al resto del servidor.
+        ticket, detail = await asyncio.to_thread(self.accounts.password_ticket, username, password, ip, self.config,
+                                                 self.config["ticket_ttl_s"], self.config["ticket_length"])
+        if ticket is None:
+            # El mismo mensaje para usuario inexistente y clave incorrecta.
+            self.event("ticket_rejected", ip=ip, reason=detail, username=username[:16])
+            status = 403 if detail in ("cuenta_suspendida", "ip_bloqueada") else 429 if detail == "demasiados_intentos" else 401
+            return status, {"error": detail if status != 401 else "credenciales_incorrectas"}
+        self.event("ticket_issued", ip=ip, username=username)
+        return 200, self._answer(username, ticket, detail)

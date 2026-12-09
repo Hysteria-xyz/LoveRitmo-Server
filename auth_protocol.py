@@ -1,11 +1,14 @@
 """Lectura de credenciales de los paquetes de login y protecciones por conexion.
 
-PENDIENTE DE CONFIRMAR CON CAPTURA: el formato exacto del cuerpo de login (paquetes 1, 601 y 603)
-y de la entrada al game server (5) aun no se ha observado; el laboratorio original lo oculta del
-registro y nunca lo leia. Mientras tanto se usa una lectura prudente: cadenas ASCII imprimibles
-terminadas en NUL, en orden (usuario, contraseña). Con capture_login_layout=true y bind 127.0.0.1
-se guarda la estructura (no el contenido) de esos paquetes en evidence/login-layout.ndjson para
-fijar el formato definitivo con una cuenta de prueba.
+CAPTURADO con el juego real (9-dic-2026): la copia de laboratorio usa el login directo (modo 4 de
+NetComponent_LoginDirect, fijado por apply_lab_patch.py). No hay pantalla de login: al arrancar envia
+el paquete 1 con 24 bytes = uint32 + ID de NetSetup.ini en 20 bytes terminados en NUL, y ninguna
+contraseña. Por eso el servidor publico espera en ese ID un ticket de un solo uso que el lanzador
+obtiene antes (con usuario y contraseña del servidor o con Cuenta Eñeños).
+
+Otros formatos (paquetes 601 y 603, o cadenas usuario/contraseña) se siguen leyendo con la regla
+prudente anterior. Con capture_login_layout=true y bind 127.0.0.1 se guarda la estructura (no el
+contenido) de los paquetes de login en evidence/login-layout.ndjson.
 """
 import json
 import time
@@ -30,6 +33,34 @@ def printable_fields(body, minimum=1, maximum=64):
     return fields
 
 
+DIRECT_LOGIN_SIZE = 24
+DIRECT_LOGIN_ID = slice(4, 24)
+
+
+def parse_direct_login(body):
+    """ID del login directo (paquete 1 de 24 bytes) o None si el cuerpo no tiene esa forma."""
+    if len(body) != DIRECT_LOGIN_SIZE:
+        return None
+    raw = body[DIRECT_LOGIN_ID].split(b"\0", 1)[0]
+    if not 1 <= len(raw) <= 19 or any(not 33 <= value <= 126 for value in raw):
+        return None
+    return raw.decode("ascii")
+
+
+GAME_LOGIN_SIZE = 48
+
+
+def is_game_login(body):
+    """Paquete 5 del cliente real (48 bytes, capturado 9-dic-2026).
+
+    No trae cuenta, usuario ni ticket: siete enteros que no cambian entre conexiones (el primero es el
+    SN=1 de NetSetup.ini) y, en el byte 28, la IP local del PC como texto. La sesion solo puede
+    reconocerse por la IP de la conexion. El cliente se reconecta al game server al cambiar de canal,
+    asi que la misma sesion debe poder usarse varias veces.
+    """
+    return len(body) == GAME_LOGIN_SIZE
+
+
 def extract_credentials(body):
     fields = printable_fields(body)
     if len(fields) < 2:
@@ -52,8 +83,15 @@ def layout_summary(identifier, body):
 def record_layout(base, identifier, body):
     path = Path(base) / "evidence" / "login-layout.ndjson"
     path.parent.mkdir(parents=True, exist_ok=True)
+    summary = layout_summary(identifier, body)
+    if identifier == GAME_LOGIN_PACKET and len(body) == GAME_LOGIN_SIZE:
+        # Cabecera numerica del paquete 5 (identificadores y fechas, sin texto) y solo la clase de
+        # caracteres de su cadena de 14 bytes, para saber que campo identifica la sesion.
+        summary["header_u32"] = [int.from_bytes(body[i:i + 4], "little") for i in range(0, 28, 4)]
+        text = body[28:48].split(bytes(1), 1)[0]
+        summary["text_classes"] = "".join("9" if 48 <= c <= 57 else "a" if chr(c).isalpha() else chr(c) if chr(c) in ".-_:" else "?" for c in text)
     with path.open("a", encoding="utf-8") as stream:
-        stream.write(json.dumps({"time": time.time(), **layout_summary(identifier, body)}) + "\n")
+        stream.write(json.dumps({"time": time.time(), **summary}) + "\n")
 
 
 class ConnectionGuard:
