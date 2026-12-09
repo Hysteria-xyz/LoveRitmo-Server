@@ -12,6 +12,7 @@ import uuid
 from pathlib import Path
 
 GAMEINFO = struct.Struct("<BBI6BHHBBI")
+TEAM_MODES = (2, 7, 8)   # equipos y supervivencia
 
 
 def encode_chat(body, character_name):
@@ -59,6 +60,8 @@ class RoomSession:
         self.judgement_counts = {0: 0}
         self.match_id = None
         self.final_result = None
+        self.started_at = None
+        self.played_s = 0.0
         if self.song_id is not None:
             # 18 bytes del emisor 0x00531e78; selector 0 = cancion concreta.
             self.request = struct.pack("<BBI6BHHBB", mode, 1, self.song_id,
@@ -88,7 +91,9 @@ class RoomSession:
         self.humans[slot] = {"account": account, "name": name, "level": level, "experience": experience}
         self.scores[slot] = 0
         self.judgement_counts[slot] = 0
-        self.teams[slot] = 0
+        # En los modos por equipos quien entra va al equipo con menos gente.
+        members = [team for team in self.teams.values() if team]
+        self.teams[slot] = (1 if members.count(1) <= members.count(2) else 2) if self.mode in TEAM_MODES else 0
 
     def remove_human(self, slot):
         self.humans.pop(slot, None)
@@ -111,6 +116,8 @@ class RoomSession:
             raise ValueError("CS_SEND_GAMEINFO debe contener 18 bytes")
         if self.request is None:
             raise ValueError("No hay canciones jugables con cabecera recuperada")
+        if self.started:
+            raise ValueError("No se puede cambiar la canción durante la partida")
         requested_song = struct.unpack_from("<I", body, 2)[0]
         data = bytearray(body)
         # 0/1 son selectores de la interfaz, no claves validas de MusicTable.
@@ -127,6 +134,8 @@ class RoomSession:
     def start(self):
         if self.song_id is None:
             return [(43, b"\x02")]
+        if self.started:
+            raise ValueError("La partida ya empezó")
         self.seed = secrets.randbelow(0x7ffffffe) + 1
         self.bot_scores = dict.fromkeys(self.bot_scores, 0)
         self.bot_clock = None
@@ -137,8 +146,14 @@ class RoomSession:
         self.judgement_counts = dict.fromkeys(self.humans, 0)
         self.match_id = uuid.uuid4().hex
         self.final_result = None
+        self.started_at = time.monotonic()
         # 0x00538116 confirma; 0x0053e3ed comienza la carga con la cancion sincronizada.
         return [(43, b"\x01"), (44, b"")]
+
+    def abandon(self):
+        """Partida que nadie termino: vuelve a la sala de espera sin guardar resultados."""
+        self.started = False
+        self.started_at = None
 
     def add_score(self, slot, delta, judged=True):
         self.scores[slot] = min(0xffffffff, self.scores[slot] + delta)
@@ -180,6 +195,7 @@ class RoomSession:
             struct.pack_into("<I", record, 70, LEVEL_XP[record[69]])
             players.extend(record)
         self.final_result = bytes(header + players)
+        self.played_s = time.monotonic() - self.started_at if self.started_at is not None else 0.0
         if self.results is not None:
             for slot, human in self.humans.items():
                 match = self.match_id if slot == 0 else f"{self.match_id}-{slot}"
@@ -351,7 +367,7 @@ class RoomSession:
         if identifier == 68:
             old_mode = self.mode
             packets = [(69, self.change(body))]
-            if self.mode != old_mode and self.mode in (2, 7, 8):
+            if self.mode != old_mode and self.mode in TEAM_MODES:
                 packets.extend(self.assign_teams())
             return packets
         if identifier == 42 and not body:

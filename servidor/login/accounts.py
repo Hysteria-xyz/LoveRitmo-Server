@@ -246,7 +246,7 @@ class AccountStore:
         return token
 
     @serialized
-    def claim_session(self, ip, username=None, account=None, ttl=None, exclude=()):
+    def claim_session(self, ip, username=None, account=None, ttl=None, exclude=(), login_id=None):
         """El game server identifica la cuenta por la sesion abierta en el login server.
 
         El cliente real no envia nada que identifique la cuenta (ver auth_protocol.is_game_login): solo
@@ -270,6 +270,12 @@ class AccountStore:
         elif username:
             query += " AND (a.username = ? OR s.login_id = ?)"
             params.extend((username, username))
+        elif login_id is not None:
+            # El ticket con el que entro al login server: secreto y de esa sesion.
+            if not login_id:
+                return None
+            query += " AND s.login_id = ?"
+            params.append(login_id)
         order = " ORDER BY (s.claimed = 0) DESC, CASE WHEN s.claimed = 0 THEN s.created ELSE -s.expires END LIMIT 1"
         row = self.connection.execute(query + order, params).fetchone()
         if row is None:

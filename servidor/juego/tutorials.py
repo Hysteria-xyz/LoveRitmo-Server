@@ -17,8 +17,10 @@ def decode_tutorial_completion(body):
     if len(body) not in (5, 13) or body[0] != 1:
         raise ValueError("Tutorial completion must contain type 1 and a uint32 ID")
     identifier = struct.unpack_from("<I", body, 1)[0]
-    if identifier == 0:
-        raise ValueError("Tutorial ID must be nonzero")
+    from servidor.comun.protocol import TUTORIAL_CLEARED_IDS
+    # Ids que el cliente conoce: guardar cualquier otro llenaria la lista hasta que no cupiera en 143.
+    if identifier not in TUTORIAL_CLEARED_IDS:
+        raise ValueError("Tutorial ID desconocido")
     return identifier
 
 

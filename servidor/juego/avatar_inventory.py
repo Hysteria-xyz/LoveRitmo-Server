@@ -87,9 +87,32 @@ def inventory_record(uid,sn,expires=0,selected=0,duration=0,quantity=1):
     return EVENT_ITEM.pack(uid,sn,expires,selected,duration,quantity,*date)
 
 
-def inventory_packets(records):
-    # Contador uint8 del receptor: nunca desbordar al crecer la cuenta.
-    return [bytes((len(records[i:i+250]),))+b''.join(records[i:i+250]) for i in range(0,len(records),250)] or [b'\0']
+def inventory_packets(records, limit=8188):
+    # Contador uint8 del receptor y cuerpo de como mucho 8188 bytes (transporte): con registros de
+    # 33 bytes caben 248, no 250.
+    step = min(250, (limit - 1) // max(1, len(records[0]))) if records else 250
+    return [bytes((len(records[i:i+step]),))+b''.join(records[i:i+step]) for i in range(0,len(records),step)] or [b'\0']
+
+
+def creation_problem(body, items=None):
+    """Motivo por el que la ropa de un personaje nuevo no vale, o None.
+
+    La pantalla de creacion solo ofrece prendas Basic del mismo cuerpo, una por ranura y en el
+    orden de SLOT_PARTS (comprobado con un personaje creado por el cliente real)."""
+    if len(body) != 40:
+        return "longitud"
+    if items is None:
+        from servidor.juego.shop_catalog import catalog
+        items = catalog()
+    entries = [items.get(f"1:{sn}") for sn in struct.unpack_from("<5I", body, 20)]
+    if any(entry is None or entry.get("condition") != "Basic" for entry in entries):
+        return "prenda_que_no_es_de_creacion"
+    if [entry.get("part") for entry in entries] != list(SLOT_PARTS):
+        return "ranuras_desordenadas"
+    forms = {entry.get("avatar_class") for entry in entries}
+    if len(forms) != 1 or not forms <= set(BODY_ITEMS):
+        return "cuerpos_mezclados"
+    return None
 
 
 def purchased_inventory(store,kind,account=1):

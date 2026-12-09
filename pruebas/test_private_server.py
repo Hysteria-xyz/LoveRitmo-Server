@@ -108,6 +108,11 @@ class AccountTests(unittest.TestCase):
         self.assertIsNone(self.store.claim_session("10.0.0.2"))
         self.assertIsNone(self.store.claim_session("10.0.0.1", "bob_2"))
         self.assertEqual(self.store.claim_session("10.0.0.1", "alice"), alice)
+        # De fuera solo vale el ticket de la sesion; un nombre o un valor vacio no eligen cuenta.
+        self.assertIsNone(self.store.claim_session("10.0.0.1", login_id="alice"))
+        self.assertIsNone(self.store.claim_session("10.0.0.1", login_id=""))
+        self.store.open_session(alice, "10.0.0.1", 60, login_id="T1")
+        self.assertEqual(self.store.claim_session("10.0.0.1", login_id="T1"), alice)
         # El cliente vuelve a entrar al game server al cambiar de canal.
         self.assertEqual(self.store.claim_session("10.0.0.1", ttl=60), alice)
         self.clock.now += 50
@@ -235,6 +240,11 @@ class ServerTestCase(unittest.IsolatedAsyncioTestCase):
         self.bob = self.accounts.create("bob_2", "secret2")
         self.server = LabServer(REGISTRY, database=":memory:", config=self.config, accounts=self.accounts, base=self.directory.name)
         self.server.event = lambda *args, **kwargs: None
+        # El catalogo de ropa sale de la instalacion del juego, que no esta en GitHub: la ropa de
+        # creacion se comprueba aparte (CreationAndShopTests) con un catalogo de prueba.
+        creation_check = mock.patch("servidor.main.creation_problem", lambda body: None)
+        creation_check.start()
+        self.addCleanup(creation_check.stop)
         self.login = await asyncio.start_server(self.server.handle, "127.0.0.1", 0)
         self.game = await asyncio.start_server(self.server.handle, "127.0.0.1", 0)
         self.server.game_port = self.game.sockets[0].getsockname()[1]
@@ -388,6 +398,21 @@ class LobbyTests(ServerTestCase):
         pending = [e for e in self.events if e.get("event") == "unimplemented"]
         self.assertEqual(pending, [])
         game.close()
+
+    async def test_whisper_flood_is_muted(self):
+        name = lambda text: text.encode().ljust(20, b"\0")
+        alice = await self.enter("alice", "secret1", "Alicia")
+        bob = await self.enter("bob_2", "secret2", "Roberto")
+        await drain(alice)
+        await drain(bob)
+        for _ in range(12):
+            await alice.send(536, name("Alicia") + b"" + name("Roberto") + bytes(4) + b"hi")
+        received = [identifier for identifier, _ in await drain(bob)]
+        answers = [body for identifier, body in await drain(alice) if identifier == 537]
+        self.assertEqual(received.count(538), 5)
+        self.assertEqual(answers.count(b""), 7)
+        alice.close()
+        bob.close()
 
     async def test_messenger_friends_whisper_profile_and_block(self):
         name = lambda text: text.encode().ljust(20, b"\0")
@@ -638,7 +663,8 @@ class RoomTests(LobbyTests):
         self.server.modes = {**self.server.modes, TEST_JOIN: 1}  # identificador de prueba, cifrado RC4
         patches = [mock.patch("servidor.juego.bots.validate_settings", lambda value: {"count": 0, "profiles": []}),
                    mock.patch.object(rooms, "CS_JOIN_ROOM", TEST_JOIN),
-                   mock.patch.object(rooms, "FINISH_GRACE_S", 0.5)]
+                   mock.patch.object(rooms, "FINISH_GRACE_S", 0.5),
+                   mock.patch.object(rooms, "MIN_REWARD_S", 0)]
         for patch in patches:
             patch.start()
             self.addCleanup(patch.stop)
@@ -794,6 +820,91 @@ class RoomTests(LobbyTests):
         alice.close()
         bob.close()
 
+    async def test_start_and_song_change_are_ignored_during_a_game(self):
+        alice, bob, _, _ = await self.two_players_in_a_room()
+        await alice.send(42, b"")
+        await drain(alice)
+        await drain(bob)
+        await bob.send(72, struct.pack("<I", 500) + bytes(14))
+        await drain(alice)
+        await drain(bob)
+        song = self.server.rooms.get(1).session.song_id
+        # Un segundo inicio no reinicia las puntuaciones ni la partida.
+        await alice.send(42, b"")
+        self.assertNotIn(44, [identifier for identifier, _ in await drain(bob)])
+        self.assertEqual(self.server.rooms.get(1).session.scores[1], 500)
+        # Cambiar de cancion a mitad de partida: se rechaza y se reenvia la actual.
+        other = 200 if song == 100 else 100
+        await alice.send(68, struct.pack("<BBI6BHHBB", 1, 1, other, 1, 1, 1, 0, 0, 0, 70, 310, 0, 0))
+        replies = await drain(alice)
+        self.assertEqual(self.server.rooms.get(1).session.song_id, song)
+        self.assertEqual([struct.unpack_from("<I", body, 2)[0] for identifier, body in replies if identifier == 69], [song])
+        alice.close()
+        bob.close()
+
+    async def test_abandoned_game_does_not_lock_the_room(self):
+        alice, bob, _, _ = await self.two_players_in_a_room()
+        await alice.send(42, b"")
+        await drain(alice)
+        await drain(bob)
+        # Nadie termino la cancion ni toca notas: el dueño puede volver a empezar.
+        with mock.patch.object(rooms, "PLAYING_IDLE_S", 0.1):
+            await bob.send(72, struct.pack("<I", 500) + bytes(14))
+            await drain(bob)
+            await asyncio.sleep(0.2)
+            await alice.send(42, b"")
+            self.assertEqual([identifier for identifier, _ in await drain(bob)][-2:], [43, 44])
+        self.assertEqual(self.server.rooms.get(1).session.scores[1], 0)
+        alice.close()
+        bob.close()
+
+    async def test_newcomer_joins_a_team_in_team_modes(self):
+        alice = await self.enter("alice", "secret1", "Alicia")
+        bob = await self.enter("bob_2", "secret2", "Roberto")
+        await alice.send(25, create_room_body(mode=2))
+        await drain(alice)
+        await bob.send(TEST_JOIN, struct.pack("<H", 1) + bytes(8))
+        joined = await drain(bob)
+        announced = await drain(alice)
+        teams = self.server.rooms.get(1).session.teams
+        self.assertEqual(sorted((teams[0], teams[1])), [1, 2])
+        self.assertIn((112, bytes((1, teams[1]))), joined)
+        self.assertIn((112, bytes((1, teams[1]))), announced)
+        alice.close()
+        bob.close()
+
+    async def test_results_wait_for_players_still_playing(self):
+        alice, bob, _, _ = await self.two_players_in_a_room()
+        await alice.send(42, b"")
+        await drain(alice)
+        await drain(bob)
+        # Alicia "termina" al empezar; Roberto sigue enviando juicios mas alla de la espera.
+        await alice.send(80, b"")
+        for _ in range(4):
+            await bob.send(72, struct.pack("<I", 100) + bytes(14))
+            await asyncio.sleep(0.25)
+            self.assertNotIn(81, [identifier for identifier, _ in await drain(alice, 0.05)])
+        await bob.send(80, b"")
+        self.assertIn(81, [identifier for identifier, _ in await drain(alice)])
+        alice.close()
+        bob.close()
+
+    async def test_instant_games_give_no_couple_experience(self):
+        alice, bob, _, _ = await self.two_players_in_a_room()
+        self.server.couples.propose(self.alice, self.bob)
+        self.server.couples.answer(self.bob, self.alice, True)
+        with mock.patch.object(rooms, "MIN_REWARD_S", 30):
+            await alice.send(42, b"")
+            await drain(alice)
+            await drain(bob)
+            for client in (alice, bob):
+                await client.send(80, b"")
+            for client in (alice, bob):
+                self.assertEqual([p[0] for p in await drain(client)], [81])
+        self.assertEqual(self.server.couples.couple_of(self.alice)["exp"], 0)
+        alice.close()
+        bob.close()
+
     async def test_results_do_not_wait_forever_for_a_stuck_player(self):
         alice, bob, _, _ = await self.two_players_in_a_room()
         await alice.send(42, b"")
@@ -876,6 +987,61 @@ class MessengerStoreTests(unittest.TestCase):
             self.assertEqual(store.request(3, b"P1")[0], messenger.REQ_OK)
             # P1 ya tiene dos solicitudes recibidas: una tercera no cabe en su lista.
             self.assertEqual(store.request(4, b"P1")[0], messenger.REQ_OVER_LIMIT)
+
+
+class CreationAndShopTests(unittest.TestCase):
+    ITEMS = {f"1:{sn}": {"condition": condition, "part": part, "avatar_class": form}
+             for sn, condition, part, form in [
+                 (7, "Basic", "Head", "Form_00_Female"), (6, "Basic", "Face", "Form_00_Female"),
+                 (624, "Basic", "Tunic", "Form_00_Female"), (199, "Basic", "Pants", "Form_00_Female"),
+                 (13, "Basic", "Shoes", "Form_00_Female"), (64, "SoldOut", "Head", "Form_00_Female"),
+                 (90, "Basic", "Head", "Form_00_Male")]}
+
+    def test_only_basic_clothing_of_one_body_at_creation(self):
+        from servidor.juego.avatar_inventory import creation_problem
+        name = b"Alicia".ljust(20, b"\0")
+        self.assertIsNone(creation_problem(name + struct.pack("<5I", 7, 6, 624, 199, 13), self.ITEMS))
+        self.assertEqual(creation_problem(name + struct.pack("<5I", 64, 6, 624, 199, 13), self.ITEMS), "prenda_que_no_es_de_creacion")
+        self.assertEqual(creation_problem(name + struct.pack("<5I", 90, 6, 624, 199, 13), self.ITEMS), "cuerpos_mezclados")
+        self.assertEqual(creation_problem(name + struct.pack("<5I", 6, 7, 624, 199, 13), self.ITEMS), "ranuras_desordenadas")
+        self.assertEqual(creation_problem(name + struct.pack("<5I", 1, 2, 3, 4, 5), self.ITEMS), "prenda_que_no_es_de_creacion")
+
+    def test_creation_rejects_names_the_profile_panel_cannot_use(self):
+        from servidor.juego.characters import CharacterStore
+        store = CharacterStore(":memory:")
+        self.addCleanup(store.close)
+        for name in (b"A" * 20, b"Ali\x01cia", b"Ali\x81cia"):
+            with self.assertRaises(ValueError):
+                store.create(name.ljust(20, b"\0")[:20] + bytes(20), 1)
+        store.create("Aliçia".encode("cp1252").ljust(20, b"\0") + bytes(20), 1)
+
+    def test_name_lookup_sees_new_and_renamed_characters(self):
+        from servidor.juego.characters import CharacterStore
+        store = CharacterStore(":memory:")
+        self.addCleanup(store.close)
+        self.assertIsNone(store.account_by_name(b"ALICIA"))
+        store.create(b"Alicia".ljust(20, b"\0") + bytes(20), 1)
+        self.assertEqual(store.account_by_name(b"alicia"), 1)
+        with store.connection:
+            store.connection.execute("UPDATE characters SET creation = ? WHERE account = 1", (b"Marta".ljust(20, b"\0") + bytes(20),))
+        self.assertIsNone(store.account_by_name(b"alicia"))
+        self.assertEqual(store.account_by_name(b"MARTA"), 1)
+
+    def test_large_inventories_fit_in_packets(self):
+        from servidor.juego.avatar_inventory import inventory_packets
+        for size in (25, 29, 33):
+            packets = inventory_packets([bytes(size)] * 600)
+            self.assertTrue(all(len(packet) <= 8188 for packet in packets), size)
+            self.assertEqual(sum(packet[0] for packet in packets), 600)
+
+    def test_unknown_tutorials_are_not_stored(self):
+        from servidor.juego.tutorials import TutorialStore
+        store = TutorialStore()
+        self.addCleanup(store.close)
+        store.complete(b"\x01" + struct.pack("<I", 3), 1)
+        with self.assertRaises(ValueError):
+            store.complete(b"\x01" + struct.pack("<I", 777777), 1)
+        self.assertEqual(store.ids(1), (3,))
 
 
 class CoupleStoreTests(unittest.TestCase):

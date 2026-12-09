@@ -25,6 +25,11 @@ SC_BROADCAST_LEAVE_ROOM = None
 MAX_ROOMS = 999
 SEND_TIMEOUT_S = 2.0
 FINISH_GRACE_S = 15.0
+# Las partidas mas cortas no dan experiencia de pareja ni puntos de amigo secreto: empezar y
+# terminar al instante no puede servir para acumularlos.
+MIN_REWARD_S = 30.0
+# Quien toco una nota en este tiempo sigue jugando: no se le reinicia la partida.
+PLAYING_IDLE_S = 30.0
 BOT_TICK_S = 0.05
 
 # Respuestas que ven todos los jugadores de la sala (incluido quien hizo la peticion).
@@ -75,6 +80,8 @@ class Room:
         self.master = 0
         self.finished = set()
         self.finish_task = None
+        # Ultimo juicio de cada jugador: los resultados esperan a quien sigue jugando.
+        self.activity = {}
         self.event = event or (lambda *args, **kwargs: None)
         # Corrutina opcional on_results(room) tras enviar los resultados (amigo secreto).
         self.on_results = None
@@ -146,7 +153,10 @@ class Room:
             # Dos sincronizaciones, como al crear la sala (cancion actual y anterior).
             newcomer.extend([(69, self.session.info())] * 2)
         newcomer.extend((112, bytes((s, team))) for s, team in sorted(self.session.teams.items()) if team)
-        return newcomer, self.player_packets(seat)
+        announcement = self.player_packets(seat)
+        if self.session.teams.get(slot):
+            announcement.append((112, bytes((slot, self.session.teams[slot]))))
+        return newcomer, announcement
 
     def leave(self, account):
         """Quita al jugador. Devuelve los paquetes para los que quedan (vacio si la sala queda vacia)."""
@@ -156,6 +166,7 @@ class Room:
         del self.seats[seat.slot]
         self.session.remove_human(seat.slot)
         self.finished.discard(seat.slot)
+        self.activity.pop(seat.slot, None)
         if not self.seats:
             self.close()
             return []
@@ -186,6 +197,17 @@ class Room:
             if identifier == 68 and self.session.info() is not None:
                 await self.deliver([seat], [(69, self.session.info())])
             return False
+        if identifier in (42, 68) and self.session.started:
+            # Empezar o cambiar de cancion a mitad de partida le borraria la puntuacion a quien sigue
+            # jugando. Si nadie mas toca notas, la partida quedo abandonada y se puede seguir.
+            now = asyncio.get_running_loop().time()
+            if any(now - moment < PLAYING_IDLE_S for slot, moment in self.activity.items() if slot != seat.slot):
+                raise ValueError("Partida en curso: otros jugadores siguen jugando")
+            self.event("room_game_abandoned", room_id=self.id)
+            self.session.abandon()
+            self.finished.clear()
+            self.activity.clear()
+            self.cancel_finish_timer()
         if identifier == 80 and not body:
             await self.finish_request(seat)
             return True
@@ -205,6 +227,8 @@ class Room:
         replies = self.session.handle(identifier, body, seat.slot)
         if replies is None:
             return False
+        if identifier in SCORES:
+            self.note_activity(seat.slot)
         if identifier in TO_ALL:
             await self.deliver(self.seats.values(), replies)
         elif identifier in SCORES:
@@ -218,8 +242,12 @@ class Room:
             await self.deliver([seat], replies)
         if identifier == 42:
             self.finished.clear()
+            self.activity.clear()
             self.cancel_finish_timer()
         return True
+
+    def note_activity(self, slot):
+        self.activity[slot] = asyncio.get_running_loop().time()
 
     async def finish_request(self, seat):
         """Resultados cuando todos terminaron, o tras FINISH_GRACE_S para no esperar a nadie colgado."""
@@ -254,7 +282,17 @@ class Room:
         self.finish_task = None
 
     async def _finish_later(self):
-        await asyncio.sleep(FINISH_GRACE_S)
+        # Se espera FINISH_GRACE_S desde el primer fin de cancion y desde el ultimo juicio de cada
+        # jugador que aun no termino: quien sigue tocando notas no se queda sin terminar.
+        loop = asyncio.get_running_loop()
+        since = loop.time()
+        while True:
+            pending = set(self.seats) - self.finished
+            last = max([since, *(self.activity.get(slot, since) for slot in pending)])
+            remaining = last + FINISH_GRACE_S - loop.time()
+            if remaining <= 0:
+                break
+            await asyncio.sleep(remaining)
         if self.session.final_result is None and self.session.started:
             await self.publish_results()
 

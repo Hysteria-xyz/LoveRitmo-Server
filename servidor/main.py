@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 
 from servidor.juego.characters import CharacterStore
-from servidor.juego.avatar_inventory import event_inventory, clothing_inventory, character_info, purchased_inventory
+from servidor.juego.avatar_inventory import event_inventory, clothing_inventory, character_info, purchased_inventory, creation_problem
 from servidor.juego.tutorials import CS_REQ_TUTORIAL, SC_SEND_TUTORIAL, TutorialStore
 from servidor.juego.musicdata import MusicCatalog
 from servidor.login.bkg_http import BkgHttpServer
@@ -120,6 +120,9 @@ class LabServer:
         return 136, self.characters.economic(account)
 
     async def room_results(self, room):
+        if room.session.played_s < rooms.MIN_REWARD_S:
+            self.event("room_rewards_skipped", room_id=room.id, played_s=round(room.session.played_s, 1))
+            return
         for hook in (self.manito_results, self.couple_results):
             try:
                 await hook(room)
@@ -300,6 +303,10 @@ class LabServer:
         elif identifier == messenger.CS_BLOCKED_DEL and len(body) == messenger.NAME:
             name = messenger.read_name(body)
             await send(messenger.SC_BLOCKED_DEL, bytes((int(m.unblock(account, name)),)) + messenger.name_field(name))
+        elif identifier in (messenger.CS_REQWHISPER, messenger.CS_REQINSTANCE) and not self.lobby.allow_chat(account):
+            event("msn_message_rejected", detail="antispam")
+            await send(messenger.SC_REQWHISPER if identifier == messenger.CS_REQWHISPER else messenger.SC_REQINSTANCE,
+                       b"\x02" if identifier == messenger.CS_REQWHISPER else b"\x01")
         elif identifier == messenger.CS_REQWHISPER and messenger.decode_whisper(body) is not None:
             target_name, text = messenger.decode_whisper(body)
             target = m.account_by_name(target_name)
@@ -554,7 +561,14 @@ class LabServer:
                             # El cliente real solo permite reconocer la sesion por la IP.
                             account = self.accounts.claim_session(ip, ttl=ttl, exclude=inside)
                         else:
-                            account = self.accounts.claim_session(ip, extract_username(body), ttl=ttl, exclude=inside)
+                            # Elegir la cuenta por su nombre solo se admite desde esta maquina: desde
+                            # Internet, alguien detras de la misma IP podria escoger a quien suplantar.
+                            # De fuera solo vale el ticket de esa sesion.
+                            claimed = extract_username(body)
+                            if ip in ("127.0.0.1", "::1"):
+                                account = self.accounts.claim_session(ip, claimed, ttl=ttl, exclude=inside)
+                            else:
+                                account = self.accounts.claim_session(ip, ttl=ttl, exclude=inside, login_id=claimed or "")
                         if account is None:
                             event("game_login_rejected", reason="sin_sesion_de_login")
                             await send(6, b"\x00\x00\x00")
@@ -579,6 +593,9 @@ class LabServer:
                             owner = self.characters.account_by_name(body[:20])
                             if owner is not None and owner != account:
                                 raise ValueError("Ese nombre de personaje ya pertenece a otra cuenta")
+                        problem = creation_problem(body)
+                        if problem:
+                            raise ValueError(f"Ropa de creacion no valida: {problem}")
                         self.characters.create(body, account)
                     except ValueError as error:
                         await send(12, struct.pack("<IB", account, 4))
@@ -695,6 +712,7 @@ class LabServer:
                         await send(*self.add_beat(account, claimed[0]))
                 elif identifier == couple.CS_SEND_COUPLEJUDGEMENT and room is not None and logged_in and len(body) == 13 and room.session.started:
                     # Juego en pareja: cada nota se reenvia a toda la sala con el puesto de quien la toco.
+                    room.note_activity(seat.slot)
                     await room.deliver(room.seats.values(), [(couple.SC_BROADCAST_COUPLEJUDGEMENT, couple.encode_judgement_relay(seat.slot, body))])
                 elif identifier == 47 and room is not None and logged_in and not self.lobby.allow_chat(account):
                     event("chat_rejected", detail="antispam", in_room=True)

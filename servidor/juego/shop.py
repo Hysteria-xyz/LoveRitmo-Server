@@ -43,6 +43,9 @@ def buy(store,prices,body,account=1,now=None):
     if not entry['sell'] or entry['condition']=='SoldOut':return fail('no_en_venta')
     if request['coupon'] or request['coupon_uid']:return fail('cupon_pendiente')
     if duration not in (1,2,3,4):return fail('duracion_invalida')
+    # Sin fecha, las opciones 2-4 darian el mismo objeto a mayor precio (la cantidad real que
+    # representan no se conoce): solo se vende la primera.
+    if entry['dates']=='NoneDateType' and duration!=1:return fail('duracion_invalida')
     field={2:'beat',3:'cash'}.get(request['payment'])
     if field is None or {'GMoney':'beat','Cash':'cash'}.get(entry['currency'])!=field:return fail('moneda_incompatible')
     price=entry['prices'][duration-1]

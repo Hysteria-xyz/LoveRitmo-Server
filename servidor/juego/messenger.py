@@ -74,13 +74,10 @@ class MessengerStore:
         return bytes(row[0][:NAME]).split(b"\0", 1)[0] if row else None
 
     def account_by_name(self, name):
-        name = name.split(b"\0", 1)[0].upper()
-        if not name:
-            return None
-        for account, creation in self.connection.execute("SELECT account, creation FROM characters"):
-            if bytes(creation[:NAME]).split(b"\0", 1)[0].upper() == name:
-                return account
-        return None
+        if getattr(self, "_names", None) is None:
+            from servidor.juego.characters import NameIndex
+            self._names = NameIndex(self.connection, lambda raw: raw.split(b"\0", 1)[0].upper(), NAME)
+        return self._names.lookup(name)
 
     # --- relaciones ------------------------------------------------------------------------------
     def relation(self, owner, other):

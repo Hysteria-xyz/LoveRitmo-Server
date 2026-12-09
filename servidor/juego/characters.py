@@ -103,13 +103,9 @@ class CharacterStore:
 
     def account_by_name(self, name):
         """Cuenta cuyo personaje se llama asi (sin distinguir mayusculas), o None."""
-        wanted = bytes(name).split(b"\0", 1)[0].strip().upper()
-        if not wanted:
-            return None
-        for account, creation in self.connection.execute("SELECT account, creation FROM characters"):
-            if bytes(creation[:20]).split(b"\0", 1)[0].strip().upper() == wanted:
-                return account
-        return None
+        if getattr(self, "_names", None) is None:
+            self._names = NameIndex(self.connection, lambda raw: raw.split(b"\0", 1)[0].strip().upper())
+        return self._names.lookup(name)
 
     def get(self, account=1):
         row = self.connection.execute("SELECT creation FROM characters WHERE account = ?", (account,)).fetchone()
@@ -118,8 +114,16 @@ class CharacterStore:
     def create(self, body, account=1):
         if len(body) != 40:
             raise ValueError("Character creation must contain 40 bytes")
-        if not body[:20].split(b"\0", 1)[0].strip():
+        name = body[:20].split(b"\0", 1)[0]
+        if not name.strip():
             raise ValueError("Character name is empty")
+        # Las mismas reglas que validate_profile: si no, el panel y los premios en oro fallarian luego.
+        if len(name) > 19 or any(c < 32 or c == 127 for c in name):
+            raise ValueError("El nombre debe tener entre 1 y 19 bytes, sin caracteres de control")
+        try:
+            name.decode("cp1252")
+        except UnicodeDecodeError as error:
+            raise ValueError("El nombre debe usar caracteres occidentales") from error
         with self.connection:
             self.connection.execute("INSERT OR IGNORE INTO characters(account, creation) VALUES (?, ?)", (account, body))
         return self.get(account)
@@ -214,3 +218,25 @@ class CharacterStore:
         from servidor.juego.avatar_inventory import equipped_extra
         whole,accessories=equipped_extra(self,account)
         return (struct.pack("<BIIIIIIIB",0,1,*appearance,whole,len(accessories))+b''.join(struct.pack('<I',sn) for sn in accessories)).ljust(230,b'\0')
+
+
+class NameIndex:
+    """Nombre de personaje -> cuenta. Recorrer la tabla en cada consulta dejaba que un solo cliente
+    bloqueara el servidor con mensajes a nombres inexistentes; el indice se rehace solo cuando la
+    base de datos cambia (data_version para otras conexiones, total_changes para esta)."""
+
+    def __init__(self, connection, key, width=20):
+        self.connection, self.key, self.width = connection, key, width
+        self.version, self.names = None, {}
+
+    def lookup(self, name):
+        wanted = self.key(bytes(name))
+        if not wanted:
+            return None
+        version = (self.connection.execute("PRAGMA data_version").fetchone()[0], self.connection.total_changes)
+        if version != self.version:
+            names = {}
+            for account, creation in self.connection.execute("SELECT account, creation FROM characters ORDER BY account"):
+                names.setdefault(self.key(bytes(creation[:self.width])), account)
+            self.names, self.version = names, version
+        return self.names.get(wanted)
