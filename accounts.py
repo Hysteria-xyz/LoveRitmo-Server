@@ -15,7 +15,9 @@ import re
 import secrets
 import sqlite3
 import sys
+import threading
 import time
+from functools import wraps
 from pathlib import Path
 
 FIRST_ACCOUNT_ID = 10
@@ -23,6 +25,15 @@ MAX_ACCOUNT_ID = 4294  # uid de inventario = cuenta * 1000000 debe caber en uint
 USERNAME = re.compile(r"[A-Za-z0-9_]{3,16}")
 PASSWORD_MIN, PASSWORD_MAX = 4, 32
 SCRYPT = {"n": 2 ** 14, "r": 8, "p": 1, "dklen": 32}
+
+
+def serialized(method):
+    """Serializa el acceso a SQLite: authenticate calcula scrypt en otro hilo sin bloquear el servidor."""
+    @wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with self.lock:
+            return method(self, *args, **kwargs)
+    return wrapper
 
 
 def client_secret(password, transform="plain"):
@@ -54,7 +65,8 @@ class AccountStore:
     def __init__(self, path=":memory:", transform="plain", clock=time.time):
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self.connection = sqlite3.connect(path, timeout=10)
+        self.connection = sqlite3.connect(path, timeout=10, check_same_thread=False)
+        self.lock = threading.RLock()
         self.transform = transform
         self.clock = clock
         if path != ":memory:":
@@ -76,6 +88,7 @@ class AccountStore:
                 ip TEXT PRIMARY KEY, until REAL NOT NULL, reason TEXT NOT NULL)""")
 
     # --- cuentas -------------------------------------------------------------------------------
+    @serialized
     def create(self, username, password):
         validate_username(username)
         validate_password(password)
@@ -91,6 +104,7 @@ class AccountStore:
                                     (identifier, username, salt, digest, self.clock()))
         return identifier
 
+    @serialized
     def set_password(self, username, password):
         validate_password(password)
         salt = secrets.token_bytes(16)
@@ -100,6 +114,7 @@ class AccountStore:
         if not changed:
             raise ValueError("No existe ese usuario")
 
+    @serialized
     def ban(self, username, seconds, reason):
         until = self.clock() + seconds if seconds else 2 ** 40
         with self.connection:
@@ -108,28 +123,34 @@ class AccountStore:
         if not changed:
             raise ValueError("No existe ese usuario")
 
+    @serialized
     def unban(self, username):
         with self.connection:
             if not self.connection.execute("UPDATE accounts SET banned_until = 0, ban_reason = '' WHERE username = ?", (username,)).rowcount:
                 raise ValueError("No existe ese usuario")
 
+    @serialized
     def list(self):
         return self.connection.execute("SELECT id, username, created, banned_until, ban_reason, last_login, last_ip FROM accounts ORDER BY id").fetchall()
 
+    @serialized
     def username(self, account):
         row = self.connection.execute("SELECT username FROM accounts WHERE id = ?", (account,)).fetchone()
         return row[0] if row else None
 
     # --- bloqueos ------------------------------------------------------------------------------
+    @serialized
     def ban_ip(self, ip, seconds, reason):
         with self.connection:
             self.connection.execute("INSERT INTO ip_bans VALUES (?, ?, ?) ON CONFLICT(ip) DO UPDATE SET until = excluded.until, reason = excluded.reason",
                                     (ip, self.clock() + seconds if seconds else 2 ** 40, reason))
 
+    @serialized
     def unban_ip(self, ip):
         with self.connection:
             self.connection.execute("DELETE FROM ip_bans WHERE ip = ?", (ip,))
 
+    @serialized
     def ip_banned(self, ip):
         row = self.connection.execute("SELECT until FROM ip_bans WHERE ip = ?", (ip,)).fetchone()
         return bool(row and row[0] > self.clock())
@@ -138,11 +159,13 @@ class AccountStore:
         return self.connection.execute(f"SELECT COUNT(*) FROM login_failures WHERE {column} = ? AND at > ?",
                                        (value, self.clock() - window)).fetchone()[0]
 
+    @serialized
     def locked(self, ip, username, limits):
         window = limits["login_failure_window_s"]
         return (self._recent_failures("ip", ip, window) >= limits["login_failures_per_ip"]
                 or self._recent_failures("username", username, window) >= limits["login_failures_per_account"])
 
+    @serialized
     def record_failure(self, ip, username, limits):
         now = self.clock()
         with self.connection:
@@ -154,30 +177,36 @@ class AccountStore:
 
     # --- autenticacion ------------------------------------------------------------------------
     def authenticate(self, username, secret, ip, limits):
-        """Devuelve (cuenta, None) o (None, motivo). El motivo es para el registro, no para el cliente."""
-        if self.ip_banned(ip):
-            return None, "ip_bloqueada"
-        if not isinstance(username, str) or not USERNAME.fullmatch(username):
-            self.record_failure(ip, str(username)[:32], limits)
-            return None, "usuario_invalido"
-        if self.locked(ip, username, limits):
-            # Se sigue contando por IP (no por cuenta) para detectar fuerza bruta sin bloquear mas
-            # tiempo la cuenta de la victima.
-            self.record_failure(ip, "", limits)
-            return None, "demasiados_intentos"
-        row = self.connection.execute("SELECT id, salt, secret_hash, banned_until FROM accounts WHERE username = ?", (username,)).fetchone()
+        """Devuelve (cuenta, None) o (None, motivo). El motivo es para el registro, no para el cliente.
+
+        Puede llamarse desde un hilo: solo las consultas toman el candado; scrypt corre fuera de el.
+        """
+        with self.lock:
+            if self.ip_banned(ip):
+                return None, "ip_bloqueada"
+            if not isinstance(username, str) or not USERNAME.fullmatch(username):
+                self.record_failure(ip, str(username)[:32], limits)
+                return None, "usuario_invalido"
+            if self.locked(ip, username, limits):
+                # Se sigue contando por IP (no por cuenta) para detectar fuerza bruta sin bloquear mas
+                # tiempo la cuenta de la victima.
+                self.record_failure(ip, "", limits)
+                return None, "demasiados_intentos"
+            row = self.connection.execute("SELECT id, salt, secret_hash, banned_until FROM accounts WHERE username = ?", (username,)).fetchone()
         # Se calcula el hash aunque la cuenta no exista para no revelar usuarios por tiempo de respuesta.
         salt, expected = (row[1], row[2]) if row else (b"\0" * 16, b"\0" * 32)
         valid = hmac.compare_digest(_hash(secret, salt), expected) and row is not None
-        if not valid:
-            self.record_failure(ip, username, limits)
-            return None, "credenciales_incorrectas"
-        if row[3] > self.clock():
-            return None, "cuenta_suspendida"
-        with self.connection:
-            self.connection.execute("UPDATE accounts SET last_login = ?, last_ip = ? WHERE id = ?", (self.clock(), ip, row[0]))
-        return row[0], None
+        with self.lock:
+            if not valid:
+                self.record_failure(ip, username, limits)
+                return None, "credenciales_incorrectas"
+            if row[3] > self.clock():
+                return None, "cuenta_suspendida"
+            with self.connection:
+                self.connection.execute("UPDATE accounts SET last_login = ?, last_ip = ? WHERE id = ?", (self.clock(), ip, row[0]))
+            return row[0], None
 
+    @serialized
     def open_session(self, account, ip, ttl):
         token = secrets.token_hex(16)
         now = self.clock()
@@ -186,6 +215,7 @@ class AccountStore:
             self.connection.execute("INSERT INTO sessions VALUES (?, ?, ?, ?, ?, 0)", (token, account, ip, now, now + ttl))
         return token
 
+    @serialized
     def claim_session(self, ip, username=None):
         """El game server identifica la cuenta por la sesion abierta en el login server.
 

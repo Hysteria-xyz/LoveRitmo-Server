@@ -26,6 +26,7 @@ from match_results import MatchResults
 from lobby_replies import lobby_reply
 from protocol import CS_CHANGE_EQUIPCOMPOSITION, EQUIP_COMPOSITION_SIZE, SC_CHANGE_EQUIPCOMPOSITION, encode_equip_composition_result
 from avatar_inventory import change_composition, body_starter_items, inventory_record
+from lobby import Lobby
 from auth_protocol import ConnectionGuard, PacketRate, extract_credentials, extract_username, record_layout, LOGIN_PACKETS, GAME_LOGIN_PACKET
 import shop
 
@@ -71,6 +72,8 @@ class LabServer:
         self.public_address = self.config.get("public_address", "127.0.0.1").encode("ascii")
         self.guard = ConnectionGuard(self.config["max_connections"], self.config["max_connections_per_ip"]) if self.public else None
         self.online = {}
+        # Lambda: respeta un self.event reemplazado despues (registro o pruebas).
+        self.lobby = Lobby(lambda *args, **fields: self.event(*args, **fields))
         self.characters = CharacterStore(database)
         try:
             self.item_prices = shop.load_prices()
@@ -110,7 +113,7 @@ class LabServer:
             await send(SC_BROADCAST_JOIN_ROOM, encode_room_player(account, name, appearance, level=self.characters.level(account), experience=self.characters.profile(account)["experience"]))
             await send(SC_BROADCAST_ROOMMASTER, encode_room_master(0, 0, account))
 
-    def authenticate(self, identifier, body, ip, event):
+    async def authenticate(self, identifier, body, ip, event):
         """Comprueba el paquete de login contra la base de cuentas; devuelve la cuenta o None."""
         if self.config.get("capture_login_layout"):
             record_layout(self.base, identifier, body)
@@ -119,7 +122,8 @@ class LabServer:
             event("login_rejected", reason="formato_no_reconocido", payload_bytes=len(body))
             return None
         username, secret = credentials
-        account, reason = self.accounts.authenticate(username, secret, ip, self.config)
+        # scrypt tarda decimas de segundo: en otro hilo, para no congelar a los demas jugadores.
+        account, reason = await asyncio.to_thread(self.accounts.authenticate, username, secret, ip, self.config)
         if account is None:
             # Nunca se registra la contraseña; el usuario si, para auditar intentos.
             event("login_rejected", reason=reason, username=username[:16])
@@ -239,7 +243,7 @@ class LabServer:
                     if codec.transmit is None:
                         raise ValueError("Login before key exchange")
                     if self.public:
-                        account = self.authenticate(identifier, body, ip, event)
+                        account = await self.authenticate(identifier, body, ip, event)
                         if account is None:
                             # Codigo de rechazo pendiente de confirmar: 0 = sin exito.
                             await send(SC_LOGIN, b"\x00" + b"\0" * 40)
@@ -260,7 +264,7 @@ class LabServer:
                     # 0x005e0895 consumes SC_SEND_CHANNELOUT without reading a body.
                     await send(178, b"")
                 elif identifier == 0x81 and logged_in:
-                    await send(0x82, encode_channel_info_body((entry.identifier, 0) for entry in default_channels(self.game_port, address=self.public_address, layout=self.layout)))
+                    await send(0x82, encode_channel_info_body((entry.identifier, self.lobby.online_count()) for entry in default_channels(self.game_port, address=self.public_address, layout=self.layout)))
                 elif identifier == GAME_LOGIN_PACKET and codec.transmit is not None:
                     if self.public and account is None:
                         if self.config.get("capture_login_layout"):
@@ -274,6 +278,7 @@ class LabServer:
                         await self.replace_online(account, writer, event)
                     logged_in = True
                     await send(6, b"\x01\x00\x00")
+                    self.lobby.join(account, send)
                 elif identifier == 8 and logged_in:
                     if self.characters.get(account) is None:
                         await send(9, b"\x00")
@@ -340,6 +345,7 @@ class LabServer:
                     room_session = RoomSession(self.music_catalog, room.mode, character_name=creation[:20] if creation else b"Jugador", level=self.characters.level(account), results=self.results, experience=max(1, self.characters.profile(account)["experience"]), room_name=room.name, password=room.password, theme_id=self.room_theme if self.room_theme is not None else 0, bot_count=bot_settings["count"] if self.room_stage == "full" else 0, bot_profiles=bot_settings.get("profiles"), account=account)
                     self.event("create_room", name=room.name.decode("latin-1"), mode=room.mode, option=room.option, has_password=any(room.password), music_id=room.music_id)
                     await send(SC_CREATE_ROOM, encode_create_room_result(1))
+                    self.lobby.set_in_room(account, True)
                     await self.announce_room(send, room, 1, account)
                     if self.room_stage == "full" and creation is not None:
                         for response, payload in room_session.bot_join_packets(self.characters.current_appearance(account)):
@@ -371,13 +377,21 @@ class LabServer:
                     await send(31, b"\x01")
                     room_session = None
                     in_room = False
+                    self.lobby.set_in_room(account, False)
                     event("room_left")
                 elif identifier == 47 and logged_in:
                     try:
                         creation = self.characters.get(account)
-                        await send(48, encode_chat(body, creation[:20] if creation else b"Jugador"))
+                        payload = encode_chat(body, creation[:20] if creation else b"Jugador")
                     except ValueError as error:
                         event("chat_rejected", detail=str(error))
+                    else:
+                        if self.lobby.allow_chat(account):
+                            await send(48, payload)
+                            delivered = await self.lobby.broadcast(account, 48, payload)
+                            event("lobby_chat", recipients=delivered)
+                        else:
+                            event("chat_rejected", detail="antispam")
                 elif identifier == 278 and logged_in:
                     await send(277, b"\0" * 29)
                 elif identifier == 231 and logged_in:
@@ -472,6 +486,8 @@ class LabServer:
         finally:
             if account is not None and self.online.get(account) is writer:
                 del self.online[account]
+            if account is not None:
+                self.lobby.leave(account, send)
             if bot_task is not None:
                 bot_task.cancel()
                 await bot_task

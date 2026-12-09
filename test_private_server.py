@@ -189,7 +189,7 @@ class FakeClient:
         self.writer.close()
 
 
-class EndToEndTests(unittest.IsolatedAsyncioTestCase):
+class ServerTestCase(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.config = public_config()
@@ -219,6 +219,9 @@ class EndToEndTests(unittest.IsolatedAsyncioTestCase):
         identifier, body = await client.receive()
         self.assertEqual(identifier, 2)
         return client, body
+
+
+class EndToEndTests(ServerTestCase):
 
     async def test_login_then_game_server_per_account(self):
         client, body = await self.login_as("alice", "secret1")
@@ -299,6 +302,85 @@ class EndToEndTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await asyncio.wait_for(reader.read(1), 5), b"")
         writer.close()
         first.close()
+
+
+def chat(text):
+    data = text.encode("cp1252")
+    return bytes((0, len(data))) + data
+
+
+class LobbyTests(ServerTestCase):
+    """Varios jugadores en el mismo game server."""
+
+    async def enter(self, username, password, character):
+        client, _ = await self.login_as(username, password)
+        client.close()
+        game = FakeClient(self.server)
+        await game.connect(self.ports[1])
+        await game.send(5, username.encode() + b"\0")
+        self.assertEqual(await game.receive(), (6, b"\x01\x00\x00"))
+        await game.send(11, character.encode().ljust(20, b"\0") + struct.pack("<5I", 1, 2, 3, 4, 5))
+        self.assertEqual((await game.receive())[0], 12)
+        return game
+
+    async def test_lobby_chat_reaches_other_players(self):
+        alice = await self.enter("alice", "secret1", "Alicia")
+        bob = await self.enter("bob_2", "secret2", "Roberto")
+        await alice.send(47, chat("hola a todos"))
+        identifier, mine = await alice.receive()
+        self.assertEqual(identifier, 48)
+        self.assertEqual(await bob.receive(), (48, mine))
+        self.assertEqual(mine[3:9], b"Alicia")
+        self.assertTrue(mine.endswith(b"hola a todos"))
+        alice.close()
+        bob.close()
+
+    async def test_players_in_a_room_do_not_get_lobby_chat(self):
+        alice = await self.enter("alice", "secret1", "Alicia")
+        bob = await self.enter("bob_2", "secret2", "Roberto")
+        self.server.lobby.set_in_room(self.bob, True)
+        await alice.send(47, chat("solo lobby"))
+        await alice.receive()
+        with self.assertRaises(asyncio.TimeoutError):
+            await asyncio.wait_for(read_packet(bob.reader, bob.codec), 0.5)
+        alice.close()
+        bob.close()
+
+    async def test_chat_antispam(self):
+        alice = await self.enter("alice", "secret1", "Alicia")
+        for index in range(6):
+            await alice.send(47, chat(f"msg {index}"))
+        received = 0
+        try:
+            while True:
+                await asyncio.wait_for(read_packet(alice.reader, alice.codec), 0.5)
+                received += 1
+        except asyncio.TimeoutError:
+            pass
+        self.assertEqual(received, 5)
+        alice.close()
+
+    async def test_channel_occupancy_and_departure(self):
+        alice = await self.enter("alice", "secret1", "Alicia")
+        bob = await self.enter("bob_2", "secret2", "Roberto")
+        await alice.send(0x81, b"")
+        identifier, body = await alice.receive()
+        self.assertEqual(identifier, 0x82)
+        self.assertEqual(struct.unpack_from("<I", body, 5)[0], 2)
+        bob.close()
+        await asyncio.sleep(0.3)
+        self.assertEqual(self.server.lobby.online_count(), 1)
+        alice.close()
+
+    async def test_profile_of_another_player(self):
+        alice = await self.enter("alice", "secret1", "Alicia")
+        await self.enter("bob_2", "secret2", "Roberto")
+        await alice.send(553, b"\0" + b"Roberto".ljust(20, b"\0"))
+        identifier, body = await alice.receive()
+        self.assertEqual(identifier, 554)
+        self.assertEqual(struct.unpack_from("<I", body, 1)[0], self.bob)
+        self.assertEqual(body[5:12], b"Roberto")
+        alice.close()
 
 
 class LocalModeTests(unittest.IsolatedAsyncioTestCase):

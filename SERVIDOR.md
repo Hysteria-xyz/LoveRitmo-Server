@@ -58,7 +58,14 @@ Tu copia de laboratorio (`client\`) se parchea con la IP del servidor; el juego 
 
 ## Estado y pendientes
 
-Hecho (fase 1): cuentas reales, login server y game server separados, IP pública configurable, modo cliente remoto, protecciones básicas. 24 pruebas automáticas en `test_private_server.py`.
+Hecho:
+- Fase 1: cuentas reales, login server y game server separados, IP pública configurable, modo cliente remoto, protecciones básicas.
+- Fase 2 (lobby compartido, parcial):
+  - Chat del lobby entre todos los jugadores conectados que no están en una sala, con antispam (más de 5 mensajes en 5 s silencia 30 s).
+  - Ocupación real de los canales (todos los canales comparten un único lobby por ahora).
+  - Ver la ficha de otro jugador por su nombre.
+  - El hash de contraseñas se calcula en otro hilo: un login no congela al resto.
+- 29 pruebas automáticas en `test_private_server.py`, con varios clientes simulados a la vez.
 
 **Pendiente de confirmar con el juego instalado:**
 - El formato exacto del paquete de login (1/601/603) y de entrada al game server (5). Ahora se leen las dos primeras cadenas de texto del paquete como usuario y contraseña. Para confirmarlo, en un servidor de prueba con `bind_address: 127.0.0.1` activa `"capture_login_layout": true`: se guarda en `evidence/login-layout.ndjson` la forma del paquete (posiciones y largos, nunca el contenido).
@@ -66,4 +73,8 @@ Hecho (fase 1): cuentas reales, login server y game server separados, IP públic
 - El código que el cliente espera cuando el login falla (ahora se envía 0 y se cierra).
 - Que la música reconstruida produzca las mismas cabeceras en todas las PCs (mismo juego, misma versión). Si una canción no suena en otra PC, comparad `data/music-catalog.json`.
 
-Fases siguientes: lobby compartido (ver jugadores y chat del canal) y salas multijugador (lista de salas, entrar, inicio sincronizado, puntuaciones de todos). Requieren capturar los paquetes de lista de salas y entrada a sala.
+Fases siguientes: completar el lobby (lista de jugadores, canales separados) y salas multijugador (lista de salas, entrar, inicio sincronizado, puntuaciones de todos). Requieren descubrir sus paquetes con el juego instalado:
+
+1. Inicia el servidor en tu PC con una cuenta de prueba y abre la consola en vivo (`live_console.py`).
+2. En el juego, entra al lobby, abre la lista de jugadores, la lista de salas e intenta entrar en una sala.
+3. Cada petición que el servidor aún no conoce aparece como `!!` (`unimplemented`) con su identificador y su contenido. Esa es la información para implementarla.
