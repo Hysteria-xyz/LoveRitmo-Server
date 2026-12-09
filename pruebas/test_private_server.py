@@ -426,12 +426,14 @@ class LobbyTests(ServerTestCase):
         whisper = await bob.receive()
         self.assertEqual((whisper[0], whisper[1][:20], whisper[1][45:]), (538, name("Alicia"), text))
         # Perfil del diario (555) visible para otros en 554.
+        # Fondo 7 comprado por Alicia; 8 y 9 no son suyos y se guardan como 0 (los dibuja el cliente de Bob).
+        self.server.characters.connection.execute("INSERT INTO character_shop_items VALUES (2000123, ?, 1, 7, 0, 0, 0, 0, 'beat', 1)", (self.alice,))
         profile = b"Me gusta bailar".ljust(100, b"\0") + b"2001-02-03".ljust(19, b"\0") + struct.pack("<3I", 7, 8, 9)
         await alice.send(555, profile)
         await bob.send(553, b"\x00" + name("Alicia"))
         identifier, info = await bob.receive()
         self.assertEqual((identifier, info[58:73], info[319:329]), (554, b"Me gusta bailar", b"2001-02-03"))
-        self.assertEqual(struct.unpack_from("<3I", info, 367), (7, 8, 9))
+        self.assertEqual(struct.unpack_from("<3I", info, 367), (7, 0, 0))
         # Grupo propio: crear, mover al amigo, renombrar y borrar (vuelve al grupo 3).
         await alice.send(508, name("Baile"))
         self.assertEqual(await alice.receive(), (509, struct.pack("<BI", 1, 4)))
@@ -489,6 +491,9 @@ class LobbyTests(ServerTestCase):
         identifier, info = await bob.receive()
         self.assertEqual((identifier, len(info), info[:2], info[34], info[125:131]), (273, 493, b"\x05\x01", 1, b"Juntos"))
         self.assertEqual((struct.unpack_from("<I", info, 375)[0], info[379:386], struct.unpack_from("<I", info, 434)[0]), (self.alice, b"Alicia\0", self.bob))
+        # Diario de pareja de un nombre que no existe: sin datos, no el propio.
+        await bob.send(272, b"\x05" + name("Nadie"))
+        self.assertEqual(await bob.receive(), (273, b"\x05\x00"))
         # Una segunda propuesta con pareja ya formada es un error.
         await alice.send(272, b"\x01" + struct.pack("<I", self.bob) + name("Roberto"))
         self.assertEqual((await alice.receive())[1][:2], b"\x02\x06")
@@ -549,6 +554,29 @@ class LobbyTests(ServerTestCase):
             pass
         self.assertEqual(received, 5)
         alice.close()
+
+    async def test_repeated_login_keeps_account_and_mute(self):
+        alice = await self.enter("alice", "secret1", "Alicia")
+        for index in range(6):
+            await alice.send(47, chat(f"msg {index}"))
+        await drain(alice)
+        # Un segundo login en la misma conexion se ignora: no cambia la cuenta ni quita el silencio.
+        await alice.send(5, b"alice\0")
+        await alice.send(1, b"\x00\x01")
+        await alice.send(47, chat("otra vez"))
+        self.assertEqual(await drain(alice), [])
+        self.assertIn(self.alice, self.server.lobby.members)
+        # Al salir no queda ningun jugador fantasma en el lobby.
+        alice.close()
+        await asyncio.sleep(0.3)
+        self.assertNotIn(self.alice, self.server.lobby.members)
+
+    async def test_login_server_refuses_game_packets(self):
+        client, _ = await self.login_as("alice", "secret1")
+        # El chat del lobby solo existe en el game server, donde se registra a los conectados.
+        await client.send(47, chat("hola"))
+        with self.assertRaises((asyncio.IncompleteReadError, ConnectionError)):
+            await asyncio.wait_for(read_packet(client.reader, client.codec), 3)
 
     async def test_channel_occupancy_and_departure(self):
         alice = await self.enter("alice", "secret1", "Alicia")
@@ -620,6 +648,7 @@ class RoomTests(LobbyTests):
     test_chat_antispam = test_channel_occupancy_and_departure = test_profile_of_another_player = None
     test_messenger_friends_whisper_profile_and_block = test_lobby_requests_captured_from_real_client = None
     test_couple_proposal_diary_pendant_and_breakup = None
+    test_repeated_login_keeps_account_and_mute = test_login_server_refuses_game_packets = None
 
     async def two_players_in_a_room(self):
         alice = await self.enter("alice", "secret1", "Alicia")
@@ -742,6 +771,29 @@ class RoomTests(LobbyTests):
         alice.close()
         bob.close()
 
+    async def test_early_finish_and_stale_timer_do_not_end_a_game(self):
+        alice, bob, _, _ = await self.two_players_in_a_room()
+        # Fin de cancion en la sala de espera: se ignora y no arranca el temporizador.
+        await bob.send(80, b"")
+        await asyncio.sleep(0.1)
+        await alice.send(42, b"")
+        await drain(alice)
+        await drain(bob)
+        await asyncio.sleep(0.8)
+        self.assertNotIn(81, [identifier for identifier, _ in await drain(alice)])
+        # Partida completa: el temporizador de Alicia no debe cortar la siguiente partida.
+        await alice.send(80, b"")
+        await bob.send(80, b"")
+        self.assertIn(81, [identifier for identifier, _ in await drain(alice)])
+        await drain(bob)
+        await alice.send(42, b"")
+        await drain(alice)
+        await drain(bob)
+        await asyncio.sleep(0.8)
+        self.assertNotIn(81, [identifier for identifier, _ in await drain(alice)])
+        alice.close()
+        bob.close()
+
     async def test_results_do_not_wait_forever_for_a_stuck_player(self):
         alice, bob, _, _ = await self.two_players_in_a_room()
         await alice.send(42, b"")
@@ -808,6 +860,22 @@ def make_pass(seed=PORTERO_SEED, now=None, **claims):
 def portero_keys(seed=PORTERO_SEED):
     return enenos_pass.load_jwks({"keys": [{"kty": "OKP", "crv": "Ed25519", "alg": "EdDSA", "kid": "prueba",
                                             "x": enenos_pass.b64u(enenos_pass.public_key(seed))}]})
+
+
+class MessengerStoreTests(unittest.TestCase):
+    def test_friend_limit_applies_to_the_receiver_too(self):
+        import sqlite3
+        from servidor.juego import messenger
+        connection = sqlite3.connect(":memory:")
+        connection.execute("CREATE TABLE characters (account INTEGER PRIMARY KEY, creation BLOB)")
+        for account in range(1, 5):
+            connection.execute("INSERT INTO characters VALUES (?, ?)", (account, f"P{account}".encode().ljust(20, b"\0")))
+        store = messenger.MessengerStore(connection)
+        with mock.patch.object(messenger, "MAX_FRIENDS", 2):
+            self.assertEqual(store.request(2, b"P1")[0], messenger.REQ_OK)
+            self.assertEqual(store.request(3, b"P1")[0], messenger.REQ_OK)
+            # P1 ya tiene dos solicitudes recibidas: una tercera no cabe en su lista.
+            self.assertEqual(store.request(4, b"P1")[0], messenger.REQ_OVER_LIMIT)
 
 
 class CoupleStoreTests(unittest.TestCase):

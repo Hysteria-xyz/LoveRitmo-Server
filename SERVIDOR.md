@@ -102,7 +102,12 @@ Límite conocido: el canje va por HTTP simple. Quien pueda espiar la red podría
 - El servidor guarda las contraseñas con scrypt y sal; nunca en claro ni en los registros.
 - Protecciones activas en `mode: public`:
   - Antes de iniciar sesión solo se aceptan el intercambio de claves y el login; cualquier otro paquete cierra la conexión.
-  - Límite de conexiones total y por IP; tiempo máximo para completar el login (15 s) y de inactividad (120 s).
+  - Límite de conexiones total y por IP; hasta 15 s entre paquetes antes del login, 60 s en total para autenticarse e inactividad máxima de 120 s.
+  - El login server solo atiende lo que pide el juego real (claves, login, listas de servidores y canales). El chat, las salas y el mensajero solo existen en el game server.
+  - Un segundo login en una conexión ya autenticada se ignora: no cambia la cuenta ni reinicia el antispam.
+  - Un cliente que deja de leer sus paquetes (10 s o 1 MiB pendiente) se desconecta para que no frene a los demás jugadores.
+  - Antispam del chat (más de 5 mensajes en 5 s silencia 30 s) en el lobby y en las salas.
+  - El perfil del diario solo guarda objetos que el jugador tiene, porque los dibuja el juego de quien abre la ficha.
   - Límite de paquetes por segundo por conexión.
   - Bloqueo temporal tras intentos fallidos por cuenta y por IP; bloqueo de la IP ante fuerza bruta evidente.
   - Una cuenta solo puede estar conectada una vez al game server.
@@ -128,7 +133,7 @@ Hecho:
 - Parejas (`servidor/juego/couple.py`): proponer desde la sala de espera (272/1 → 273/1 al otro jugador), aceptar o rechazar (272/2: **0 acepta, 1 rechaza**), diario de pareja con mensaje (272/5 y 272/6), ruptura normal e inmediata (272/9 y 272/0xb), nivel de pareja (2007 → 2008; hasta 15, +10 de experiencia por partida juntos en la misma sala, 50 × nivel para subir) y juego en pareja (cada nota 147 se reenvía a la sala como 148). Sin implementar: anillos del sistema antiguo (239-244; 245 responde lista vacía), bodas (selectores 0x65 en adelante) y objetos de pareja (272/7 responde inventario vacío).
 - Colgante del destino (`servidor/juego/couple.py`): el cuestionario de 30 preguntas que el cliente envía con 269 (mis respuestas y lo que busco) se guarda y se devuelve con 270 → 271; el cliente calcula los corazones de afinidad en la sala.
 - Amigo secreto (`servidor/juego/manito.py`, 292/293): pareja asignada al azar entre los personajes sin pareja, medidor con puntos por partida jugada en la misma sala y premio en oro (1000 × nivel) al llenarlo.
-- 58 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
+- 62 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
 
 **Pendiente de confirmar con el juego instalado:**
 - Mensajero, parejas y juego en pareja entre dos jugadores reales: probado con un cliente real (entra al lobby con la lista, el diario de pareja y los bloqueados) y con clientes simulados, no con dos juegos a la vez. El significado del icono de cada amigo (se envía 0) y de la primera lista del 148 (se envía vacía) no se ha descifrado.

@@ -87,6 +87,9 @@ class MessengerStore:
         row = self.connection.execute("SELECT grp FROM msn_relations WHERE owner = ? AND other = ?", (owner, other)).fetchone()
         return row[0] if row else None
 
+    def count(self, owner):
+        return self.connection.execute("SELECT COUNT(*) FROM msn_relations WHERE owner = ?", (owner,)).fetchone()[0]
+
     def relations(self, owner):
         """[(otro, grupo)] de la lista de owner (solicitudes incluidas, bloqueados no)."""
         return self.connection.execute("SELECT other, grp FROM msn_relations WHERE owner = ? ORDER BY rowid", (owner,)).fetchall()
@@ -109,8 +112,7 @@ class MessengerStore:
             return REQ_NO_USER, None   # no se revela el bloqueo
         if self.relation(owner, target) is not None or self.relation(target, owner) is not None or self.is_blocked(owner, target):
             return REQ_ALREADY, target
-        count = self.connection.execute("SELECT COUNT(*) FROM msn_relations WHERE owner = ?", (owner,)).fetchone()[0]
-        if count >= MAX_FRIENDS:
+        if self.count(owner) >= MAX_FRIENDS or self.count(target) >= MAX_FRIENDS:
             return REQ_OVER_LIMIT, target
         with self.connection:
             self.connection.execute("INSERT INTO msn_relations VALUES (?, ?, ?)", (owner, target, GROUP_SENT))
@@ -205,11 +207,11 @@ class MessengerStore:
         return cursor.rowcount > 0
 
     # --- perfil del diario (555) -----------------------------------------------------------------
-    def save_profile(self, account, body):
+    def save_profile(self, account, body, owns=lambda value: False):
         if len(body) != PROFILE_SIZE:
             return False
         description, birthday = body[:100].split(b"\0", 1)[0], body[100:119].split(b"\0", 1)[0]
-        background, skin, pose = struct.unpack_from("<3I", body, 119)
+        background, skin, pose = (v if v and owns(v) else 0 for v in struct.unpack_from("<3I", body, 119))
         with self.connection:
             self.connection.execute("INSERT OR REPLACE INTO msn_profile VALUES (?, ?, ?, ?, ?, ?)",
                                     (account, description, birthday, background, skin, pose))

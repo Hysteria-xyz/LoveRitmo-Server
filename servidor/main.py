@@ -42,11 +42,16 @@ from servidor.juego import shop
 
 
 BUILD = "2026-10-28-inventory-body-starters"
+SEND_DRAIN_TIMEOUT_S = 10      # un cliente que no lee en este tiempo se desconecta
+SEND_BUFFER_LIMIT = 1 << 20    # o si acumula mas de 1 MiB sin leer
+LOGIN_DEADLINE_S = 60          # tiempo maximo de una conexion sin autenticar
+# Lo unico que envia el cliente real al login server (capturado): claves, login, listas y canales.
+LOGIN_PORT_PACKETS = {CS_REQ_KEY, CS_INTERIMKEY, *LOGIN_PACKETS, CS_REQ_SVRLIST, CS_BKG_SERVERLIST, 0x81, 177, 0x385, 0x387}
 
 
 def diagnostic_body(identifier, body, in_room=False):
     # Nunca registrar credenciales, intercambio de claves ni clave de sala.
-    if identifier in {CS_REQ_KEY, CS_INTERIMKEY, SC_INTERIMKEY, SC_SEND_KEY, 1, 2, 5, 6, 0x259, 0x25b, CS_CREATE_ROOM, 38, SC_SEND_ROOMINFO}:
+    if identifier in {CS_REQ_KEY, CS_INTERIMKEY, SC_INTERIMKEY, SC_SEND_KEY, 1, 2, 5, 6, 0x259, 0x25b, CS_CREATE_ROOM, 38, SC_SEND_ROOMINFO} or (rooms.CS_JOIN_ROOM is not None and identifier == rooms.CS_JOIN_ROOM):
         return {"body_redacted": True}
     # LOVERITMO_LOG_BODIES=1 (lo activa Consola_en_vivo.bat) registra tambien el resto de cuerpos.
     if in_room or os.environ.get("LOVERITMO_LOG_BODIES") == "1" or identifier in ROOM_LOGGED_BODY_IDS or identifier in {CS_REQ_MUSICDATA, SC_SEND_MUSICDATA,104,105,109,110,183,184,2009,2010,1500}:
@@ -115,8 +120,11 @@ class LabServer:
         return 136, self.characters.economic(account)
 
     async def room_results(self, room):
-        await self.manito_results(room)
-        await self.couple_results(room)
+        for hook in (self.manito_results, self.couple_results):
+            try:
+                await hook(room)
+            except Exception as error:
+                self.event("room_results_hook_failed", room_id=room.id, hook=hook.__name__, detail=str(error))
 
     async def couple_results(self, room):
         """Experiencia de pareja cuando los dos terminan una partida en la misma sala."""
@@ -166,8 +174,8 @@ class LabServer:
                     await self.push(member, couple.SC_SEND_NEWCOUPLE, couple.encode_created(couple.SEL_CREATED, created))
                     await self.push(member, couple.SC_ANS_COUPLELEVELINFO, bytes((created["level"],)))
         elif body[0] == couple.SEL_INFO and len(body) == 21:
-            target = self.characters.account_by_name(body[1:21]) or account
-            info = c.couple_of(target)
+            target = self.characters.account_by_name(body[1:21])
+            info = c.couple_of(target) if target is not None else None
             if info is None:
                 await send(couple.SC_SEND_NEWCOUPLE, bytes((couple.SEL_INFO, 0)))
             else:
@@ -204,6 +212,12 @@ class LabServer:
                 if gained:
                     self.event("manito_points", room_id=room.id, account_id=account, points=gained)
                     await room.deliver([seat], [(manito.SC_GENERIC_MANITO, manito.encode_game_points(gained))])
+
+    def owns_item(self, account, value):
+        """True si value es el uid o el numero de un objeto vigente del jugador."""
+        return self.characters.connection.execute(
+            "SELECT 1 FROM character_shop_items WHERE account = ? AND (uid = ? OR item_sn = ?) AND (expires = 0 OR expires > ?)",
+            (account, value, value, int(time.time()))).fetchone() is not None
 
     # --- mensajero -----------------------------------------------------------------------------
     def is_online(self, account):
@@ -303,7 +317,7 @@ class LabServer:
                     delivered += await self.push(target, messenger.SC_SENDINSTANCE, messenger.encode_instance(me, m.name_of(target), text))
             event("msn_instance", recipients=len(names), delivered=delivered)
             await send(messenger.SC_REQINSTANCE, b"\x01")
-        elif identifier == messenger.CS_CHARINFORENEW and m.save_profile(account, body):
+        elif identifier == messenger.CS_CHARINFORENEW and m.save_profile(account, body, lambda value: self.owns_item(account, value)):
             event("msn_profile_saved")
         else:
             return False
@@ -369,7 +383,8 @@ class LabServer:
         previous = self.online.get(account)
         if previous is not None and previous is not writer and not previous.is_closing():
             event("duplicate_login_closed", account_id=account)
-            previous.close()
+            # abort: un cliente colgado no vaciaria su bufer y close() lo dejaria abierto.
+            previous.transport.abort()
         self.online[account] = writer
 
     async def handle(self, reader, writer):
@@ -410,6 +425,8 @@ class LabServer:
         connection_id = secrets.token_hex(6)
         rate = PacketRate(self.config["max_packets_per_second"]) if self.public else None
         timeout = self.config["handshake_timeout_s"] if self.public else 120
+        login_deadline = asyncio.get_running_loop().time() + LOGIN_DEADLINE_S
+        on_login_port = writer.get_extra_info("sockname")[1] != self.game_port
 
         def event(kind, **fields):
             # La IP solo se registra en modo publico (en local siempre es 127.0.0.1).
@@ -419,8 +436,18 @@ class LabServer:
 
         async def send(identifier, body):
             nonlocal last_sent
+            if writer.is_closing():
+                raise ConnectionError("Conexion cerrada")
             writer.write(codec.encode(identifier, body))
-            await writer.drain()
+            try:
+                if writer.transport.get_write_buffer_size() > SEND_BUFFER_LIMIT:
+                    raise asyncio.TimeoutError
+                await asyncio.wait_for(writer.drain(), SEND_DRAIN_TIMEOUT_S)
+            except asyncio.TimeoutError:
+                # El cliente no lee: se corta para no acumular datos ni frenar a quien le envia.
+                event("send_stalled", identifier=identifier)
+                writer.transport.abort()
+                raise ConnectionError("El cliente no lee sus paquetes") from None
             last_sent = identifier
             extra = diagnostic_body(identifier, body, in_room)
             event("sent", identifier=identifier, name=self.records.get(identifier, {}).get("name"), payload_bytes=len(body), **extra)
@@ -447,7 +474,12 @@ class LabServer:
 
         try:
             while True:
-                identifier, body = await asyncio.wait_for(read_packet(reader, codec), timeout)
+                wait = timeout
+                if self.public and not logged_in:
+                    wait = min(timeout, login_deadline - asyncio.get_running_loop().time())
+                    if wait <= 0:
+                        raise TimeoutError("Sin autenticar dentro del plazo")
+                identifier, body = await asyncio.wait_for(read_packet(reader, codec), wait)
                 last_received = identifier
                 if rate is not None:
                     if logged_in:
@@ -458,6 +490,10 @@ class LabServer:
                     if not logged_in and identifier not in (CS_REQ_KEY, CS_INTERIMKEY, *LOGIN_PACKETS, GAME_LOGIN_PACKET, 0x385, 0x387):
                         # Antes de autenticarse solo se admite el intercambio de claves y el login.
                         event("unauthenticated_packet", identifier=identifier)
+                        break
+                    if on_login_port and identifier not in LOGIN_PORT_PACKETS:
+                        # Chat, salas o mensajero en el login server saltarian el registro de conectados.
+                        event("login_port_packet_refused", identifier=identifier)
                         break
                 if identifier == CS_CREATE_ROOM:
                     in_room = True
@@ -475,6 +511,8 @@ class LabServer:
                         raise ValueError("Invalid client public value")
                     codec.seed(pow(public, private, prime).to_bytes(8, "little"))
                     await send(SC_SEND_KEY, b"\x01")
+                elif identifier in (*LOGIN_PACKETS, GAME_LOGIN_PACKET) and logged_in:
+                    event("repeated_login_ignored", identifier=identifier)
                 elif identifier in LOGIN_PACKETS:
                     if codec.transmit is None:
                         raise ValueError("Login before key exchange")
@@ -485,6 +523,10 @@ class LabServer:
                             await send(SC_LOGIN, b"\x00" + b"\0" * 40)
                             await asyncio.sleep(1)
                             break
+                        if not on_login_port:
+                            # Login directo en el game server: igual que el paquete 5.
+                            await self.replace_online(account, writer, event)
+                            self.lobby.join(account, send)
                     logged_in = True
                     response = b"\x01" + struct.pack("<I", account) + b"\0" * 16 + struct.pack("<I", int(time.time())) + b"\0" * 16
                     await send(SC_LOGIN, response)
@@ -651,9 +693,11 @@ class LabServer:
                     if claimed:
                         event("manito_reward", account_id=account, beat=claimed[0], level=claimed[1][1])
                         await send(*self.add_beat(account, claimed[0]))
-                elif identifier == couple.CS_SEND_COUPLEJUDGEMENT and room is not None and logged_in and len(body) == 13:
+                elif identifier == couple.CS_SEND_COUPLEJUDGEMENT and room is not None and logged_in and len(body) == 13 and room.session.started:
                     # Juego en pareja: cada nota se reenvia a toda la sala con el puesto de quien la toco.
                     await room.deliver(room.seats.values(), [(couple.SC_BROADCAST_COUPLEJUDGEMENT, couple.encode_judgement_relay(seat.slot, body))])
+                elif identifier == 47 and room is not None and logged_in and not self.lobby.allow_chat(account):
+                    event("chat_rejected", detail="antispam", in_room=True)
                 elif room is not None and logged_in and (identifier in (186, 111, 134, 179, 38, 68, 42, 70, 45, 49, 201, 159, 40, 89, 47, 72, 74, 80, 84, 56, 36) or (identifier == 749 and len(body) == 3 and body[0] == 2)):
                     room_session = room.session
                     try:
@@ -769,7 +813,7 @@ class LabServer:
                 elif logged_in and is_notice(identifier, body):
                     pass
                 else:
-                    extra = diagnostic_body(identifier, body, True)
+                    extra = diagnostic_body(identifier, body, in_room)
                     event("unimplemented", identifier=identifier, name=self.records.get(identifier, {}).get("name"), payload_bytes=len(body), **extra, subcommand=body[0] if identifier == 294 and body else None)
         except (asyncio.IncompleteReadError, ConnectionError) as error:
             event("disconnected", reason=type(error).__name__, last_received=last_received, last_sent=last_sent, in_room=in_room)
@@ -804,9 +848,9 @@ class LabServer:
             event("connection_closed", last_received=last_received, last_sent=last_sent, in_room=in_room)
             writer.close()
             try:
-                await writer.wait_closed()
-            except ConnectionError:
-                pass
+                await asyncio.wait_for(writer.wait_closed(), 5)
+            except (ConnectionError, asyncio.TimeoutError):
+                writer.transport.abort()
 
 
 async def run(args):

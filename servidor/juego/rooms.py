@@ -218,12 +218,15 @@ class Room:
             await self.deliver([seat], replies)
         if identifier == 42:
             self.finished.clear()
+            self.cancel_finish_timer()
         return True
 
     async def finish_request(self, seat):
         """Resultados cuando todos terminaron, o tras FINISH_GRACE_S para no esperar a nadie colgado."""
         if self.session.final_result is not None:
             await self.deliver([seat], [(81, self.session.final_result)])
+            return
+        if not self.session.started:
             return
         self.finished.add(seat.slot)
         if set(self.seats) <= self.finished:
@@ -236,6 +239,7 @@ class Room:
             return
         result = self.session.finish()
         self.finished.clear()
+        self.cancel_finish_timer()
         self.event("room_results", room_id=self.id, players=len(self.seats), song=self.session.song_id)
         await self.deliver(self.seats.values(), [(81, result)])
         if self.on_results is not None:
@@ -243,6 +247,11 @@ class Room:
                 await self.on_results(self)
             except Exception as error:
                 self.event("room_results_hook_failed", room_id=self.id, detail=str(error))
+
+    def cancel_finish_timer(self):
+        if self.finish_task is not None and self.finish_task is not asyncio.current_task():
+            self.finish_task.cancel()
+        self.finish_task = None
 
     async def _finish_later(self):
         await asyncio.sleep(FINISH_GRACE_S)

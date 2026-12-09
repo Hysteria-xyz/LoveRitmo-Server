@@ -89,7 +89,9 @@ class CoupleStore:
         """Devuelve True si la propuesta queda pendiente para target."""
         if requester == target or self.couple_of(requester) or self.couple_of(target):
             return False
-        self.proposals[target] = (requester, self.clock())
+        now = self.clock()
+        self.proposals = {t: p for t, p in self.proposals.items() if now - p[1] <= PROPOSAL_TTL_S}
+        self.proposals[target] = (requester, now)
         return True
 
     def answer(self, target, requester, accepted):
