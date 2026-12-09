@@ -156,8 +156,11 @@ def intro_code(address, width):
 
 
 def install(source, resolution):
-    if resolution not in ((1280, 720), (1920, 1080)):
-        raise ValueError('Resolucion panoramica no admitida')
+    width, height = resolution
+    # Los anclajes del HUD se desplazan con el ancho logico sobrante (ancho*768/alto - 1024): hace falta
+    # una pantalla mas ancha que 4:3 (si no, el desplazamiento seria negativo) y como mucho 2,4:1 (21:9).
+    if not (width * 3 > height * 4 and width * 5 <= height * 12 and 720 <= height <= 2160):
+        raise ValueError('Resolucion panoramica no admitida: entre 4:3 y 21:9 (2,4:1), de 720 a 2160 pixeles de alto')
     image = pefile.PE(data=source, fast_load=True)
     if image.OPTIONAL_HEADER.ImageBase != 0x400000 or image.OPTIONAL_HEADER.DllCharacteristics & 0x40:
         raise ValueError('La imagen no tiene la base fija esperada')

@@ -35,8 +35,24 @@ PARTS = (("Head", "Pelo"), ("Face", "Rostro"), ("Tunic", "Parte superior"),
          ("Pants", "Pantalón"), ("Shoes", "Calzado"))
 FORM_LABELS = {key: f"{('Masculino' if key.endswith('Male') else 'Femenino')} · Cuerpo {int(key[5:7]) + 1}"
                for key in BODY_ITEMS}
-RESOLUTIONS = {"Original · 1024 × 768": "original", "16:9 · 1280 × 720 (720p)": "720p",
-               "16:9 · 1920 × 1080 (1080p)": "1080p"}
+RESOLUTIONS = {"Original · 1024 × 768": "original",
+               "16:9 · 1280 × 720 (720p)": "720p", "16:9 · 1366 × 768 (portátil)": "768p",
+               "16:9 · 1600 × 900 (900p)": "900p", "16:9 · 1920 × 1080 (1080p)": "1080p",
+               "16:9 · 2560 × 1440 (1440p)": "1440p", "16:9 · 3840 × 2160 (4K)": "2160p",
+               "16:10 · 1280 × 800": "800p-16x10", "16:10 · 1440 × 900": "900p-16x10",
+               "16:10 · 1680 × 1050": "1050p-16x10", "16:10 · 1920 × 1200": "1200p-16x10",
+               "16:10 · 2560 × 1600": "1600p-16x10",
+               "21:9 · 2560 × 1080 (ultrapanorámica)": "1080p-21x9", "21:9 · 3440 × 1440 (ultrapanorámica)": "1440p-21x9"}
+
+
+FPS_LABELS = {"Sin límite (lo que dé la tarjeta gráfica)": "libre",
+              "Sincronizados con el monitor (vsync, menos calor)": "vsync"}
+
+
+def available_resolutions():
+    """Solo las que caben en la pantalla principal y son modos de su monitor."""
+    from cliente.display_adapter import fits_screen
+    return [label for label, key in RESOLUTIONS.items() if key == "original" or fits_screen(key)]
 PRIVATE_PACKETS = {1, 2, 5, 6, 25, 38, 39, 601, 603, 910, 911, 912, 913}
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -220,6 +236,7 @@ class LauncherApp:
         self.selected_form = tk.StringVar(window)
         self.tutorial_replay = tk.BooleanVar(window, False)
         self.resolution = tk.StringVar(window)
+        self.fps_mode = tk.StringVar(window, value=next(iter(FPS_LABELS)))
         self.status = tk.StringVar(window, "Cargando perfiles…")
         try:
             bot_settings = load_bots(self.base)
@@ -251,10 +268,15 @@ class LauncherApp:
             self.status.set(f"No se pudieron cargar los perfiles: {error}")
         try:
             from cliente.display_adapter import load_settings
-            current = load_settings(self.base).get("resolution", "original")
+            display_settings = load_settings(self.base)
+            current = display_settings.get("resolution", "original")
+            fps = display_settings.get("fps", "libre")
         except (ImportError, OSError, ValueError, AttributeError):
-            current = "original"
-        self.resolution.set(next((label for label, key in RESOLUTIONS.items() if key == current), next(iter(RESOLUTIONS))))
+            current, fps = "original", "libre"
+        self.fps_mode.set(next((label for label, key in FPS_LABELS.items() if key == fps), next(iter(FPS_LABELS))))
+        labels = available_resolutions()
+        self.resolution_combo.configure(values=labels)
+        self.resolution.set(next((label for label in labels if RESOLUTIONS[label] == current), labels[0]))
         self.window.protocol("WM_DELETE_WINDOW", self.close)
         self.window.bind("<Control-s>", lambda event: self.save())
         self.window.after(250, self.poll)
@@ -409,6 +431,9 @@ class LauncherApp:
         ttk.Label(options, text="Pantalla", style="Section.TLabel").pack(anchor="w", pady=(0, 12))
         self.resolution_combo = ttk.Combobox(options, textvariable=self.resolution, values=list(RESOLUTIONS), state="readonly", width=43)
         self.resolution_combo.pack(anchor="w", pady=(0, 12))
+        ttk.Label(options, text="FPS").pack(anchor="w", pady=(0, 6))
+        self.fps_combo = ttk.Combobox(options, textvariable=self.fps_mode, values=list(FPS_LABELS), state="readonly", width=43)
+        self.fps_combo.pack(anchor="w", pady=(0, 12))
         ttk.Label(options, text="Chat centrado abajo e indicadores distribuidos en los bordes.\nLa resolución elegida se aplica al iniciar el juego.", style="Muted.TLabel").pack(anchor="w", pady=(0, 18))
         display_buttons = ttk.Frame(options)
         display_buttons.pack(anchor="w")
@@ -440,7 +465,7 @@ class LauncherApp:
         footer = ttk.Frame(shell)
         footer.pack(fill="x", pady=(14, 0))
         ttk.Label(footer, textvariable=self.status, wraplength=1000).pack(side="left", fill="x", expand=True)
-        self.controls = [self.profile_combo, self.form_combo, self.resolution_combo, self.launch_button, self.restart_button, self.save_button,
+        self.controls = [self.profile_combo, self.form_combo, self.resolution_combo, self.fps_combo, self.launch_button, self.restart_button, self.save_button,
                          self.set_combo, self.accessory_list, *self.editors, *self.cosmetic_combos.values()]
 
     def refresh_bot_summaries(self):
@@ -714,8 +739,12 @@ class LauncherApp:
         if self.busy:
             return False
         try:
-            from cliente.display_adapter import save_settings
-            save_settings(self.base, RESOLUTIONS[self.resolution.get()])
+            from cliente.display_adapter import save_settings, fits_screen, screen_size
+            key = RESOLUTIONS[self.resolution.get()]
+            if not fits_screen(key):
+                width, height = screen_size()
+                raise ValueError(f"tu monitor ({width} × {height}) no admite ese modo; elige otra de la lista")
+            save_settings(self.base, key, FPS_LABELS[self.fps_mode.get()])
             self.status.set("Resolución guardada. Se aplicará al iniciar el juego.")
             return True
         except (ValueError, OSError, KeyError, ImportError) as error:
@@ -830,7 +859,7 @@ class LauncherApp:
                 success, result, done = self.messages.get_nowait()
                 self.busy = False
                 for control in self.controls:
-                    control.configure(state="readonly" if control in (self.profile_combo, self.form_combo, self.resolution_combo, self.set_combo) else "normal")
+                    control.configure(state="readonly" if control in (self.profile_combo, self.form_combo, self.resolution_combo, self.fps_combo, self.set_combo) else "normal")
                 if success and done:
                     try:
                         done(result)

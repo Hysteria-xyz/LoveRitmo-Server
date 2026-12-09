@@ -23,7 +23,10 @@ El repositorio solo contiene código. No incluye el juego, la música, las imág
   - juego en pareja.
 - **Colgante del destino**: el cuestionario de afinidad.
 - **Amigo secreto**: medidor que se llena jugando en la misma sala y premio en oro.
-- **Modo local**: jugar solo en tu PC con bots, autoplay y HUD 16:9 experimental.
+- **Modo local**: jugar solo en tu PC con bots y autoplay.
+- **Pantalla y FPS** (pestaña de opciones del lanzador):
+  - Resoluciones 4:3 original, 16:9 (de 1280 × 720 a 4K), 16:10 y 21:9, con el HUD recolocado a lo ancho. Solo aparecen las que caben en tu monitor y este admite, porque en pantalla completa el juego no arranca con un modo que el monitor no tiene.
+  - FPS sin límite (el juego original ya no los limita) o sincronizados con el monitor (vsync), que consume menos. En ventana, Windows los limita a la frecuencia del monitor.
 
 El detalle de cada función, lo que falta y cómo administrar el servidor está en **[SERVIDOR.md](SERVIDOR.md)**.
 
@@ -75,7 +78,7 @@ Para abrir el servidor a Internet tienes que abrir los puertos 16101, 16102 y 16
 - **Funciones sin implementar**: correo del mensajero, bodas, anillos del sistema antiguo de parejas, objetos de pareja, eventos y algunos modos especiales. Además, la lista de salas y entrar en una sala todavía no tienen sus paquetes identificados.
 - **Sin probar entre dos personas**: el mensajero y las parejas se han probado con el juego real y con clientes simulados, no con dos personas jugando a la vez.
 - **Música**: solo se recupera el audio cuya cabecera puede reconstruirse con los recursos de tu instalación y que FFmpeg valida. Algunas canciones y el tutorial pueden no funcionar.
-- **Bots, autoplay y HUD**: los bots simulan puntuaciones sin todas las reglas, el autoplay no cubre todos los modos y el HUD 16:9 es experimental (4:3 por defecto).
+- **Bots, autoplay y HUD**: los bots simulan puntuaciones sin todas las reglas y el autoplay no cubre todos los modos. El HUD panorámico es experimental (4:3 por defecto): algún elemento puede quedar descolocado, sobre todo en 21:9.
 - **Errores de preparación**: se guardan en `evidence/setup-error.log`. Los diagnósticos exportados pueden contener nombres y rutas locales; revísalos antes de compartirlos.
 
 ## Publicar el código

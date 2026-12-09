@@ -9,25 +9,99 @@ import os
 from pathlib import Path
 import time
 
-SIZES = {'original': (1024, 768), '720p': (1280, 720), '1080p': (1920, 1080)}
+# El HUD se coloca respecto al ancho logico (ancho * 768 / alto): sirve para cualquier pantalla
+# mas ancha que 4:3, desde 16:10 hasta 21:9.
+SIZES = {'original': (1024, 768),
+         '720p': (1280, 720), '768p': (1366, 768), '900p': (1600, 900), '1080p': (1920, 1080),
+         '1440p': (2560, 1440), '2160p': (3840, 2160),
+         '800p-16x10': (1280, 800), '900p-16x10': (1440, 900), '1050p-16x10': (1680, 1050),
+         '1200p-16x10': (1920, 1200), '1600p-16x10': (2560, 1600),
+         '1080p-21x9': (2560, 1080), '1440p-21x9': (3440, 1440)}
+WIDE = tuple(key for key in SIZES if key != 'original')
+# El juego no tiene limitador propio y apaga la sincronizacion vertical al crear el dispositivo
+# (PresentationInterval = IMMEDIATE): 'libre' es su comportamiento original; 'vsync' lo limita al monitor.
+FPS_MODES = ('libre', 'vsync')
+
+
+def screen_size():
+    """Pixeles reales de la pantalla principal (sin el escalado de Windows); None si no se sabe."""
+    if os.name != 'nt':
+        return None
+    try:
+        user = ctypes.WinDLL('user32'); gdi = ctypes.WinDLL('gdi32')
+        user.GetDC.restype = wintypes.HDC
+        user.GetDC.argtypes = [wintypes.HWND]
+        user.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
+        gdi.GetDeviceCaps.argtypes = [wintypes.HDC, ctypes.c_int]
+        hdc = user.GetDC(None)
+        try:
+            size = gdi.GetDeviceCaps(hdc, 118), gdi.GetDeviceCaps(hdc, 117)   # DESKTOPHORZRES, DESKTOPVERTRES
+        finally:
+            user.ReleaseDC(None, hdc)
+        return size if all(size) else None
+    except (OSError, AttributeError):
+        return None
+
+
+class _DevMode(ctypes.Structure):
+    _fields_ = [('name', wintypes.WCHAR * 32), ('spec', wintypes.WORD), ('driver', wintypes.WORD),
+                ('size', wintypes.WORD), ('extra', wintypes.WORD), ('fields', wintypes.DWORD),
+                ('union', ctypes.c_byte * 16), ('color', ctypes.c_short), ('duplex', ctypes.c_short),
+                ('y_resolution', ctypes.c_short), ('tt_option', ctypes.c_short), ('collate', ctypes.c_short),
+                ('form', wintypes.WCHAR * 32), ('log_pixels', wintypes.WORD), ('bits', wintypes.DWORD),
+                ('width', wintypes.DWORD), ('height', wintypes.DWORD), ('flags', wintypes.DWORD),
+                ('frequency', wintypes.DWORD), ('rest', ctypes.c_byte * 32)]
+
+
+def display_modes():
+    """Modos de 32 bits que admite el monitor principal; None si no se sabe."""
+    if os.name != 'nt':
+        return None
+    try:
+        enum = ctypes.WinDLL('user32').EnumDisplaySettingsW
+        enum.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(_DevMode)]
+        modes, index, mode = set(), 0, _DevMode()
+        mode.size = ctypes.sizeof(_DevMode)
+        while index < 4096 and enum(None, index, ctypes.byref(mode)):
+            if mode.bits == 32:
+                modes.add((mode.width, mode.height))
+            index += 1
+        return modes or None
+    except (OSError, AttributeError):
+        return None
+
+
+def fits_screen(resolution, screen=None, modes=None):
+    """La resolucion tiene que caber en la pantalla y ser un modo del monitor: si el juego se pone
+    en pantalla completa, Direct3D no puede crear el dispositivo con un tamano que el monitor no admite."""
+    width, height = SIZES[resolution]
+    screen = screen or screen_size()
+    if screen is not None and (width > screen[0] or height > screen[1]):
+        return False
+    modes = modes if modes is not None else display_modes()
+    return modes is None or (width, height) in modes
 
 
 def load_settings(base):
     try:
         value = json.loads((Path(base)/'data/display.json').read_text(encoding='utf-8'))
         resolution = value.get('resolution', 'original')
+        fps = value.get('fps', 'libre')
     except (OSError, ValueError, AttributeError):
-        resolution = 'original'
-    return {'resolution': resolution if resolution in SIZES else 'original'}
+        resolution, fps = 'original', 'libre'
+    return {'resolution': resolution if resolution in SIZES else 'original', 'fps': fps if fps in FPS_MODES else 'libre'}
 
 
-def save_settings(base, resolution):
+def save_settings(base, resolution, fps=None):
     if resolution not in SIZES:
         raise ValueError('Resolución no admitida')
+    fps = fps or load_settings(base)['fps']
+    if fps not in FPS_MODES:
+        raise ValueError('Modo de FPS no admitido')
     path = Path(base)/'data/display.json'
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix('.tmp')
-    temporary.write_text(json.dumps({'resolution': resolution}, indent=2), encoding='utf-8')
+    temporary.write_text(json.dumps({'resolution': resolution, 'fps': fps}, indent=2), encoding='utf-8')
     os.replace(temporary, path)
 
 

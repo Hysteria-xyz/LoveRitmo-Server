@@ -22,4 +22,30 @@ class DistributionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, patch.object(first_run,"BASE",Path(d)):
             self.assertFalse(first_run.ready())
 
+class DisplayTests(unittest.TestCase):
+    def test_every_resolution_has_a_launcher_entry_and_a_valid_shape(self):
+        from cliente.display_adapter import SIZES, WIDE
+        from cliente.launcher_app import RESOLUTIONS
+        self.assertEqual(set(RESOLUTIONS.values()), set(SIZES))
+        for key in WIDE:
+            width, height = SIZES[key]
+            self.assertTrue(width * 3 > height * 4 and width * 5 <= height * 12, key)
+
+    def test_screen_and_monitor_modes_limit_the_choices(self):
+        from cliente.display_adapter import fits_screen
+        modes = {(1920, 1080), (1600, 900), (1280, 720)}
+        self.assertTrue(fits_screen("900p", (1920, 1080), modes))
+        self.assertFalse(fits_screen("1440p", (1920, 1080), modes))       # mayor que la pantalla
+        self.assertFalse(fits_screen("1050p-16x10", (1920, 1080), modes))  # el monitor no tiene ese modo
+
+    def test_settings_keep_fps_when_only_the_resolution_changes(self):
+        from cliente.display_adapter import save_settings, load_settings
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(load_settings(d), {"resolution": "original", "fps": "libre"})
+            save_settings(d, "900p", "vsync")
+            save_settings(d, "1080p")
+            self.assertEqual(load_settings(d), {"resolution": "1080p", "fps": "vsync"})
+            with self.assertRaises(ValueError):
+                save_settings(d, "900p", "turbo")
+
 if __name__ == "__main__": unittest.main()

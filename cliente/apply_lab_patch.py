@@ -11,7 +11,12 @@ import pefile
 ORIGINAL_SHA256 = "c9d6f39b0cd6d41cafea6f6cac479cdd3bc38b706c915c68a2adfa165e788803"
 
 
-def patch(original, destination, resolution=None, server_ip="127.0.0.1"):
+VSYNC_ADDRESS = 0x0096bd8a
+VSYNC_BEFORE = bytes.fromhex("c7464400000080")   # mov dword [esi+0x44], D3DPRESENT_INTERVAL_IMMEDIATE
+VSYNC_AFTER = bytes.fromhex("c7464401000000")    # mov dword [esi+0x44], D3DPRESENT_INTERVAL_ONE
+
+
+def patch(original, destination, resolution=None, server_ip="127.0.0.1", fps=None):
     import ipaddress
     server_ip = str(ipaddress.IPv4Address(server_ip))
     original = original.resolve(strict=True)
@@ -40,14 +45,26 @@ def patch(original, destination, resolution=None, server_ip="127.0.0.1"):
         local = (server_ip.encode("utf-16le") + b"\0\0").ljust(len(pattern), b"\0")
         output[position:position + len(pattern)] = local
         changes.append({"file_offset": position, "before": pattern.hex(), "after": local.hex(), "meaning": f"Replace built-in default endpoint with {server_ip}, preserving byte length"})
-    from cliente.display_adapter import load_settings, SIZES
+    from cliente.display_adapter import load_settings, SIZES, WIDE, FPS_MODES
     from cliente.hud_wide_patch import install
-    resolution = resolution or load_settings(Path(__file__).resolve().parents[1])['resolution']
+    settings = load_settings(Path(__file__).resolve().parents[1])
+    resolution = resolution or settings['resolution']
+    fps = fps or settings['fps']
     if resolution not in SIZES:
         raise ValueError('Resolucion no admitida')
+    if fps not in FPS_MODES:
+        raise ValueError('Modo de FPS no admitido')
+    if fps == 'vsync':
+        offset = image.get_offset_from_rva(VSYNC_ADDRESS - image.OPTIONAL_HEADER.ImageBase)
+        if data[offset:offset + len(VSYNC_BEFORE)] != VSYNC_BEFORE:
+            raise ValueError("Present-interval instruction does not match")
+        output[offset:offset + len(VSYNC_AFTER)] = VSYNC_AFTER
+        changes.append({"address": hex(VSYNC_ADDRESS), "file_offset": offset, "before": VSYNC_BEFORE.hex(), "after": VSYNC_AFTER.hex(), "meaning": "Device settings: PresentationInterval ONE (vsync) instead of IMMEDIATE"})
     base_output = bytes(output)
     variants = {'original': (base_output, {'resolution_key':'original','resolution':[1024,768],'layout':'original'})}
-    for key in ('720p','1080p'):
+    for key in WIDE:
+        if key != resolution and key not in ('720p', '1080p'):
+            continue   # solo se construye la elegida (y las de siempre, para reconocer copias anteriores)
         wide, details = install(base_output,SIZES[key])
         details['resolution_key']=key
         variants[key]=(wide,details)
@@ -81,6 +98,7 @@ def patch(original, destination, resolution=None, server_ip="127.0.0.1"):
         destination.write_bytes(output)
     manifest = {"original": str(original), "destination": str(destination), "original_sha256": ORIGINAL_SHA256, "patched_sha256": fingerprint, "changes": changes, "limits": ["Laboratory-only copy. Original executable bytes are unchanged.", "Only the existing login mode and built-in default server addresses are changed.", "This does not implement character data, lobby, rooms, gameplay or anti-cheat functionality.", "Resources remain local and retain their original formats."]}
     manifest['display'] = display
+    manifest['fps'] = fps
     manifest['server_ip'] = server_ip
     manifest['limits'][1] = 'Local login/endpoints plus selected, reversible display profile.'
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")

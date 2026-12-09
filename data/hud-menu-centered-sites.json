@@ -73,14 +73,14 @@
     "address": 5300082,
     "before": "d905ec48ae00",
     "value": -635.0,
-    "anchor": "center",
-    "description": "Channel composition root: offscreen constructor and transition retain animation distance; center actual 616-wide panel (reference left204), preserve animation distance"
+    "anchor": "left",
+    "description": "Channel composition root: offscreen constructor and transition. Anchored left so the 616-wide panel (right edge -19) stays fully offscreen at any width; centering it left 83-152 logical px visible."
   },
   {
     "address": 5298803,
     "before": "d905ec48ae00",
     "value": -635.0,
-    "anchor": "center",
-    "description": "Channel composition root: offscreen constructor and transition retain animation distance; center actual 616-wide panel (reference left204), preserve animation distance"
+    "anchor": "left",
+    "description": "Channel composition root: offscreen constructor and transition. Anchored left so the 616-wide panel (right edge -19) stays fully offscreen at any width; centering it left 83-152 logical px visible."
   }
 ]
