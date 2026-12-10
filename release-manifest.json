@@ -7,10 +7,10 @@
     "Conectar_a_Servidor.bat": "2b0c53bbcc3851e2de3529b0d44a6483be864ea219a18687d86e9be611e192b5",
     "Conectar_con_Cuenta_Enenos.bat": "f1768fab481eae106c92607781f97070a28c6e1bb8070b5c507d6a33616258e8",
     "Crear_Cuenta.bat": "3b7b8fe23c87c8df3b73a54432af8f7e28c14e22e0018efcfa940b37f0fc586c",
-    "HECHO.md": "8f25c77c55603c1101672e2e04209e439bc67331e00508cc284657950ac79b63",
+    "HECHO.md": "5a8a0d9d10e52919788c6a70db39db20a62f6693a9c568bcdd571f9bb0926fd1",
     "Iniciar_Servidor.bat": "5527731b70d1ed96a3aa593bca038e88e4ea4154f4bd49b3ae22185658110298",
     "Launcher.bat": "52ba46f31ca87c13f401b8136f278af6efc2afd94dd3700c335f07c7869dd8ed",
-    "PENDIENTES.md": "e3a18d33ddbbacde7ebf331957c99f0c8ec0cb3ac8be138b23c8b1f8481e7970",
+    "PENDIENTES.md": "01850528a682b3f9981328267460d897843536091277de51f58df782ffeb4ad5",
     "README.md": "6d3eeadab308c39e73e0aceaaef701499ef6398339dce7665fa25e5306e693fe",
     "SERVIDOR.md": "d30cd3352418997ccd4feaf1b9f72e277630bf8e2b251160c9af4ce538583e59",
     "VALIDACION.json": "78d705f9b882b49b9982f7a53614b893cf7f8e640c29d606f1cff627129ff9c8",
@@ -62,7 +62,7 @@
     "herramientas/make_report.py": "220831a885811d53cf48388b635c5d90c9bd3e7cd984202e6321a9bbe13d8c39",
     "pruebas/__init__.py": "2ead6527806dfb2772af5dc8ca329f0d11c40386f22e9963e82c5b3a3221a18e",
     "pruebas/test_distribution.py": "a2c1a21dd032cb69587557798103c864b5e0797d59a714e229cbb32407e05b2e",
-    "pruebas/test_private_server.py": "86b03476ce9a3424d56ff43776a6029c14c3373326c5713b1034565551d501e7",
+    "pruebas/test_private_server.py": "1220091ac706ed7a6196ef2a3daa26c791bf8e597062110baccddea6797f0734",
     "requirements.txt": "ac19cd45d9dbb7d2e01ceb794be93616a9a12e6443c34003f500816f452ba913",
     "server.example.json": "77a96482c8154d80549bb94b67a5b0dc20c39917269400d78354ea944e933b9f",
     "servidor/__init__.py": "440eafe4bfffc2994f62d16adc6246dc2fc859736e9aab21c83acb6f12d4f914",
@@ -98,7 +98,7 @@
     "servidor/login/bkg_http.py": "54e04db48568588e9d45c6bcc14c181b4e5c418a93135a0b616e153aca82e59d",
     "servidor/login/enenos_canje.py": "5c39149cd3e1679bf4f0e1d09c20c7753209284abc7a17fade38c60e5469e7ef",
     "servidor/login/enenos_pass.py": "b263d6bd726c4a4a42a360b75f038d976c20b9cb7e25d690e39fb7801bfc2547",
-    "servidor/main.py": "142ec3fb4da025a1ffb3c502814557ed528375d7993f22bae612c12aa16c0c47",
+    "servidor/main.py": "bc1f131d12bcab6c9d8a25a5829d1f94e8b7cb2ba9964d7299a15fcd0c9d2b8e",
     "servidor/packet_contracts.json": "a17f95225bd5c67ef51c0ca5e332327413c5518e725a311b8d9d2b5c011ad984"
   }
 }

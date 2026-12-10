@@ -383,7 +383,8 @@ class LobbyTests(ServerTestCase):
         self.events = []
         self.server.event = lambda kind, **fields: self.events.append({"event": kind, **fields})
         # Avisos sin respuesta: el servidor no contesta y no los registra como pendientes.
-        for identifier, body in ((555, bytes(131)), (183, b""), (774, b"\x01"), (1500, b"\x01"), (292, b"\x05")):
+        # 225: nota de la cancion al terminar (2 = ni All Wow ni All Combo, 0x11 = juicio medio).
+        for identifier, body in ((555, bytes(131)), (183, b""), (774, b"\x01"), (1500, b"\x01"), (292, b"\x05"), (225, b"\x02\x11"), (225, b"\x01\x00")):
             await game.send(identifier, body)
         # Ping del lobby: cinco rondas de 749 -> 750 con latencia 0.
         for _ in range(5):
@@ -397,6 +398,8 @@ class LobbyTests(ServerTestCase):
         await asyncio.sleep(0.2)
         pending = [e for e in self.events if e.get("event") == "unimplemented"]
         self.assertEqual(pending, [])
+        grades = [(e["grade"], e["spacebar"]) for e in self.events if e.get("event") == "song_grade"]
+        self.assertEqual(grades, [("none", 0x11), ("all_wow", 0)])
         game.close()
 
     async def test_whisper_flood_is_muted(self):

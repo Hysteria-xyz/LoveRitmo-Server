@@ -1,6 +1,6 @@
 # Lo que falta
 
-Estado a 9 de diciembre de 2026, después del commit `8fa8e87`.
+Estado a 10 de diciembre de 2026.
 
 ## 1. Hecho pero sin probar en el juego
 
@@ -31,13 +31,12 @@ Son los que aparecen como `unimplemented` en los registros de hoy, después de l
 | Paquete | Qué es | Veces | Última vez |
 |---|---|---:|---|
 | 2024 `CS_REQ_MONSTERHUNT` | Evento de caza de monstruos | 25 | 14:01 |
-| 225 `CS_REQ_ALLWOWCOMBO` | Combo «Wow» de toda la sala al jugar | 8 | 19:33 |
 | 2011 `CS_REQ_VEHICLES` | Vehículos | 3 | 22:27 |
 | 98 `CS_DESC_EVENT` | Descripción de eventos | 1 | 21:53 |
 | 2034 `CS_REQ_FLOWERGARDEN` | Jardín de flores | 1 | 20:29 |
 | 2038 `CS_REQ_HANDGRIP` | Ir de la mano | 1 | 19:33 |
 
-El 225 es el que más se nota, porque sale en las partidas.
+El 225 `CS_REQ_ALLWOWCOMBO` ya está resuelto (10 de diciembre): ver [HECHO.md](HECHO.md).
 
 ## 4. Otras cosas del juego
 

@@ -1,6 +1,6 @@
 # Lo que ya funciona
 
-Estado a 9 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENTES.md) y los detalles técnicos en [SERVIDOR.md](SERVIDOR.md).
+Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENTES.md) y los detalles técnicos en [SERVIDOR.md](SERVIDOR.md).
 
 **Probado con el juego** quiere decir que se comprobó con el cliente real. Las 90 pruebas automáticas cubren todo lo de esta lista.
 
@@ -81,7 +81,8 @@ Estado a 9 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENTE
   - modos por equipos, y quien entra va al equipo con menos gente;
   - no se puede cambiar de canción mientras alguien sigue tocando;
   - los resultados esperan a quien sigue jugando;
-  - una partida abandonada no bloquea la sala.
+  - una partida abandonada no bloquea la sala;
+  - la nota de cada jugador al terminar la canción (225): «All Wow», «All Combo» o ninguna, y el juicio medio de la barra espaciadora. El juego no espera respuesta; el servidor la guarda en el registro como `song_grade`.
 - **Experiencia y Beat por canción**, guardados en el personaje y con subida de nivel. *Probado con el juego.*
 
 ## 5. Tienda e inventario

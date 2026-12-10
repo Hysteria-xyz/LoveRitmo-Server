@@ -41,6 +41,11 @@ from servidor.juego import invites
 
 # Corazones (226 -> 227), datos de un jugador (237 -> 238) y anillos de la tienda (239 -> 240).
 CS_REQ_SENDHEART, SC_ANS_SENDHEART = 226, 227
+# Nota de la cancion al terminar (225, sin respuesta). Lo envia la pantalla de resultados
+# (0x0072c7ec): [tipo][valor], con tipo 1 "All Wow", 0 "All Combo" y 2 ninguno; el valor
+# es el juicio medio de la barra espaciadora. El cliente no espera nada del servidor.
+CS_REQ_ALLWOWCOMBO = 225
+ALLWOW_GRADES = {1: "all_wow", 0: "all_combo", 2: "none"}
 CS_REQ_USERINFO = 237
 CS_REQ_MAKECOUPLE, SC_ANS_MAKECOUPLE = 239, 240
 from servidor.juego import rooms
@@ -869,6 +874,8 @@ class LabServer:
                     # Juego en pareja: cada nota se reenvia a toda la sala con el puesto de quien la toco.
                     room.note_activity(seat.slot)
                     await room.deliver(room.seats.values(), [(couple.SC_BROADCAST_COUPLEJUDGEMENT, couple.encode_judgement_relay(seat.slot, body))])
+                elif identifier == CS_REQ_ALLWOWCOMBO and logged_in and len(body) == 2 and body[0] in ALLWOW_GRADES:
+                    event("song_grade", account_id=account, grade=ALLWOW_GRADES[body[0]], spacebar=body[1], in_room=in_room)
                 elif identifier == 2009 and room is not None and logged_in and len(body) == 11 and body[:8] == bytes((1, 0, 0, 0, 1, 0, 0, 0)):
                     # Vestidor de la sala: [1][1][3 bytes]. El receptor de 2010 (0x0054583c, selector 1)
                     # lee lo mismo y marca el estado (3 o 4 en el ultimo byte). Sin respuesta la sala se
