@@ -23,6 +23,14 @@ SC_JOIN_ROOM_RESULT = 29
 SC_BROADCAST_LEAVE_ROOM = 35
 # 36 CS_TOGGLE_PLAYER_WATCHER (cuerpo vacio, 0x0053ca3e) -> 37 de 5 bytes.
 CS_TOGGLE_PLAYER_WATCHER, SC_TOGGLE_PLAYER_WATCHER = 36, 37
+# 108 <puesto, grupo> del dueño (OnWaitingRoomPlayerPopup_KickOut, 0x00532c50). Al expulsado, 31 con 02:
+# "Usted fue expulsado de la sala de espera." (0x0053cd59); nunca su propio 35 (lo lee sin comprobar nulo).
+CS_REQ_BAN, SC_LEAVE_ROOM, LEAVE_KICKED = 108, 31, 2
+# Emocion de dos: 58 <B, emocion> de A -> 59 <A, emocion> a B -> 60 <A, respuesta, emocion> de B ->
+# 61 <resultado, B, emocion> a A; con 1, A manda el 66 y llega a toda la sala como 67 (0x00541xxx).
+CS_DUAL_EMOTION, SC_DUAL_EMOTION_ASK, CS_DUAL_EMOTION_ANSWER, SC_DUAL_EMOTION_RESULT = 58, 59, 60, 61
+CS_MULTI_EMOTION, SC_MULTI_EMOTION = 66, 67
+EMOTION_NOT_FOUND, EMOTION_WATCHER = 3, 4
 CS_ROOMLIST_LISTEN = 91
 CS_ROOMLIST_STOP = 92
 SC_ROOMLIST_STOP = 93
@@ -113,6 +121,10 @@ class Room:
         self.seats = {0: owner}
         # Espectadores (grupo 1), puestos 0..7 propios: reciben todo lo de la sala pero no juegan.
         self.watchers = {}
+        # Cuentas expulsadas por el dueño: no pueden volver a esta sala.
+        self.banned = set()
+        # Emociones de dos pendientes: cuenta de B -> (cuenta de A, emocion).
+        self.emotions = {}
         # Puestos cerrados: los que pasan de la capacidad, y los que cierre el dueño.
         self.closed = set(range(session.CAPACITY, LIST_SLOTS))
         self.master = 0
@@ -277,6 +289,8 @@ class Room:
             raise JoinRefused("ya_esta_en_la_sala")
         if self.session.started:
             raise JoinRefused("partida_en_curso", JOIN_PLAYING)
+        if seat.account in self.banned:
+            raise JoinRefused("expulsado", JOIN_ERROR)
         if self.has_password() and bytes(password) != bytes(self.session.password):
             raise JoinRefused("contrasena_incorrecta", JOIN_PASSWORD)
         slot = self.open_slot()
@@ -374,6 +388,10 @@ class Room:
             return await self.handle_watcher(seat, identifier, body)
         if identifier == CS_TOGGLE_PLAYER_WATCHER and not body:
             return await self.toggle_watcher(seat, seat)
+        if identifier == CS_REQ_BAN and len(body) == 2:
+            return await self.kick(seat, body[0], body[1])
+        if identifier in (CS_DUAL_EMOTION, CS_DUAL_EMOTION_ANSWER, CS_MULTI_EMOTION):
+            return await self.dual_emotion(seat, identifier, body)
         if identifier == 80 and not body:
             await self.finish_request(seat)
             return True
@@ -472,6 +490,51 @@ class Room:
                 await self.charge(slot, 0, hearts)
         return True
 
+    # --- expulsar y emociones de dos -----------------------------------------------------------
+    async def kick(self, seat, slot, group):
+        """108 del dueño en la sala de espera: el expulsado recibe 31 <02> y vuelve a la lista de salas;
+        los demas, 35 y 88 como en una salida normal. No puede volver a entrar."""
+        target = {0: self.seats, 1: self.watchers}.get(group, {}).get(slot)
+        if seat.slot != self.master or seat.group != 0 or self.session.started or target is None or target is seat:
+            self.event("room_request_rejected", room_id=self.id, identifier=CS_REQ_BAN, detail="expulsion_no_valida")
+            return False
+        self.banned.add(target.account)
+        packets = self.leave(target.account)
+        await self.deliver([target], [(SC_LEAVE_ROOM, bytes((LEAVE_KICKED,)))])
+        await self.deliver(self.members(), packets)
+        self.event("room_kicked", room_id=self.id, account_id=target.account)
+        if self.on_change is not None:
+            await self.on_change(self)
+        return True
+
+    async def dual_emotion(self, seat, identifier, body):
+        if identifier == CS_DUAL_EMOTION and len(body) == 8:
+            other, emotion = struct.unpack("<II", body)
+            target = self.seat_of(other)
+            if target is None or target is seat:
+                await self.deliver([seat], [(SC_DUAL_EMOTION_RESULT, struct.pack("<BII", EMOTION_NOT_FOUND, other, emotion))])
+            elif seat.group or target.group:
+                await self.deliver([seat], [(SC_DUAL_EMOTION_RESULT, struct.pack("<BII", EMOTION_WATCHER, other, emotion))])
+            else:
+                self.emotions[other] = (seat.account, emotion)
+                await self.deliver([target], [(SC_DUAL_EMOTION_ASK, struct.pack("<II", seat.account, emotion))])
+            return True
+        if identifier == CS_DUAL_EMOTION_ANSWER and len(body) == 9:
+            asker, answer, emotion = struct.unpack("<IBI", body)
+            source = self.seat_of(asker)
+            # El 61 con 1 o 2 busca a B sin comprobar nulo: solo si los dos siguen y la peticion existe.
+            if self.emotions.pop(seat.account, None) != (asker, emotion) or source is None:
+                return False
+            await self.deliver([source], [(SC_DUAL_EMOTION_RESULT, struct.pack("<BII", answer, seat.account, emotion))])
+            return True
+        if identifier == CS_MULTI_EMOTION and len(body) == 45 and body[4] == 2:
+            accounts = struct.unpack_from("<I16xI", body, 5)
+            if accounts[0] != seat.account or any(self.seat_of(a) is None for a in accounts):
+                return False
+            await self.deliver(self.members(), [(SC_MULTI_EMOTION, bytes(body))])
+            return True
+        return False
+
     # --- espectadores -------------------------------------------------------------------------
     async def handle_watcher(self, seat, identifier, body):
         """Lo poco que hace un espectador: charlar, moverse por la sala, volver a jugar y cargar la partida."""
@@ -487,6 +550,10 @@ class Room:
         replies = {49: (50, 20), 56: (57, 12), 159: (160, 1)}
         if identifier in replies and len(body) == replies[identifier][1]:
             await self.deliver(self.members(), [(replies[identifier][0], bytes((1, seat.slot)) + bytes(body))])
+            return True
+        if identifier == CS_DUAL_EMOTION and len(body) == 8:
+            # Un espectador no hace emociones de dos (texto 541).
+            await self.deliver([seat], [(SC_DUAL_EMOTION_RESULT, struct.pack("<BII", EMOTION_WATCHER, *struct.unpack("<II", body)))])
             return True
         if identifier == 80 and not body:
             # Fin de cancion de quien solo miraba: los resultados dependen de los jugadores.

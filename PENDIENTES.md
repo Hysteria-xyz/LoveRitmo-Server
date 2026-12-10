@@ -40,7 +40,8 @@ Ya no queda ninguno de los que salían como `unimplemented` en los registros. Lo
 - [ ] **Salas de 8 plazas**: probar en el juego una sala con 7 u 8 jugadores (antes eran 6) y una Fiesta de parejas con 4 parejas.
 - [ ] **Correo y regalos**: probar en el juego una carta, un regalo de la tienda, enviar corazones, un deseo y «recibir todo» del buzón.
 - [ ] **Espectadores**: probar en el juego pasar a mirar y volver, una partida con espectadores y el chat de un espectador (el grupo del 48 no está comprobado en el cliente).
-- [ ] **Premio del amigo secreto** al llegar al nivel 5.
+- [ ] **Premio del amigo secreto**: probar en el juego que llega el correo y se recoge el accesorio.
+- [ ] **Expulsar, emociones de dos, ropa nueva en la sala, vender objetos y ranking**: probarlos en el juego.
 - [ ] **Música:** canciones que faltan en el catálogo. El 157 se queda sin respuesta (`musicdata_unavailable`).
 
 ## 5. Funciones que aún no se han tocado
@@ -48,10 +49,6 @@ Ya no queda ninguno de los que salían como `unimplemented` en los registros. Lo
 El juego no las ha mandado en ninguna prueba. Se harán cuando se prueben esas partes.
 
 - **Clanes:** 406–495, 2036.
-- **Ranking:** 173, 233, 235, 285.
-- **MyRoom y tablón:** 102, 306, 308, 311, 312.
-- **Lista de deseos:** 123, 125, 126.
-- **Vender objetos:** 198. **Comprar partes:** 106.
 - **Modos de juego:**
   - batalla: 113, 115, 118;
   - bomba: 149–153;
@@ -65,25 +62,17 @@ El juego no las ha mandado en ninguna prueba. Se harán cuando se prueben esas p
   - combinación: 2015;
   - historia de Fam: 2083.
 - **Mensajería:**
-  - notas: 523;
   - opciones: 525;
   - bloquear: 534;
   - gritar: 539 y 560;
   - renombrar: 556;
   - visitar: 562.
-- **Sala:**
-  - ponerse de pie: 51 y 53;
-  - emoción doble y múltiple: 58 y 66;
-  - cambiar ropa: 82;
-  - expulsar: 108;
-  - saltar: 2004.
+- **Sala:** caja de la suerte (2004/2005, solo si el servidor la hace aparecer).
 - **Otros:**
-  - cerrar sesión: 610;
-  - mapa: 759;
-  - tutorial: 194;
   - XIGNCODE y GameGuard: 167 y 267;
-  - medidor de tiempo: 2018;
-  - aviso de objetos: 2081.
+  - aviso de objetos raros en el chat: 2081 → 2082.
+
+No existen en este juego (no tienen ni envío ni receptor): ponerse de pie (51/53), cambiar ropa 82, MyRoom y tablón (102, 300–317), ranking 173, lista de deseos (123–126; los deseos van por correo), comprar partes 106, cerrar sesión 610, mapa 759, tutorial 194, notas del mensajero 523 y 140/141 del correo.
 
 ## 6. Preparar la alfa
 

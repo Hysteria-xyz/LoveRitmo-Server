@@ -2,7 +2,7 @@
 
 Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENTES.md) y los detalles técnicos en [SERVIDOR.md](SERVIDOR.md).
 
-**Probado con el juego** quiere decir que se comprobó con el cliente real. Las 130 pruebas automáticas cubren todo lo de esta lista.
+**Probado con el juego** quiere decir que se comprobó con el cliente real. Las 136 pruebas automáticas cubren todo lo de esta lista.
 
 ## 1. Cuentas y login
 
@@ -65,8 +65,11 @@ Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENT
 - **Crear sala, entrar y salir** (27 → 29, 35), con dueño y traspaso cuando el dueño sale. *Probado con el juego.*
 - **Hasta 8 jugadores** por sala (4 parejas en los modos de pareja).
 - **Espectadores**: hasta 8 por sala. Se entra a mirar cuando no quedan puestos de jugador, o se cambia con el botón de la sala (o el dueño mueve a alguien); ven la partida y los resultados sin jugar.
-- **Puestos abiertos y cerrados:** del 1 al 6 abiertos, el 7 y el 8 cerrados. El dueño puede abrir y cerrar los vacíos (87/88). *Probado con el juego.*
+- **Puestos abiertos y cerrados:** los 8 abiertos al crear la sala. El dueño puede abrir y cerrar los vacíos (87/88). *Probado con el juego.*
 - **Nombrar master** desde el menú del jugador (175 → 86). *Probado con el juego.*
+- **Expulsar** desde el menú del dueño (108): al expulsado le sale «Usted fue expulsado» y no puede volver a esa sala.
+- **Emociones de dos** (58–61, 66/67): pedirla a otro jugador, aceptar o rechazar, y la animación para toda la sala.
+- **Ropa nueva en la sala:** al guardar un conjunto, los demás lo ven (83).
 - **Invitar a sala:**
   - lista de quién está en el lobby (131 → 132);
   - invitación, aceptar o rechazar (544–549);
@@ -133,12 +136,13 @@ Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENT
 ## 8. Amigo secreto
 
 - Pareja asignada al azar entre personajes sin pareja (292/293).
-- Medidor con puntos por partida jugada en la misma sala, y premio. Ahora se paga en oro.
+- Medidor con puntos por partida jugada en la misma sala, y premio por correo: oro en los niveles 1 a 4 y, en el 5, el accesorio FootHold elegido (chico o chica), por un mes.
+- **Ranking** (231–236, 285/286): nivel, popular (por amigos), pareja y boda, con páginas y búsqueda por nombre. Fam vacío (no hay Fam).
 
 ## 9. Repositorio
 
 - **Carpetas ordenadas:** `servidor/`, `cliente/`, `herramientas/` y `pruebas/`.
 - **Manifiesto de versión y auditoría:** el paquete no incluye el juego, la música ni datos de jugadores.
 - **Comprobación en GitHub** sin conversión de finales de línea.
-- **130 pruebas automáticas** con varios clientes simulados a la vez. Ya no fallan con el PC cargado: esperan a que llegue cada respuesta en vez de un tiempo fijo.
+- **136 pruebas automáticas** con varios clientes simulados a la vez. Ya no fallan con el PC cargado: esperan a que llegue cada respuesta en vez de un tiempo fijo.
 - **Copias de seguridad** de las bases de personajes y cuentas al arrancar, cada hora y al cerrar el servidor, con las 48 últimas.

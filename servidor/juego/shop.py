@@ -134,6 +134,44 @@ def buy(store,prices,body,account=1,now=None):
     balances=tuple(profile[k] for k in ('beat','cash','bonus_cash','hearts','points'))
     return encode_reply(OK,uid,sn,balances,kind=kind,duration=duration,expires=expires,purchased=now),dict(request,result='comprado',uid=uid,name=entry['name'],price=price,currency=field,avatar_class=entry['avatar_class'],expires=expires,balance=profile[field])
 
+CS_ITEM_SELL, SC_ITEM_SELL = 198, 199
+
+def sell_price(entry):
+    """Lo que muestra el dialogo de venta (texto 332, 0x00487bbe): sobre el precio permanente de la tabla,
+    un cuarto si es en Beat y x8 si es en Cash."""
+    price=entry['prices'][3]
+    return price//4 if entry['currency']=='GMoney' else price*8 if entry['currency']=='Cash' else price
+
+def equipped_uids(store,kind,account):
+    if kind==1:return set(store.equipped(account) or [])
+    row=store.connection.execute('SELECT fullset_uid,accessories FROM character_equipment_extra WHERE account=?',(account,)).fetchone()
+    if not row:return set()
+    return {row[0]} if kind==9 else set(struct.unpack(f'<{len(row[1])//4}I',row[1]))
+
+def sell(store,prices,body,account=1,now=None):
+    """198 <u8 tipo, u32 uid> (ropa 1, accesorio 7, conjunto 9) -> 199 <u8 resultado, u8 tipo, u32 uid, u32 Beat>.
+    Siempre se responde: el 199 suelta el candado de venta del cliente (0x0046c635) y con resultado 1 el
+    cliente borra el objeto y pone el Beat el solo."""
+    now=int(time.time() if now is None else now)
+    kind,uid=struct.unpack('<BI',body)
+    beat=lambda:store.profile(account)['beat'] if store.get(account) is not None else 0
+    refused=lambda reason:((SC_ITEM_SELL,struct.pack('<BBII',0,kind,uid,beat())),dict(item_type=kind,uid=uid,result=reason))
+    if kind not in (1,7,9):return refused('tipo_no_vendible')
+    row=store.connection.execute('SELECT item_sn FROM character_shop_items WHERE uid=? AND account=? AND item_type=? AND (expires=0 OR expires>?)',(uid,account,kind,now)).fetchone()
+    if row is None:return refused('sin_objeto')
+    if uid in equipped_uids(store,kind,account):return refused('puesto')
+    rings=store.connection.execute("SELECT 1 FROM sqlite_master WHERE name='ring_couples'").fetchone()
+    if rings and store.connection.execute('SELECT 1 FROM ring_couples WHERE a_uid=? OR b_uid=?',(uid,uid)).fetchone():
+        return refused('anillo_de_pareja')
+    entry=prices.get(key(kind,row[0]))
+    if not entry:return refused('fuera_del_catalogo')
+    refund=sell_price(entry)
+    with store.connection:
+        store.connection.execute('DELETE FROM character_shop_items WHERE uid=? AND account=?',(uid,account))
+        store.connection.execute('INSERT OR IGNORE INTO character_settings(account) VALUES (?)',(account,))
+        store.connection.execute('UPDATE character_settings SET beat=MIN(2147483647,beat+?) WHERE account=?',(refund,account))
+    return (SC_ITEM_SELL,struct.pack('<BBII',1,kind,uid,beat())),dict(item_type=kind,uid=uid,item_sn=row[0],refund=refund,result='vendido')
+
 def explain(detail):return json.dumps(detail,ensure_ascii=False,sort_keys=True)
 
 def append_log(path,detail):

@@ -538,6 +538,20 @@ def encode_room_master(slot, flag, master_id, value=0):
     return struct.pack("<BBII", slot, flag, master_id, value)
 
 
+SC_SEND_CHANGEEQUIP = 83
+
+
+def encode_change_equip(player_id, name, appearance, whole_set=0xFFFFFFFF):
+    """83 a los demas de la sala tras guardar ropa (receptor 0x00544b77): u32 cuenta | 7 u32 (forma, cabeza,
+    cara, torso, pantalon, zapatos, conjunto; como el 34 en 105..129) | u32 0 | u8 0 | nombre[20] |
+    u8 cantidad de accesorios (0). Busca la cuenta sin comprobar nulo: solo a quien la tiene en su sala."""
+    from servidor.juego.avatar_inventory import avatar_body
+    _gender, form = avatar_body(appearance)
+    head, face, top, bottom, shoes = appearance
+    return (struct.pack("<I7IIB", player_id, form, head, face, top, bottom, shoes, whole_set, 0, 0)
+            + fixed_field(name, ROOM_NAME_SIZE) + b"\x00")
+
+
 def encode_room_player(player_id, name, appearance, slot=0, level=1, experience=0, group=0):
     """SC_BROADCAST_JOIN_ROOM (34), receptor 0x005438b5: un jugador por paquete.
 

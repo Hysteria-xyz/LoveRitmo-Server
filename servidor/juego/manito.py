@@ -21,9 +21,10 @@ este servidor (las originales no se conocen):
   - Al consultar tu propio diario por primera vez se te empareja, en secreto y de forma mutua, con
     otro jugador que tenga personaje y no tenga amigo secreto. Sin candidatos, el medidor sale vacio.
   - Cada partida terminada en la misma sala que tu amigo secreto suma POINTS_PER_GAME puntos.
-  - Con el medidor lleno, el boton entrega oro (beat) y sube de nivel; en el nivel 5 se reinicia el
-    medidor. El objeto elegido en el nivel 5 no se entrega: el paquete de regalo es desconocido, asi
-    que se paga en oro.
+  - Con el medidor lleno, el boton entrega el premio por correo (el aviso del cliente,
+    manito_success_popup.png, dice que lo revises) y sube de nivel; en el nivel 5 se reinicia el
+    medidor. Niveles 1-4: oro (beat) en un correo. Nivel 5: el accesorio FootHold elegido
+    (Manito_Reward.slk solo trae imagenes; ItemTable_Acc SN 1453-1462 chico, 1463-1472 chica), un mes.
 """
 import random
 import struct
@@ -43,6 +44,15 @@ def points_needed(level):
 
 def reward_beat(level):
     return 1000 * level
+
+
+# Nivel 5: accesorio (tipo 7) FootHold<eleccion>, con el SN del genero del personaje. Solo se vende por
+# dia, semana o mes (A|B|C): se entrega por un mes.
+REWARD_KIND, REWARD_DURATION = 7, 3
+
+
+def reward_sn(choice, female):
+    return (1462 if female else 1452) + choice
 
 
 class ManitoStore:

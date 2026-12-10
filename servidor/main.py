@@ -35,6 +35,7 @@ from servidor.juego.messenger import MessengerStore
 from servidor.juego import couple
 from servidor.juego import garden
 from servidor.juego import mail
+from servidor.juego import ranking
 from servidor.juego.couple import CoupleStore
 from servidor.juego import rings
 from servidor.juego.rings import RingStore
@@ -125,6 +126,7 @@ class LabServer:
         self.gardens = garden.GardenStore(self.characters, self.couples)
         self.mail = mail.MailStore(self.characters, self.messenger, self.item_prices)
         self.gardens.mail = self.mail
+        self.rankings = ranking.Rankings(self.characters, self.messenger)
         self.invites = invites.Invites()
         self.rooms.on_results = self.room_results
         self.rooms.wallet = self
@@ -646,6 +648,20 @@ class LabServer:
             with self.log.open("a", encoding="utf-8") as stream:
                 stream.write(line + "\n")
 
+    def manito_prize(self, account, level, choice, beat):
+        """Premio del amigo secreto por correo: el accesorio elegido en el nivel 5 y oro en los demas."""
+        title = b"Premio del amigo secreto"
+        if level == manito.MAX_LEVEL:
+            from servidor.juego.avatar_inventory import character_gender
+            try:
+                female = character_gender(self.characters.current_appearance(account)) == "Female"
+            except (OSError, ValueError, KeyError):
+                female = False
+            notice = self.mail.system_mail(account, title, b"", manito.REWARD_KIND, manito.reward_sn(choice, female), manito.REWARD_DURATION)
+        else:
+            notice = self.mail.system_mail(account, title, b"", mail.BEAT, beat, 0)
+        return notice
+
     def account_gender(self, account):
         from servidor.juego.avatar_inventory import avatar_body
         if self.characters.get(account) is not None:
@@ -822,6 +838,10 @@ class LabServer:
                         raise TimeoutError("Sin autenticar dentro del plazo")
                 identifier, body = await asyncio.wait_for(read_packet(reader, codec), wait)
                 last_received = identifier
+                if room is not None and room.seat_of(account) is None:
+                    # El dueño lo expulso (108): ya no esta en la sala aunque esta conexion no hiciera nada.
+                    room, seat, in_room = None, None, False
+                    self.lobby.set_in_room(account, False)
                 if rate is not None:
                     if logged_in:
                         timeout = self.config["idle_timeout_s"]
@@ -1097,11 +1117,12 @@ class LabServer:
                         self.manito.ensure_partner(account)
                     await send(manito.SC_GENERIC_MANITO, manito.encode_gauge(target, self.manito.gauge(target)))
                 elif identifier == manito.CS_GENERIC_MANITO and logged_in and len(body) == 2 and body[0] == manito.SEL_CLAIM:
+                    level = (self.manito.row(account) or (0, 0, 0))[1]
                     claimed = self.manito.claim(account, body[1])
                     await send(manito.SC_GENERIC_MANITO, manito.encode_claim(claimed and claimed[1]))
                     if claimed:
-                        event("manito_reward", account_id=account, beat=claimed[0], level=claimed[1][1])
-                        await send(*self.add_beat(account, claimed[0]))
+                        event("manito_reward", account_id=account, beat=claimed[0], level=level)
+                        await send(*self.manito_prize(account, level, body[1], claimed[0]))
                 elif identifier == couple.CS_SEND_COUPLEJUDGEMENT and room is not None and logged_in and len(body) == 13 and room.session.started and seat.group == 0:
                     # Juego en pareja: cada nota suma al total de quien la toco y al marcador de su
                     # pareja, y llega a toda la sala (tambien a quien la toco: su puntuacion sale del 148).
@@ -1139,6 +1160,11 @@ class LabServer:
                 elif identifier == garden.CS_ITEM_SELL and logged_in and len(body) == 5 and body[0] == garden.GARDEN_ITEM:
                     for packet in self.gardens.sell(account, body):
                         await send(*packet)
+                elif identifier == shop.CS_ITEM_SELL and logged_in and len(body) == 5:
+                    # Venta desde la papelera del inventario de la tienda.
+                    reply, detail = shop.sell(self.characters, self.item_prices, body, account)
+                    await send(*reply)
+                    event("item_sold", **detail)
                 elif identifier == CS_DESC_EVENT and logged_in and len(body) >= 2 and body[0] in (0, 1) and body[1] == len(body) - 2 <= 120:
                     # Linea de texto en el chat de los demas: emocion (tipo 0, con los nombres ya puestos) o
                     # felicitacion por un objeto raro (tipo 1). El 99 es u8 longitud | texto (0x0040cdd3) y
@@ -1157,7 +1183,7 @@ class LabServer:
                     await room.deliver(room.members(), [(2010, bytes(body))])
                 elif identifier == 47 and room is not None and logged_in and not self.lobby.allow_chat(account):
                     event("chat_rejected", detail="antispam", in_room=True)
-                elif room is not None and logged_in and (identifier in (186, 111, 134, 153, 161, 163, 165, 179, rooms.CS_REQ_MONSTERHUNT, 38, 68, 42, 70, 45, 49, 201, 159, 40, 89, 47, 72, 74, 80, 84, 56, 36, rooms.CS_REQ_SLOT, rooms.CS_REQ_MASTERPOWER) or (identifier == 749 and len(body) == 3 and body[0] == 2)):
+                elif room is not None and logged_in and (identifier in (186, 111, 134, 153, 161, 163, 165, 179, rooms.CS_REQ_MONSTERHUNT, rooms.CS_REQ_BAN, rooms.CS_DUAL_EMOTION, rooms.CS_DUAL_EMOTION_ANSWER, rooms.CS_MULTI_EMOTION, 38, 68, 42, 70, 45, 49, 201, 159, 40, 89, 47, 72, 74, 80, 84, 56, 36, rooms.CS_REQ_SLOT, rooms.CS_REQ_MASTERPOWER) or (identifier == 749 and len(body) == 3 and body[0] == 2)):
                     room_session = room.session
                     try:
                         handled = await room.handle(seat, identifier, body)
@@ -1191,8 +1217,13 @@ class LabServer:
                             event("chat_rejected", detail="antispam")
                 elif identifier == 278 and logged_in:
                     await send(277, b"\0" * 29)
-                elif identifier == 231 and logged_in:
-                    await send(232, b"\0" * 9)
+                elif identifier == 2018 and logged_in and len(body) == 6:
+                    # Barra de tiempo de un evento: el boton espera el 2019. 3 = "No es tiempo del evento".
+                    await send(2019, bytes((body[5], 3)))
+                elif identifier in ranking.HANDLED and logged_in:
+                    # Rankings calculados de la base de datos (servidor/juego/ranking.py).
+                    for packet in self.rankings.request(identifier, body):
+                        await send(*packet)
                 elif identifier == 283 and logged_in and body == b"\1":
                     await send(284, b"\1\0\0")
                 elif identifier == 294 and logged_in and body in (b"\0", b"\1"):
@@ -1204,6 +1235,17 @@ class LabServer:
                     saved, detail = change_composition(self.characters, body, account)
                     event("equip_composition", ok=saved, **detail)
                     await send(SC_CHANGE_EQUIPCOMPOSITION, encode_equip_composition_result(saved))
+                    if saved and room is not None and seat is not None and not room.session.started:
+                        # Los demas de la sala ven la ropa nueva (83) y los 34 siguientes la llevan.
+                        from servidor.comun.protocol import SC_SEND_CHANGEEQUIP, encode_change_equip
+                        from servidor.juego.avatar_inventory import equipped_extra
+                        try:
+                            seat.appearance = self.characters.current_appearance(account)
+                            change = encode_change_equip(account, seat.name, seat.appearance, equipped_extra(self.characters, account)[0])
+                        except (OSError, ValueError, KeyError) as error:
+                            event("change_equip_skipped", detail=str(error))
+                        else:
+                            await room.deliver(room.others(seat), [(SC_SEND_CHANGEEQUIP, change)])
                 elif identifier == CS_REQ_CODYLOAD and logged_in:
                     await send(SC_SEND_CODYLOAD, encode_cody_body(self.characters.cody(account)))
                 elif identifier == CS_REQ_CODYUPDATE and logged_in:
