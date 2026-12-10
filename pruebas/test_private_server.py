@@ -1034,6 +1034,30 @@ class RoomTests(LobbyTests):
         self.assertEqual(await drain(alice), [])
         alice.close()
 
+    async def test_room_detail_from_the_lobby_list(self):
+        # 196 <I sala> -> 197: cabecera de 49 bytes y dos listas de jugadores de 24 bytes.
+        alice = await self.enter("alice", "secret1", "Alicia")
+        bob = await self.enter("bob_2", "secret2", "Roberto")
+        await alice.send(25, create_room_body())
+        await drain(alice)
+        await alice.send(87, bytes((4, 0, 3)))
+        await drain(alice)
+        await drain(bob)
+        await bob.send(196, struct.pack("<I", 1))
+        [(identifier, body)] = await drain(bob)
+        self.assertEqual(identifier, 197)
+        header = struct.unpack_from("<IBBBIBBHH6I8s", body)
+        self.assertEqual(header[:3], (1, 0, 1))           # sala 1, sin jugar, una persona
+        self.assertEqual(header[-1], bytes((2, 2, 2, 2, 3, 2, 3, 3)))
+        record = struct.unpack_from("<BBBB20s", body, 49)
+        self.assertEqual((record[0], record[2], record[4].rstrip(b"\0")), (0, 1, b"Alicia"))
+        self.assertEqual(body[73], 1)
+        self.assertEqual(len(body), 49 + 24 + 1 + 24)
+        await bob.send(196, struct.pack("<I", 99))         # sala inexistente: sin respuesta
+        self.assertEqual(await drain(bob), [])
+        alice.close()
+        bob.close()
+
     async def test_dressing_room_toggle_is_answered(self):
         # Sin la respuesta 2010 la sala se queda bloqueada y no se puede ni salir.
         alice = await self.enter("alice", "secret1", "Alicia")

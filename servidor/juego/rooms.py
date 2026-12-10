@@ -11,6 +11,7 @@ numero y 97 la quita. El filtro por modo y las paginas son del cliente. 92 deja 
 """
 import asyncio
 import struct
+import time
 from dataclasses import dataclass
 
 from servidor.comun.protocol import CREATE_ROOM_PASSWORD_SIZE, encode_room_info, encode_room_master, encode_room_player
@@ -36,6 +37,9 @@ ICON_BOY, ICON_GIRL, ICON_CLOSED, ICON_EMPTY = 0, 1, 2, 3
 # [puesto][bloque de 8, 0 en salas normales][estado]. El cliente solo cuenta como libres (por ejemplo
 # "Cantidad posible de invitacion", 0x00401441) los puestos con estado 2; sin el 88 eran 0.
 CS_REQ_SLOT, SC_BROADCAST_SLOT = 87, 88
+# Detalles de una sala de la lista (196 <I sala> -> 197, receptor 0x0052a03b): cabecera de 49 bytes,
+# registros de 24 bytes (puesto, genero, dueño, nivel, nombre) y otra lista igual con su cantidad.
+CS_REQ_VIEWROOM_DETAIL, SC_SEND_VIEWROOM_DETAIL = 196, 197
 SLOT_OPEN, SLOT_CLOSED = 2, 3
 LIST_SLOTS = 8
 
@@ -158,6 +162,33 @@ class Room:
         else:
             self.closed.discard(slot)
         return True
+
+    def detail_packet(self):
+        """197: quien esta, la cancion y los puestos cerrados (panel de la lista del lobby)."""
+        session = self.session
+        records = []
+        for slot, seat in sorted(self.seats.items()):
+            try:
+                gender = int(character_gender(seat.appearance) == "Female")
+            except (OSError, ValueError, KeyError):
+                gender = 0
+            name = bytes(seat.name).split(b"\0", 1)[0][:19]
+            records.append(struct.pack("<BBBB20s", slot, gender, int(slot == self.master), min(max(seat.level, 0), 255), name))
+        # Seleccion 0 = cancion concreta (el cliente la busca en su tabla sin comprobar: solo ids del
+        # catalogo local); 1 = aleatoria.
+        song = session.song_id or 0
+        bpm_min, bpm_max = 70, 310
+        if session.request is not None and len(session.request) >= 16:
+            bpm_min, bpm_max = struct.unpack_from("<HH", session.request, 12)
+        playing = bool(session.started)
+        # Hora de inicio para la cuenta atras; nunca en el futuro (el cliente ajustaria su reloj).
+        elapsed = time.monotonic() - session.started_at if playing and session.started_at is not None else 0
+        start = time.localtime(time.time() - max(0.0, elapsed))
+        slots = bytes(SLOT_CLOSED if slot in self.closed else SLOT_OPEN for slot in range(LIST_SLOTS))
+        body = struct.pack("<IBBBIBBHH6I8s", self.id, int(playing), len(records), 0 if song else 1, song, 0, 0, bpm_min, bpm_max,
+                           start.tm_year, start.tm_mon, start.tm_mday, start.tm_hour, start.tm_min, start.tm_sec, slots)
+        records = b"".join(records)
+        return SC_SEND_VIEWROOM_DETAIL, body + records + bytes((len(self.seats),)) + records
 
     def master_packet(self):
         return 86, encode_room_master(self.master, 0, self.master_seat().account)

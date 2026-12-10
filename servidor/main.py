@@ -634,6 +634,11 @@ class LabServer:
                     # Comunidad > Canal: lista entera cada vez (el cliente la vuelve a pedir cada 3 s).
                     for payload in lobby.encode_channel_users(self.players()):
                         await send(lobby.SC_USERLIST_ANSWER, payload)
+                elif identifier == rooms.CS_REQ_VIEWROOM_DETAIL and logged_in and len(body) == 4:
+                    # Al elegir una sala en la lista del lobby; sin respuesta el panel no sale.
+                    target = self.rooms.get(struct.unpack("<I", body)[0])
+                    if target is not None:
+                        await send(*target.detail_packet())
                 elif identifier == invites.CS_REQ_INVITE and logged_in and len(body) == 4:
                     await self.invite(account, send, room, struct.unpack("<I", body)[0])
                 elif identifier == invites.CS_SEND_INVITE and logged_in and len(body) == 5:

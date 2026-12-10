@@ -130,6 +130,7 @@ Hecho:
   - Chat del lobby entre todos los jugadores conectados que no están en una sala, con antispam (más de 5 mensajes en 5 s silencia 30 s).
   - Listas de jugadores: «Comunidad» > Canal (171 → 172, todos los conectados con su sala o el lobby; el juego la pide cada 3 s) e «Invitar» en la sala de espera (131 → 132, quien está en el lobby). Al marcar a alguien y pulsar Invitar (544) le sale el aviso (545); si acepta (546 → 547 a quien invita, 548 → 549 con la contraseña) entra solo en la sala. Si rechaza o no se puede, quien invita lo ve en el chat de la sala (`servidor/juego/invites.py`).
   - Puestos de la sala (88): del 1 al 6 abiertos y el 7 y el 8 cerrados; el dueño puede abrir y cerrar puestos vacíos (87). El juego cuenta con eso cuántos se pueden invitar.
+  - Detalles de sala (196 → 197): al elegir una sala en la lista del lobby sale quién está (nivel, chico o chica, dueño), la canción con su BPM, el tiempo que le queda si están jugando y los puestos cerrados.
   - En la sala: el bocadillo del chat sale sobre quien escribe y el vestidor (2009 → 2010) responde; sin esa respuesta la sala se quedaba bloqueada.
   - Chicas y chicos: cada personaje se manda con su género e índice de cuerpo (1 chico, 2 chica), en la sala, en la ficha y en el inventario; antes todas las chicas salían con el esqueleto de chico (hombros, codos y manos deformados) y sin cara en la ficha.
   - Ocupación real de los canales (todos los canales comparten un único lobby por ahora).
@@ -144,7 +145,7 @@ Hecho:
 - Parejas (`servidor/juego/couple.py`): proponer desde la sala de espera (272/1 → 273/1 al otro jugador), aceptar o rechazar (272/2: **0 acepta, 1 rechaza**), diario de pareja con mensaje (272/5 y 272/6), ruptura normal e inmediata (272/9 y 272/0xb), nivel de pareja (2007 → 2008; hasta 15, +10 de experiencia por partida juntos en la misma sala, 50 × nivel para subir) y juego en pareja (cada nota 147 se reenvía a la sala como 148). Sin implementar: anillos del sistema antiguo (239-244; 245 responde lista vacía), bodas (selectores 0x65 en adelante) y objetos de pareja (272/7 responde inventario vacío).
 - Colgante del destino (`servidor/juego/couple.py`): el cuestionario de 30 preguntas que el cliente envía con 269 (mis respuestas y lo que busco) se guarda y se devuelve con 270 → 271; el cliente calcula los corazones de afinidad en la sala.
 - Amigo secreto (`servidor/juego/manito.py`, 292/293): pareja asignada al azar entre los personajes sin pareja, medidor con puntos por partida jugada en la misma sala y premio en oro (1000 × nivel) al llenarlo.
-- 86 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
+- 87 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
 
 **Pendiente de confirmar con el juego instalado:**
 - Mensajero, parejas y juego en pareja entre dos jugadores reales: probado con un cliente real (entra al lobby con la lista, el diario de pareja y los bloqueados) y con clientes simulados, no con dos juegos a la vez. El significado del icono de cada amigo (se envía 0) y de la primera lista del 148 (se envía vacía) no se ha descifrado.
