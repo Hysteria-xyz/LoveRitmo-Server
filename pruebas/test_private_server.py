@@ -1132,10 +1132,141 @@ class RoomTests(LobbyTests):
         self.assertEqual(await drain(alice), [(238, b"\x01" + b"Roberto".ljust(20, b"\0") + bytes((1, gender)))])
         await alice.send(237, b"Nadie".ljust(20, b"\0") + b"\x01")
         self.assertEqual(await drain(alice), [(238, b"\x01" + b"Nadie".ljust(20, b"\0") + b"\x00"), (240, struct.pack("<IB", 0, 2))])
-        # La compra del anillo aun no se entrega: se cierra con 20 en vez de quedarse colgada.
+        # Una compra con un cuerpo que no es el del juego se cierra con 20 en vez de quedarse colgada.
         await alice.send(239, b"\x01" + struct.pack("<I", 853) + bytes(629))
         self.assertEqual(await drain(alice), [(240, struct.pack("<IB", 853, 20))])
         alice.close()
+
+    async def test_ring_purchase_delivers_rings_to_both(self):
+        name = lambda text, size=20: text.encode().ljust(size, b"\0")
+        alice = await self.enter("alice", "secret1", "Alicia")
+        bob = await self.enter("bob_2", "secret2", "Roberto")
+        await drain(alice)
+        await drain(bob)
+        ring = lambda sn, gender: dict(kind=7, sn=sn, name="Anillo", sell=True, condition="Default", currency="Cash",
+                                       dates="", prices=[2000, 4000, 8000, 24000], server_sn=sn, avatar_class="Form_00_" + gender,
+                                       gender=gender, max_quantity=1, minimum_level=0)
+        self.server.item_prices = {"8:853": dict(ring(853, "Male"), kind=8, avatar_class="Common", gender="1"),
+                                   "7:3913": ring(3913, "Male"), "7:3917": ring(3917, "Female")}
+        profile = self.server.characters.profile(self.alice)
+        profile["cash"] = 10000
+        self.server.characters.update_profile(profile, self.alice)
+        # 239 tal como lo manda el juego: anillo 853 por un mes (3) con la version de chico y la de chica.
+        purchase = (b"\x03" + struct.pack("<IBI", 853, 0, 0) + name("Roberto") + name("", 50)
+                    + struct.pack("<BBIBI", 3, 7, 3913, 7, 3917) + bytes(40) + struct.pack("<H", 2) + b"ss")
+        await alice.send(239, purchase)
+        sent = await drain(alice)
+        self.assertEqual(sent[0], (240, struct.pack("<IB", 853, 1)))
+        self.assertEqual((sent[1][0], self.server.characters.profile(self.alice)["cash"]), (136, 2000))
+        record = self.server.rings.records_of(self.alice)[0]
+        self.assertEqual((record["a"], record["b"], record["duration"]), (self.alice, self.bob, 3))
+        # Cada uno recibe su anillo (2006, 39 bytes) y la pareja de anillo (242, 134 bytes).
+        for client, account, uid, packets in ((alice, self.alice, record["a_uid"], sent[2:]), (bob, self.bob, record["b_uid"], await drain(bob))):
+            self.assertEqual([identifier for identifier, _ in packets], [2006, 242])
+            reward, added = packets[0][1], packets[1][1]
+            expected_sn = 3913 if account == self.alice else 3917   # primero el de quien compra
+            self.assertEqual(len(reward), 39)
+            self.assertEqual(struct.unpack_from("<BBII", reward), (1, 7, uid, expected_sn))
+            self.assertEqual(struct.unpack_from("<QQ", reward, 12), (uid, record["id"]))
+            self.assertEqual((len(added), added[0], struct.unpack_from("<Q", added, 1)[0]), (134, 1, record["id"]))
+            self.assertEqual(struct.unpack_from("<I", added, 9)[0], self.alice)
+            self.assertEqual(struct.unpack_from("<Q", added, 9 + 25)[0], record["a_uid"])
+            self.assertEqual(struct.unpack_from("<Q", added, 42 + 25)[0], record["b_uid"])
+            # El cliente activa el anillo con 243 y el servidor contesta 244.
+            await client.send(243, struct.pack("<QB", record["id"], 1))
+            self.assertEqual(await drain(client), [(244, struct.pack("<BQB", 1, record["id"], 1))])
+        # Al entrar en el juego (245): una pagina con la pareja de anillo y el 00 final.
+        await bob.send(245, b"")
+        pages = await drain(bob)
+        self.assertEqual([(identifier, body[0], len(body)) for identifier, body in pages], [(246, 1, 134), (246, 0, 1)])
+        self.assertEqual(struct.unpack_from("<QBB", pages[0][1], 1), (record["id"], 1, 3))
+        # En el inventario de accesorios (18) el anillo lleva su clave y el id de la pareja de anillo.
+        from servidor.juego.avatar_inventory import purchased_inventory, ACCESSORY_ITEM
+        inventory = purchased_inventory(self.server.characters, 7, self.bob)[0]
+        uid, sn, key, _, _, ring_id = ACCESSORY_ITEM.unpack_from(inventory, 1)[:6]
+        self.assertEqual((uid, key, ring_id), (record["b_uid"], record["b_uid"], record["id"]))
+        # Repetir la misma compra para la misma pareja no se cobra.
+        await alice.send(239, purchase)
+        self.assertEqual(await drain(alice), [(240, struct.pack("<IB", 853, 20))])
+        # Un 243 de quien no es miembro no recibe 244 (el cliente leeria NULL).
+        self.accounts.create("carol", "secret3")
+        carol = await self.enter("carol", "secret3", "Carolina")
+        await drain(carol)
+        await carol.send(243, struct.pack("<QB", record["id"], 1))
+        self.assertEqual(await drain(carol), [])
+        for client in (alice, bob, carol):
+            client.close()
+
+    async def test_wedding_and_divorce(self):
+        name = lambda text: text.encode().ljust(20, b"\0")
+        alice = await self.enter("alice", "secret1", "Alicia")
+        bob = await self.enter("bob_2", "secret2", "Roberto")
+        couples = self.server.couples
+        couples.propose(self.alice, self.bob)
+        couples.answer(self.bob, self.alice, True)
+        await drain(alice)
+        await drain(bob)
+        pair = struct.pack("<I", self.alice) + name("Alicia") + struct.pack("<I", self.bob) + name("Roberto")
+        propose = lambda kind: b"\x65" + bytes((kind,)) + struct.pack("<I", self.bob) + name("Roberto")
+        # Sin el objeto "Gran boda" (356), o "Boda feliz" con nivel de amor < 15: error para quien pide.
+        await alice.send(272, propose(2))
+        self.assertEqual(await drain(alice), [(273, b"\x66\x06\x02" + pair)])
+        connection = self.server.characters.connection
+        with connection:
+            for uid, sn in ((4000001, 356), (4000002, 355)):
+                connection.execute("INSERT INTO character_shop_items VALUES (?,?,?,?,?,?,?,?,?,?)", (uid, self.alice, 8, sn, 1, 0, 0, 0, "cash", 1))
+        await alice.send(272, propose(1))
+        self.assertEqual(await drain(alice), [(273, b"\x66\x06\x01" + pair)])
+        # Con el objeto: Bob recibe la peticion (273/0x65) y la acepta (1 = si).
+        await alice.send(272, propose(2))
+        self.assertEqual(await drain(bob), [(273, b"\x65\x02" + pair)])
+        await bob.send(272, b"\x66\x01\x02" + pair)
+        sent_alice, sent_bob = await drain(alice), await drain(bob)
+        self.assertEqual(sent_alice[0], (128, struct.pack("<BBBI", 1, 1, 8, 4000001)))
+        for packets in (sent_alice[1:], sent_bob):
+            self.assertEqual(packets[:2], [(273, b"\x66\x01\x02" + pair), (273, b"\x67\x02" + pair)])
+            identifier, info = packets[2]
+            self.assertEqual((identifier, len(info), info[:2], info[39], info[40]), (273, 493, b"\x05\x01", 1, 1))
+            self.assertNotEqual(struct.unpack_from("<I", info, 97)[0], 0)      # anio de la boda
+            self.assertEqual(struct.unpack_from("<I", info, 61)[0], 0)
+        self.assertEqual(couples.couple_of(self.alice)["married"], 1)
+        self.assertFalse(self.server.owns_item(self.alice, 4000001))
+        # Una segunda peticion de boda ya casados es un error.
+        await alice.send(272, propose(2))
+        self.assertEqual((await drain(alice))[0][1][:2], b"\x66\x06")
+        # Divorcio pedido por Alicia: confirmacion y el diario muestra quien lo pidio; Roberto acepta (0x6e).
+        await alice.send(272, b"\x6d")
+        sent = await drain(alice)
+        self.assertEqual(sent[0], (273, b"\x6d\x01"))
+        self.assertEqual(struct.unpack_from("<I", sent[1][1], 121)[0], self.alice)
+        await drain(bob)
+        await alice.send(272, b"\x6e")                      # quien lo pidio no puede aceptarlo
+        self.assertEqual(await drain(alice), [(273, b"\x6e\x02")])
+        await bob.send(272, b"\x6e")
+        sent_bob = await drain(bob)
+        idx = struct.unpack_from("<I", sent_bob[1][1], 1)[0]
+        destroyed = struct.pack("<BIII", 0x71, idx, self.alice, self.bob)
+        self.assertEqual([sent_bob[0], sent_bob[1]], [(273, b"\x6e\x01"), (273, destroyed)])
+        self.assertEqual([(identifier, body[0]) for identifier, body in sent_bob[2:]], [(273, 0x0D), (2008, 0)])
+        self.assertIsNone(couples.couple_of(self.alice))
+        await drain(alice)
+        # Divorcio inmediato (0x6f): cuesta 20 corazones; sin ellos falla.
+        couples.propose(self.alice, self.bob)
+        couples.answer(self.bob, self.alice, True)
+        couples.marry(self.alice, 1)
+        await bob.send(272, b"\x6f")
+        self.assertEqual(await drain(bob), [(273, b"\x6f\x02")])
+        profile = self.server.characters.profile(self.bob)
+        profile["hearts"] = 25
+        self.server.characters.update_profile(profile, self.bob)
+        await bob.send(272, b"\x6f")
+        sent_bob = await drain(bob)
+        self.assertEqual(sent_bob[0], (273, b"\x6f\x01"))
+        self.assertEqual((sent_bob[1][0], struct.unpack("<5I", sent_bob[1][1])[3]), (136, 5))
+        self.assertEqual([body[0] for _, body in sent_bob[2:4]], [0x71, 0x0D])
+        self.assertIsNone(couples.couple_of(self.bob))
+        alice.close()
+        bob.close()
 
     async def test_dressing_room_toggle_is_answered(self):
         # Sin la respuesta 2010 la sala se queda bloqueada y no se puede ni salir.

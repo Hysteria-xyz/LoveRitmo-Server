@@ -8,21 +8,15 @@ Estado a 10 de diciembre de 2026.
 - [ ] **Nivel de amor.** Usa la tabla acumulada del juego: nivel 2 con 1.575, hasta el nivel 20. Cada canción juntos en la misma sala da 100 + 5 × la experiencia de canción de los dos. Hay que ver si sube a buen ritmo.
 - [ ] **Usar paquetes de corazones** desde el inventario: 184 → 185, 128 y 136.
 - [ ] **Guardar el diario de pareja**: mensaje y decoraciones (272/6).
+- [ ] **Anillos de la pestaña Corazón**: comprar uno para la pareja y ver que a los dos les llega y se activa. La duración (byte 80 del 239: día, semana, mes o permanente) sale del análisis, no de una prueba.
+- [ ] **Bodas**: pedirla con «Gran boda», aceptar, ver la ceremonia en la sala y el diario de casados. Y el divorcio, pedido e inmediato.
 
 ## 2. Parejas
 
-- [ ] **Entrega de anillos.** Ahora la compra (239) responde «no disponible» (240 con código 20). Falta:
-  - 240 con éxito;
-  - 242, 243, 244 y 246;
-  - el segundo u64 del accesorio.
-- [ ] **Bodas.** Van por 272/273, con los selectores 0x65, 0x66, 0x67, 0x6d, 0x6e, 0x6f y 0x71.
-  - Objetos: 355 «Boda feliz» (pide nivel de amor 15), 356 «Gran boda» y 357.
-  - 273/5 debe llevar casado = 1 (offset 39) y la fecha de la boda (offsets 97, 101 y 105).
-  - Falta saber en qué campo de 273/5 van el nivel de boda y el anillo.
-  - Spec: `scratchpad\couple2\spec_couple2.md`.
+- [ ] **Extras de boda:** «Recuerdo infinito» (357), historia de amor (0x97, 0x98), árbol y agua del amor (0xa1–0xa5), historia de boda (0xaa, 0xab), nivel de boda y mejorar el anillo de boda (ahora siempre el 1).
 - [ ] **Tienda de pareja.** Comprar poses, fondos, skins y joyas, y añadirlos al inventario de pareja (273/7).
 - [ ] *(Opcional)* Consumir el objeto 124 «Solicitar pareja» al proponer.
-- [ ] 243 `CS_REQ_RENEWCOUPLE` y 550 `CS_MSN_COUPLE`.
+- [ ] 550 `CS_MSN_COUPLE`.
 
 ## 3. Paquetes que el juego manda y siguen sin respuesta
 

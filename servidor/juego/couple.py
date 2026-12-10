@@ -11,8 +11,13 @@ pareja en el personaje) y 2008 con el nivel.
 Diario de pareja: 272/5 [5][char20 nombre] -> 273/5 [5][1] + 491 bytes, o [5][0] si no tiene pareja.
 Ruptura: 272/9 y 272/0xb -> [sel][1] a quien la pide, [0xa][1] / [0xb][1] al otro y 273/0xd a los dos.
 
-No se implementa el sistema antiguo de anillos (239-246, solo lista vacia), ni las bodas (selectores
-0x65 en adelante), ni el inventario de objetos de pareja (272/7 contesta lista vacia).
+Bodas: 272/0x65 [65][tipo][u32 destino][char20] -> 273/0x65 al destino; 272/0x66 (1 si, 2 no) ->
+273/0x66 a los dos (1, 2 o 6). Con "si" se gasta el objeto 355 o 356 de quien pidio, 273/0x67 sale en
+la sala (ceremonia) y 273/5 a los dos con casado = 1. Divorcio: 0x6d lo pide (la otra parte lo ve en
+el diario y acepta con 0x6e) y 0x6f es inmediato por 20 corazones; los dos acaban con la pareja.
+
+Los anillos de la tienda (sistema antiguo 237-246) estan en rings.py. Falta la tienda de objetos de
+pareja: el inventario de pareja (272/7) solo tiene los cuatro basicos.
 """
 import datetime
 import struct
@@ -29,6 +34,11 @@ SEL_PROPOSE, SEL_ANSWER, SEL_ANNOUNCE, SEL_INFO, SEL_MODIFY, SEL_INVENTORY = 1, 
 SEL_EXP, SEL_BREAKUP, SEL_BREAKUP_ACK, SEL_BREAKUP_NOW = 8, 9, 0xA, 0xB
 SEL_CREATED, SEL_DESTROYED = 0xC, 0xD
 ANSWER_YES, ANSWER_NO, ANSWER_ERROR = 1, 2, 6
+# Bodas (cliente: 0x005f73d2, 0x005f80ce, 0x005dac1e, 0x00537bcf, 0x00820d75) y divorcio.
+SEL_WEDDING_PROPOSE, SEL_WEDDING_ANSWER, SEL_WEDDING_MARRY = 0x65, 0x66, 0x67
+SEL_DIVORCE, SEL_DIVORCE_ACCEPT, SEL_DIVORCE_NOW = 0x6d, 0x6e, 0x6f
+SEL_WEDDING_DESTROYED, SEL_CEREMONY_END = 0x71, 0x74
+DIVORCE_NOW_HEARTS = 20
 
 NAME = 20
 MESSAGE = 250
@@ -41,6 +51,11 @@ MAX_LEVEL = len(LEVEL_EXP)
 EXP_PER_GAME = 100
 EXP_SONG_FACTOR = 5
 PROPOSAL_TTL_S = 120
+
+# Bodas: tipo 1 "Boda feliz" (objeto general 355, pide nivel de amor 15) y tipo 2 "Gran boda" (356).
+WEDDING_HAPPY, WEDDING_GRAND = 1, 2
+WEDDING_ITEMS = {WEDDING_HAPPY: 355, WEDDING_GRAND: 356}
+WEDDING_HAPPY_LEVEL = 15
 
 DESTINY_QUESTIONS = 30         # [0xb6bf24]
 DESTINY_SIZE = 4 + 4 * DESTINY_QUESTIONS   # 269: [sel][3 bytes][30 x u32] = 124
@@ -104,15 +119,22 @@ class CoupleStore:
                 title_flag INTEGER NOT NULL DEFAULT 0, message BLOB NOT NULL DEFAULT X'')""")
             self.connection.execute("""CREATE TABLE IF NOT EXISTS destiny (
                 account INTEGER PRIMARY KEY, answers BLOB, wanted BLOB)""")
+            # Bodas: columnas nuevas en bases ya creadas.
+            columns = {row[1] for row in self.connection.execute("PRAGMA table_info(couples)")}
+            for column in ("married", "wedding_type", "wedding_date", "divorce_by"):
+                if column not in columns:
+                    self.connection.execute(f"ALTER TABLE couples ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")
+        self.weddings = {}     # destino -> (quien propone, tipo, hora)
 
     # --- parejas -------------------------------------------------------------------------------
     def couple_of(self, account):
         row = self.connection.execute(
-            "SELECT idx, a, b, level, exp, created, deco, title, title_flag, message FROM couples WHERE a = ? OR b = ?",
-            (account, account)).fetchone()
+            "SELECT idx, a, b, level, exp, created, deco, title, title_flag, message, married, wedding_type, wedding_date, "
+            "divorce_by FROM couples WHERE a = ? OR b = ?", (account, account)).fetchone()
         if row is None:
             return None
-        keys = ("idx", "a", "b", "level", "exp", "created", "deco", "title", "title_flag", "message")
+        keys = ("idx", "a", "b", "level", "exp", "created", "deco", "title", "title_flag", "message",
+                "married", "wedding_type", "wedding_date", "divorce_by")
         return dict(zip(keys, row))
 
     def partner(self, account):
@@ -181,6 +203,52 @@ class CoupleStore:
             self.connection.execute("UPDATE couples SET level = ?, exp = ? WHERE idx = ?", (level, exp, couple["idx"]))
         return couple["level"], level, exp
 
+    # --- bodas -----------------------------------------------------------------------------------
+    def propose_wedding(self, requester, target, kind):
+        """True si requester puede pedir boda a target (son pareja y no estan casados)."""
+        couple = self.couple_of(requester)
+        if couple is None or self.partner(requester) != target or couple["married"] or kind not in WEDDING_ITEMS:
+            return False
+        if kind == WEDDING_HAPPY and couple["level"] < WEDDING_HAPPY_LEVEL:
+            return False
+        now = self.clock()
+        self.weddings = {t: p for t, p in self.weddings.items() if now - p[2] <= PROPOSAL_TTL_S}
+        self.weddings[target] = (requester, kind, now)
+        return True
+
+    def answer_wedding(self, target, requester, kind):
+        """Quita la peticion pendiente; True si existia con ese tipo."""
+        pending = self.weddings.get(target)
+        if pending is None or pending[:2] != (requester, kind) or self.clock() - pending[2] > PROPOSAL_TTL_S:
+            return False
+        del self.weddings[target]
+        return True
+
+    def marry(self, account, kind):
+        couple = self.couple_of(account)
+        if couple is None or couple["married"]:
+            return None
+        with self.connection:
+            self.connection.execute("UPDATE couples SET married = 1, wedding_type = ?, wedding_date = ? WHERE idx = ?",
+                                    (kind, int(self.clock()), couple["idx"]))
+        return self.couple_of(account)
+
+    def request_divorce(self, account):
+        """272/0x6d: queda pedido; la pareja lo ve en el diario (273/5, u32 en 121) y acepta con 0x6e."""
+        couple = self.couple_of(account)
+        if couple is None or not couple["married"]:
+            return False
+        with self.connection:
+            self.connection.execute("UPDATE couples SET divorce_by = ? WHERE idx = ?", (account, couple["idx"]))
+        return True
+
+    def accept_divorce(self, account):
+        """272/0x6e de la otra parte: divorcio y fin de la pareja. Devuelve la pareja borrada o None."""
+        couple = self.couple_of(account)
+        if couple is None or not couple["married"] or couple["divorce_by"] in (0, account):
+            return None
+        return self.break_up(account)
+
     # --- colgante del destino --------------------------------------------------------------------
     def write_destiny(self, account, body):
         if len(body) != DESTINY_SIZE or body[0] not in (1, 2):
@@ -227,6 +295,31 @@ def encode_pair(selector, first, first_name, second, second_name, result=None):
     return head + struct.pack("<I", first) + name_field(first_name) + struct.pack("<I", second) + name_field(second_name)
 
 
+def decode_wedding_propose(body):
+    """272/0x65 [65][u8 tipo][u32 destino][char20] -> (tipo, destino)."""
+    if len(body) != 26 or body[0] != SEL_WEDDING_PROPOSE:
+        return None
+    return body[1], struct.unpack_from("<I", body, 2)[0]
+
+
+def decode_wedding_answer(body):
+    """272/0x66 [66][u8 respuesta 1 si / 2 no][u8 tipo][u32 A][char20][u32 B][char20] -> (si, tipo, A)."""
+    if len(body) != 51 or body[0] != SEL_WEDDING_ANSWER or body[1] not in (1, 2):
+        return None
+    return body[1] == 1, body[2], struct.unpack_from("<I", body, 3)[0]
+
+
+def encode_wedding(selector, kind, first, first_name, second, second_name, result=None):
+    """273/0x65 y 0x67 (50 bytes) y 0x66 con resultado (51): [sel][(resultado)][tipo][u32][char20][u32][char20]."""
+    head = bytes((selector,)) if result is None else bytes((selector, result))
+    return head + bytes((kind,)) + struct.pack("<I", first) + name_field(first_name) + struct.pack("<I", second) + name_field(second_name)
+
+
+def encode_wedding_destroyed(couple):
+    """273/0x71 [71][u32 pareja][u32 A][u32 B]: quita el estado de casados en la sala."""
+    return struct.pack("<BIII", SEL_WEDDING_DESTROYED, couple["idx"], couple["a"], couple["b"])
+
+
 def encode_created(selector, couple):
     return struct.pack("<BIII", selector, couple["idx"], couple["a"], couple["b"])
 
@@ -262,6 +355,16 @@ def encode_info(couple, members):
     body[34] = couple["level"]
     struct.pack_into("<I", body, 35, couple["exp"])
     body[40] = couple["title_flag"]
+    if couple.get("married"):
+        # Casados (receptor 0x005ec179): 39 = casado (el cliente lo copia a su personaje), 40 = anillo
+        # de boda 1..12 (weddingring.slk), 49 = historia de boda (weddingstory) y la fecha en 97/101/105.
+        body[39] = 1
+        body[40] = 1
+        body[49] = 1
+        wedding = datetime.date.fromtimestamp(couple["wedding_date"] or couple["created"])
+        struct.pack_into("<3I", body, 97, wedding.year, wedding.month, wedding.day)
+    # 121: quien pidio el divorcio (la otra parte ve la ventana para aceptarlo).
+    struct.pack_into("<I", body, 121, couple.get("divorce_by") or 0)
     # Offset 61: nivel del arbol del amor (wedding_loveTree_level, 0x0042dc80 sin comprobar). Una
     # fecha ahi cerraba el juego al abrir la info de pareja; la fecha de inicio va en 85/89/93.
     struct.pack_into("<I", body, 61, 0)

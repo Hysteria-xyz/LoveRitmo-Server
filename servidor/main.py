@@ -33,6 +33,8 @@ from servidor.juego import messenger
 from servidor.juego.messenger import MessengerStore
 from servidor.juego import couple
 from servidor.juego.couple import CoupleStore
+from servidor.juego import rings
+from servidor.juego.rings import RingStore
 from servidor.comun.protocol import CS_CHANGE_EQUIPCOMPOSITION, EQUIP_COMPOSITION_SIZE, SC_CHANGE_EQUIPCOMPOSITION, encode_equip_composition_result
 from servidor.juego.avatar_inventory import change_composition, body_starter_items, inventory_record
 from servidor.juego.lobby import Lobby
@@ -114,6 +116,7 @@ class LabServer:
         self.manito = ManitoStore(self.characters.connection)
         self.messenger = MessengerStore(self.characters.connection)
         self.couples = CoupleStore(self.characters.connection)
+        self.rings = RingStore(self.characters.connection)
         self.invites = invites.Invites()
         self.rooms.on_results = self.room_results
         self.layout = layout
@@ -179,6 +182,124 @@ class LabServer:
                 packets.append((couple.SC_ANS_COUPLELEVELINFO, bytes((new,))))
             await room.deliver([present[account], present[partner]], packets)
 
+    async def ring_purchase(self, account, body, send, event):
+        """239 -> 240. Con exito, a cada miembro conectado: su anillo (2006) y la pareja de anillo
+        (242). El cliente de quien compra no se lo anade solo (0x004e6bd2)."""
+        request = rings.decode_purchase(body)
+        sn = struct.unpack_from("<I", body, 1)[0] if len(body) >= 5 else 0
+        if request is None:
+            event("ring_purchase", result="solicitud_invalida", item_sn=sn)
+            await send(rings.SC_ANS_MAKECOUPLE, struct.pack("<IB", sn, rings.WRONG_CONDITION))
+            return
+        partner = self.characters.account_by_name(request["partner"])
+        result, record, reason = self.rings.buy(self.item_prices, account, partner, request)
+        event("ring_purchase", result=reason, item_sn=sn, duration=request["duration"], partner=partner)
+        await send(rings.SC_ANS_MAKECOUPLE, struct.pack("<IB", sn, result))
+        if record is None:
+            return
+        await send(136, self.characters.economic(account))
+        added = rings.encode_add(record, self.player_name)
+        for member, uid in ((record["a"], record["a_uid"]), (record["b"], record["b_uid"])):
+            item_sn = self.characters.connection.execute("SELECT item_sn FROM character_shop_items WHERE uid = ?", (uid,)).fetchone()[0]
+            reward = rings.encode_reward_item(uid, item_sn, record["id"], record["duration"], record["expires"])
+            if member == account:
+                await send(2006, reward)
+                await send(rings.SC_SEND_ADDCOUPLE, added)
+            else:
+                await self.push(member, 2006, reward)
+                await self.push(member, rings.SC_SEND_ADDCOUPLE, added)
+
+    async def wedding_packet(self, account, body, send, event, names):
+        """Bodas y divorcio (272/273, selectores 0x65 en adelante). False si no tiene la forma esperada."""
+        c = self.couples
+        selector = body[0]
+        if couple.decode_wedding_propose(body) is not None:
+            kind, target = couple.decode_wedding_propose(body)
+            item = couple.WEDDING_ITEMS.get(kind)
+            ok = (item is not None and self.is_online(target) and self.owns_item(account, item)
+                  and c.propose_wedding(account, target, kind))
+            event("wedding_propose", ok=bool(ok), wedding_type=kind, target=target)
+            if ok:
+                await self.push(target, couple.SC_SEND_NEWCOUPLE, couple.encode_wedding(couple.SEL_WEDDING_PROPOSE, kind, account, names(account), target, names(target)))
+            else:
+                await send(couple.SC_SEND_NEWCOUPLE, couple.encode_wedding(couple.SEL_WEDDING_ANSWER, kind, account, names(account), target, names(target), couple.ANSWER_ERROR))
+        elif couple.decode_wedding_answer(body) is not None:
+            accepted, kind, requester = couple.decode_wedding_answer(body)
+            pending = c.answer_wedding(account, requester, kind)
+            married = None
+            if pending and accepted:
+                uid = self.take_item(requester, couple.WEDDING_ITEMS[kind])
+                married = c.marry(account, kind) if uid is not None else None
+                if married is not None:
+                    await self.push(requester, shop.SC_ITEM_DELETE, struct.pack("<BBBI", 1, 1, 8, uid))
+            result = couple.ANSWER_YES if married else (couple.ANSWER_NO if pending and not accepted else couple.ANSWER_ERROR)
+            event("wedding_answer", result=result, wedding_type=kind, requester=requester)
+            reply = couple.encode_wedding(couple.SEL_WEDDING_ANSWER, kind, requester, names(requester), account, names(account), result)
+            for member in (requester, account):
+                await self.push(member, couple.SC_SEND_NEWCOUPLE, reply)
+            if married:
+                # La ceremonia sale en la sala (0x67); el propio personaje solo queda casado con 273/5.
+                notice = couple.encode_wedding(couple.SEL_WEDDING_MARRY, kind, requester, names(requester), account, names(account))
+                await self.couple_notice(married, notice)
+                await self.send_couple_info(married)
+        elif selector == couple.SEL_CEREMONY_END and len(body) == 1:
+            pass   # fin de la animacion de la boda: el cliente no espera respuesta
+        elif selector == couple.SEL_DIVORCE and len(body) == 1:
+            ok = c.request_divorce(account)
+            event("divorce_request", ok=ok)
+            await send(couple.SC_SEND_NEWCOUPLE, bytes((couple.SEL_DIVORCE, 1 if ok else 2)))
+            if ok:
+                await self.send_couple_info(c.couple_of(account))
+        elif selector in (couple.SEL_DIVORCE_ACCEPT, couple.SEL_DIVORCE_NOW) and len(body) == 1:
+            if selector == couple.SEL_DIVORCE_NOW:
+                # Divorcio inmediato: cuesta 20 corazones (el cliente no los descuenta).
+                info = c.couple_of(account)
+                paid = info is not None and info["married"] and self.characters.spend_hearts(account, couple.DIVORCE_NOW_HEARTS)
+                broken = c.break_up(account) if paid else None
+            else:
+                broken = c.accept_divorce(account)
+            event("divorce", ok=broken is not None, now=selector == couple.SEL_DIVORCE_NOW)
+            await send(couple.SC_SEND_NEWCOUPLE, bytes((selector, 1 if broken else 2)))
+            if broken:
+                if selector == couple.SEL_DIVORCE_NOW:
+                    await send(136, self.characters.economic(account))
+                await self.couple_notice(broken, couple.encode_wedding_destroyed(broken))
+                for member in (broken["a"], broken["b"]):
+                    await self.push(member, couple.SC_SEND_NEWCOUPLE, couple.encode_created(couple.SEL_DESTROYED, broken))
+                    await self.push(member, couple.SC_ANS_COUPLELEVELINFO, b"\0")
+        else:
+            return False
+        return True
+
+    async def couple_notice(self, info, payload):
+        """273 a los dos miembros y a quien este en sus salas (el cliente comprueba que esten)."""
+        targets = {info["a"], info["b"]}
+        for member in (info["a"], info["b"]):
+            room = self.rooms.room_of(member)
+            if room is not None:
+                targets.update(seat.account for seat in room.seats.values())
+        for target in targets:
+            await self.push(target, couple.SC_SEND_NEWCOUPLE, payload)
+
+    async def send_couple_info(self, info):
+        """273/5 a los dos: es lo unico que pone \"casado\" en el propio personaje (0x005ec994)."""
+        if info is None:
+            return
+        names = lambda a: self.messenger.name_of(a) or b""
+        members = [(m, names(m), self.characters.current_appearance(m)) for m in (info["a"], info["b"])]
+        for member in (info["a"], info["b"]):
+            await self.push(member, couple.SC_SEND_NEWCOUPLE, couple.encode_info(info, members))
+
+    def take_item(self, account, sn):
+        """Gasta el objeto general sn mas antiguo; devuelve su uid o None."""
+        connection = self.characters.connection
+        with connection:
+            row = connection.execute("SELECT uid FROM character_shop_items WHERE account = ? AND item_type = 8 AND item_sn = ? "
+                                     "AND (expires = 0 OR expires > ?) ORDER BY uid LIMIT 1", (account, sn, int(time.time()))).fetchone()
+            if row is not None:
+                connection.execute("DELETE FROM character_shop_items WHERE uid = ? AND account = ?", (row[0], account))
+        return row[0] if row else None
+
     async def couple_packet(self, account, identifier, body, send, event):
         """Parejas y colgante del destino; devuelve False si el paquete no tiene la forma esperada."""
         c = self.couples
@@ -239,6 +360,8 @@ class LabServer:
                     await self.push(member, couple.SC_ANS_COUPLELEVELINFO, b"\0")
         elif body[0] == couple.SEL_BREAKUP_ACK and len(body) == 1:
             await send(couple.SC_SEND_NEWCOUPLE, bytes((couple.SEL_BREAKUP_ACK, 1)))
+        elif body[0] >= couple.SEL_WEDDING_PROPOSE:
+            return await self.wedding_packet(account, body, send, event, names)
         else:
             return False
         return True
@@ -679,11 +802,14 @@ class LabServer:
                     else:
                         await send(CS_REQ_USERINFO + 1, reply + b"\x01" + (bytes((self.account_gender(target) + 1,)) if body[20] == 1 else b""))
                 elif identifier == CS_REQ_MAKECOUPLE and logged_in:
-                    # 239: compra de un anillo para otro jugador. Aun no se entregan los anillos: se
-                    # contesta 240 con 20 (no se puede comprar ahora) para no colgar la compra.
-                    sn = struct.unpack_from("<I", body, 1)[0] if len(body) >= 5 else 0
-                    event("ring_purchase_refused", item_sn=sn)
-                    await send(SC_ANS_MAKECOUPLE, struct.pack("<IB", sn, 20))
+                    await self.ring_purchase(account, body, send, event)
+                elif identifier == rings.CS_REQ_RENEWCOUPLE and logged_in and len(body) == 9 and body[8] == 1:
+                    # 243: el cliente recibio un anillo de pareja (2006); se activa solo para sus miembros.
+                    ring_id = struct.unpack_from("<Q", body)[0]
+                    record = self.rings.get(ring_id)
+                    if record is not None and account in (record["a"], record["b"]):
+                        await send(rings.SC_ANS_RENEWCOUPLE, rings.encode_renew(ring_id))
+                    event("ring_renew", ok=record is not None and account in (record["a"], record["b"]), ring_id=ring_id)
                 elif identifier == rooms.CS_REQ_VIEWROOM_DETAIL and logged_in and len(body) == 4:
                     # Al elegir una sala en la lista del lobby; sin respuesta el panel no sale.
                     target = self.rooms.get(struct.unpack("<I", body)[0])
@@ -782,8 +908,10 @@ class LabServer:
                     await send(289, body + b"\0")
                 elif identifier == 253 and logged_in and body == b"\1\0":
                     await send(254, struct.pack("<HII", 1, 0, 0))
-                elif identifier == 245 and logged_in:
-                    await send(246, b"\0")
+                elif identifier == rings.CS_REQ_COUPLEINFO and logged_in:
+                    # Parte del inicio de sesion: las parejas de anillo del jugador y siempre un 00 final.
+                    for page in rings.encode_info(self.rings.records_of(account), self.player_name):
+                        await send(rings.SC_ANS_COUPLEINFO, page)
                 elif identifier == 274 and logged_in and body == b"\1":
                     await send(275, b"\1" + b"\0" * 38)
                 elif identifier == CS_REQ_STAMP and logged_in and len(body) == 2 and body[0] == STAMP_SELECTOR_ATTEND:

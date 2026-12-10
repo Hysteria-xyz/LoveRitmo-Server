@@ -2,7 +2,7 @@
 
 Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENTES.md) y los detalles técnicos en [SERVIDOR.md](SERVIDOR.md).
 
-**Probado con el juego** quiere decir que se comprobó con el cliente real. Las 90 pruebas automáticas cubren todo lo de esta lista.
+**Probado con el juego** quiere decir que se comprobó con el cliente real. Las 92 pruebas automáticas cubren todo lo de esta lista.
 
 ## 1. Cuentas y login
 
@@ -113,6 +113,9 @@ Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENT
 - **Nivel de amor** con la tabla del propio juego, que sube jugando juntos en la misma sala.
 - **Juego en pareja** (147 → 148) durante la partida.
 - **Ruptura de pareja.**
+- **Anillos de la pestaña Corazón** (237–246): se compran para la pareja, cada uno recibe su anillo al momento y se activa; la lista vuelve al entrar en el juego.
+- **Bodas** con «Boda feliz» (pide nivel de amor 15) o «Gran boda»: pedirla, aceptar o rechazar, ceremonia en la sala y casados en el diario.
+- **Divorcio** pedido (la pareja lo acepta) o inmediato por 20 corazones.
 - **Colgante del destino:** cuestionario de 30 preguntas, guardar y leer (269–271).
 
 ## 8. Amigo secreto
@@ -125,4 +128,4 @@ Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENT
 - **Carpetas ordenadas:** `servidor/`, `cliente/`, `herramientas/` y `pruebas/`.
 - **Manifiesto de versión y auditoría:** el paquete no incluye el juego, la música ni datos de jugadores.
 - **Comprobación en GitHub** sin conversión de finales de línea.
-- **90 pruebas automáticas** con varios clientes simulados a la vez.
+- **92 pruebas automáticas** con varios clientes simulados a la vez.

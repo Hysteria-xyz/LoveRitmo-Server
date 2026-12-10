@@ -209,6 +209,13 @@ class CharacterStore:
             self.connection.execute("UPDATE character_settings SET hearts = MIN(2147483647, hearts + ?) WHERE account = ?", (count, target))
         return True
 
+    def spend_hearts(self, account, count):
+        """Gasta corazones del personaje (divorcio inmediato). False si no le alcanzan."""
+        with self.connection:
+            self.connection.execute("INSERT OR IGNORE INTO character_settings(account) VALUES (?)", (account,))
+            return bool(self.connection.execute("UPDATE character_settings SET hearts = hearts - ? WHERE account = ? AND hearts >= ?",
+                                                (count, account, count)).rowcount)
+
     def level(self, account=1):
         row = self.connection.execute("SELECT level FROM character_levels WHERE account = ?", (account,)).fetchone()
         return row[0] if row else 1
