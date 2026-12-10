@@ -38,7 +38,7 @@ ICON_BOY, ICON_GIRL, ICON_CLOSED, ICON_EMPTY = 0, 1, 2, 3
 # "Cantidad posible de invitacion", 0x00401441) los puestos con estado 2; sin el 88 eran 0.
 CS_REQ_SLOT, SC_BROADCAST_SLOT = 87, 88
 # Detalles de una sala de la lista (196 <I sala> -> 197, receptor 0x0052a03b): cabecera de 49 bytes,
-# registros de 24 bytes (puesto, genero, dueño, nivel, nombre) y otra lista igual con su cantidad.
+# registros de 24 bytes (puesto, genero, dueño, nivel, nombre) y la lista de espectadores.
 CS_REQ_VIEWROOM_DETAIL, SC_SEND_VIEWROOM_DETAIL = 196, 197
 SLOT_OPEN, SLOT_CLOSED = 2, 3
 LIST_SLOTS = 8
@@ -187,8 +187,8 @@ class Room:
         slots = bytes(SLOT_CLOSED if slot in self.closed else SLOT_OPEN for slot in range(LIST_SLOTS))
         body = struct.pack("<IBBBIBBHH6I8s", self.id, int(playing), len(records), 0 if song else 1, song, 0, 0, bpm_min, bpm_max,
                            start.tm_year, start.tm_mon, start.tm_mday, start.tm_hour, start.tm_min, start.tm_sec, slots)
-        records = b"".join(records)
-        return SC_SEND_VIEWROOM_DETAIL, body + records + bytes((len(self.seats),)) + records
+        # La segunda lista son los espectadores ("Espectador N / 8"): aun no hay.
+        return SC_SEND_VIEWROOM_DETAIL, body + b"".join(records) + bytes((0,))
 
     def master_packet(self):
         return 86, encode_room_master(self.master, 0, self.master_seat().account)

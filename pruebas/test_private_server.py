@@ -1051,8 +1051,7 @@ class RoomTests(LobbyTests):
         self.assertEqual(header[-1], bytes((2, 2, 2, 2, 3, 2, 3, 3)))
         record = struct.unpack_from("<BBBB20s", body, 49)
         self.assertEqual((record[0], record[2], record[4].rstrip(b"\0")), (0, 1, b"Alicia"))
-        self.assertEqual(body[73], 1)
-        self.assertEqual(len(body), 49 + 24 + 1 + 24)
+        self.assertEqual(body[73:], b"\x00")              # espectadores: ninguno
         await bob.send(196, struct.pack("<I", 99))         # sala inexistente: sin respuesta
         self.assertEqual(await drain(bob), [])
         alice.close()
