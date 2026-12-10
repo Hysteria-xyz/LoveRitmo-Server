@@ -9,6 +9,6 @@ dentro eran de la carpeta temporal donde se hizo el análisis y ya no existen.
 - `modos_9_15_19.md`: Escenario amistoso, Parejas al ataque y Salta salta.
 - `tanda3_jefe_escalera_fam.md`: vida del jefe y cartas de premio (30), Escalera del destino (21) y cambio de canción en Batalla Fam (22).
 
-Fuera de los modos, `../paquetes/vehiculos_mano_jardin_emociones.md` trata 2011, 98, 2034 y 2038.
+Fuera de los modos, `../paquetes/vehiculos_mano_jardin_emociones.md` trata 2011, 98, 2034 y 2038, y `../paquetes/jardin_de_flores.md`, el jardín de flores completo.
 
 Lo ya hecho en el servidor está en `SERVIDOR.md` y `HECHO.md`; lo que falta, en `PENDIENTES.md`.

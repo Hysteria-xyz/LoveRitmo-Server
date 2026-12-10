@@ -771,8 +771,8 @@ class RoomTests(LobbyTests):
         await bob.send(2038, grip)
         self.assertEqual(await alice.receive(), (2039, grip))
         self.assertEqual(await bob.receive(), (2039, grip))
-        # 2034 -> 2035 00 solo a quien lo pide (libera el candado del jardin).
-        await alice.send(2034, struct.pack("<BI", 1, self.alice))
+        # 2034 -> 2035 solo a quien lo pide (libera el candado del jardin).
+        await alice.send(2034, struct.pack("<BI", 1, 999))  # jardin de alguien que no existe
         self.assertEqual(await drain(alice), [(2035, b"\x00")])
         self.assertEqual(await drain(bob), [])
         # 98 -> 99 (longitud | texto) a toda la sala, tambien al emisor.
@@ -1204,6 +1204,55 @@ class RoomTests(LobbyTests):
         self.assertEqual(self.server.characters.profile(self.bob)["hearts"], 2)
         alice.close()
         bob.close()
+
+    async def test_flower_garden_grow_and_harvest(self):
+        from servidor.juego import garden
+        alice = await self.enter("alice", "secret1", "Alicia")
+        basic = garden.BASIC_SKIN_UID + self.alice
+        # El 2033 (ultimo de la respuesta al 15) siempre lleva la piel basica (en uso). La ropa del 15 sale de
+        # la instalacion del juego, que no esta en GitHub: se comprueba solo el 2033.
+        inventory = self.server.gardens.inventory(self.alice)
+        self.assertEqual(inventory[:1 + 10], bytes((1,)) + struct.pack("<II", basic, 1) + b"\0\0")
+        self.assertEqual(inventory[17], garden.IN_USE)
+        async def ask(*parts):
+            await alice.send(2034, b"".join(parts))
+            return await drain(alice)
+        opened = (await ask(struct.pack("<BI", 1, self.alice)))[0][1]
+        self.assertEqual(struct.unpack_from("<BBIBIIBB", opened), (1, 1, self.alice, 1, 0, 1, 0, 56))
+        self.assertEqual(len(opened), 17 + 56 * 60)
+        self.give(self.alice, beat=100000)
+        async def buy(sn):
+            await alice.send(104, struct.pack("<BBIBBI", 2, 0x11, sn, 1, 0, 0))
+            identifier, body = await alice.receive()
+            self.assertEqual((identifier, body[:2]), (105, bytes((1, 0x11))))
+            return struct.unpack_from("<I", body, 2)[0]
+        pot, seed = await buy(6), await buy(35)
+        await alice.send(104, struct.pack("<BBIBBI", 2, 0x11, 1, 1, 0, 0))  # la piel basica no se vende
+        self.assertEqual((await alice.receive())[1][0], 2)
+        self.assertEqual(await ask(struct.pack("<BBI", 2, 4, pot)), [(2035, b"\x00")])  # hueco 4 cerrado en nivel 1
+        self.assertEqual(await ask(struct.pack("<BBI", 2, 0, pot)), [(2035, bytes((1, 2, 0)) + struct.pack("<I", pot))])
+        self.assertEqual(await ask(struct.pack("<BBI", 4, 0, seed)), [(2035, bytes((1, 4, 0)) + struct.pack("<I", seed))])
+        self.assertEqual(await ask(bytes((6, 0))), [(2035, bytes((1, 6, 0)) + struct.pack("<4H4H", 0, 0, 5, 0, 0, 1, 0, 0))])
+        self.assertEqual(await ask(bytes((7, 0, 1))), [(2035, b"\x00")])  # aun no ha crecido
+        later = time.time() + 400
+        with mock.patch.object(garden, "clock", lambda: later):
+            packets = await ask(bytes((7, 0, 1)))
+        self.assertEqual([i for i, _ in packets], [2035, 2035, 136])
+        harvested = struct.unpack_from("<BBBIIIIIBIB", packets[0][1])
+        self.assertEqual(harvested[:9], (1, 7, 1, 2, 100000 - 1300 - 5000 + 4, 3, 1, 0, 0))
+        self.assertEqual(packets[1], (2035, bytes((1, 11))))
+        opened = (await ask(struct.pack("<BI", 1, self.alice)))[0][1]
+        self.assertEqual(struct.unpack_from("<IIII", opened, 17 + 3), (6, pot, 0, 0))
+        # Vender: no lo que esta en uso; la maceta guardada devuelve la mitad.
+        await alice.send(198, struct.pack("<BI", 0x11, pot))
+        self.assertEqual((await drain(alice))[0][1][0], 0)
+        self.assertEqual(await ask(bytes((3, 0))), [(2035, bytes((1, 3, 0)))])
+        await alice.send(198, struct.pack("<BI", 0x11, pot))
+        packets = await drain(alice)
+        self.assertEqual(packets[0], (199, struct.pack("<BBII", 1, 0x11, pot, 100000 - 1300 - 5000 + 4 + 650)))
+        self.assertEqual(await ask(struct.pack("<BI", 10, basic)), [(2035, bytes((1, 10)) + struct.pack("<I", basic))])
+        self.assertEqual(await ask(bytes((8, 0)) + bytes(5)), [(2035, b"\x00")])  # ayudantes: sin hacer
+        alice.close()
 
     async def test_ladder_of_destiny(self):
         # Escalera del destino (21): casillas al cargar, peldaños con WOW y resultado una vez por cliente.

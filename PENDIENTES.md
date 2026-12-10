@@ -29,7 +29,10 @@ Estado a 10 de diciembre de 2026.
 
 Ya no queda ninguno de los que salían como `unimplemented` en los registros. Los últimos (2024, 2011, 98, 2034 y 2038) se resolvieron el 10 de diciembre: ver [HECHO.md](HECHO.md).
 
-- [ ] **Jardín de flores** (2034): ahora solo se desbloquea, sin mostrar el jardín. Falta enviar los datos (nivel, piel y macetas) y las acciones de plantar y recoger.
+- [ ] **Jardín de flores**: probarlo en el juego (comprar, plantar, regar, cosechar, visitar). Falta:
+  - Ayudantes: pedir y dar ayuda en el jardín de otro y «completar ya» con corazones (subcomandos 8 y 9; ahora solo se desbloquea).
+  - Premio aleatorio por correo de algunas semillas de Cash, y la experiencia de pareja y de Fam de la tabla.
+  - Una semilla cosechada sigue apareciendo en el almacén del juego hasta volver a entrar, aunque el servidor ya no la tiene.
 - [ ] Probar en el juego montar juntos o ir de la mano (2011 y 2038) y que las emociones salgan escritas en el chat de los demás (98).
 
 ## 4. Otras cosas del juego

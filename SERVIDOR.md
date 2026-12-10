@@ -180,8 +180,14 @@ Hecho:
 - Paquetes sueltos de la sala y el chat:
   - Montar juntos o ir de la mano (2011 → 2012 y 2038 → 2039): se reenvían a toda la sala. El 2012 solo si los dos jugadores siguen en ella, porque si falta uno el juego se cierra.
   - Texto de las emociones y felicitaciones (98 → 99): se escribe en el chat de la sala o del lobby, también al que lo envía.
-  - Jardín de flores (2034 → 2035 `00`): solo lo desbloquea. Sin respuesta, el jardín y su tienda dejaban de responder toda la sesión.
-- 115 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
+- Jardín de flores (`servidor/juego/garden.py`, tabla en `garden_table.json` sacada de GardenItemTable.slk y GardenLevel.slk):
+  - Se guarda por personaje: experiencia y nivel del jardín, piel y las 56 macetas. Los huecos abiertos son 4 por cada 5 niveles.
+  - El inventario del jardín (2033) cierra la respuesta al inventario y lleva siempre la piel básica: sin ella el juego se cierra al abrir el jardín propio.
+  - Tienda (104 y 198 de tipo 0x11): pieles por día, semana, mes o para siempre; macetas y semillas con precio único y nivel de jardín mínimo. Al vender lo guardado se devuelve la mitad de lo pagado en Beat; lo de Cash no devuelve nada.
+  - Acciones: poner y guardar maceta, plantar, regar, quitar la semilla, cosechar o limpiar, y cambiar la piel. Se puede visitar el jardín de otro.
+  - Reglas propias: la flor crece desde que se riega, con los minutos de la tabla. Al cosecharla da la experiencia de personaje, la del jardín y el Beat de la tabla, más el bonus de la maceta. Si se pudre, solo se limpia.
+  - Toda petición tiene respuesta: lo no válido solo desbloquea el jardín, sin mensaje. Sin respuesta, el jardín y su tienda dejaban de responder toda la sesión.
+- 116 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
 
 **Pendiente de confirmar con el juego instalado:**
 - Mensajero, parejas y juego en pareja entre dos jugadores reales: probado con un cliente real (entra al lobby con la lista, el diario de pareja y los bloqueados) y con clientes simulados, no con dos juegos a la vez. El significado del icono de cada amigo (se envía 0) y de la primera lista del 148 (se envía vacía) no se ha descifrado.

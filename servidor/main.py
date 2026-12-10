@@ -33,6 +33,7 @@ from servidor.juego.manito import ManitoStore
 from servidor.juego import messenger
 from servidor.juego.messenger import MessengerStore
 from servidor.juego import couple
+from servidor.juego import garden
 from servidor.juego.couple import CoupleStore
 from servidor.juego import rings
 from servidor.juego.rings import RingStore
@@ -50,8 +51,8 @@ CS_REQ_SENDHEART, SC_ANS_SENDHEART = 226, 227
 CS_REQ_ALLWOWCOMBO = 225
 ALLWOW_GRADES = {1: "all_wow", 0: "all_combo", 2: "none"}
 CS_REQ_USERINFO = 237
-# Peticiones cuya respuesta es la peticion + 1 (99, 2012, 2035 y 2039).
-CS_DESC_EVENT, CS_REQ_VEHICLES, CS_REQ_FLOWERGARDEN, CS_REQ_HANDGRIP = 98, 2011, 2034, 2038
+# Peticiones cuya respuesta es la peticion + 1 (99, 2012 y 2039).
+CS_DESC_EVENT, CS_REQ_VEHICLES, CS_REQ_HANDGRIP = 98, 2011, 2038
 CS_REQ_MAKECOUPLE, SC_ANS_MAKECOUPLE = 239, 240
 from servidor.juego import rooms
 from servidor.juego.rooms import JoinRefused, RoomRegistry, Seat
@@ -120,6 +121,7 @@ class LabServer:
         self.messenger = MessengerStore(self.characters.connection)
         self.couples = CoupleStore(self.characters.connection)
         self.rings = RingStore(self.characters.connection)
+        self.gardens = garden.GardenStore(self.characters)
         self.invites = invites.Invites()
         self.rooms.on_results = self.room_results
         self.rooms.wallet = self
@@ -955,10 +957,13 @@ class LabServer:
                     await send(16, struct.pack("<HBBBBB", current.year, current.month, current.day, current.hour, current.minute, current.second))
                     await send(0x18, event_inventory(self.characters, account))
                     await send(0x11, clothing_inventory(self.characters, account))
-                    for packet in (0x12,0x13,0x14,0x15,0x16,0x17,0xbc,0x5e2,0x7f1):
+                    for packet in (0x12,0x13,0x14,0x15,0x16,0x17,0xbc,0x5e2):
                         kind={0x12:7,0xbc:9}.get(packet)
                         for payload in purchased_inventory(self.characters, kind, account) if kind else [b'\0']:
                             await send(packet,payload)
+                    # El 2033 cierra la cadena (0x005e8b4d). Con 00 el jardin propio se cuelga al abrirse:
+                    # lleva siempre la piel basica (0x0085418d).
+                    await send(garden.SC_SEND_INVENTORY_FLOWERGARDEN, self.gardens.inventory(account))
                 elif logged_in and identifier in messenger.HANDLED and await self.messenger_packet(account, identifier, body, send, event):
                     pass
                 elif identifier == 100 and logged_in:
@@ -1090,10 +1095,14 @@ class LabServer:
                         await room.deliver(targets, [(CS_REQ_HANDGRIP + 1, bytes(body))])
                     elif body[0] == 2:
                         await send(CS_REQ_HANDGRIP + 1, bytes(body))
-                elif identifier == CS_REQ_FLOWERGARDEN and logged_in and body:
-                    # El jardin de flores se bloquea (y su tienda) hasta recibir cualquier 2035
-                    # (0x005d566a). Resultado 0: solo libera el candado, sin mensaje ni datos del jardin.
-                    await send(CS_REQ_FLOWERGARDEN + 1, b"\x00")
+                elif identifier == garden.CS_REQ_FLOWERGARDEN and logged_in and body:
+                    # El jardin de flores (y su tienda) se bloquea hasta recibir cualquier 2035 (0x005d566a).
+                    for packet in self.gardens.request(account, body):
+                        await send(*packet)
+                    event("flower_garden", subcommand=body[0])
+                elif identifier == garden.CS_ITEM_SELL and logged_in and len(body) == 5 and body[0] == garden.GARDEN_ITEM:
+                    for packet in self.gardens.sell(account, body):
+                        await send(*packet)
                 elif identifier == CS_DESC_EVENT and logged_in and len(body) >= 2 and body[0] in (0, 1) and body[1] == len(body) - 2 <= 120:
                     # Linea de texto en el chat de los demas: emocion (tipo 0, con los nombres ya puestos) o
                     # felicitacion por un objeto raro (tipo 1). El 99 es u8 longitud | texto (0x0040cdd3) y
@@ -1214,6 +1223,12 @@ class LabServer:
                     await send(0x386, b"")
                 elif identifier == 0x387:
                     break
+                elif identifier == shop.CS_ITEM_BUY and logged_in and len(body) == shop.ITEM_BUY_REQUEST_SIZE and body[1] == garden.GARDEN_ITEM:
+                    reply, detail = self.gardens.buy(account, body)
+                    event("item_buy", **detail)
+                    if self.log:
+                        shop.append_log(self.log.parent / "compras.log", detail)
+                    await send(shop.SC_ITEM_BUY, reply)
                 elif identifier == shop.CS_ITEM_BUY and logged_in and len(body) == shop.ITEM_BUY_REQUEST_SIZE and body[1] == shop.COUPLE_ITEM:
                     reply, detail = self.couple_item_buy(account, body)
                     event("item_buy", **detail)

@@ -31,12 +31,13 @@ def parse_request(body):
     payment,kind,sn,duration,coupon,coupon_uid=REQUEST.unpack(body)
     return dict(payment=payment,item_type=kind,item_sn=sn,duration=duration,coupon=coupon,coupon_uid=coupon_uid)
 
-def encode_reply(result,uid=0,item_sn=0,balances=(0,0,0,0,0),quantity=1,kind=1,duration=4,expires=0,purchased=0,table_sn=0):
+def encode_reply(result,uid=0,item_sn=0,balances=(0,0,0,0,0),quantity=1,kind=1,duration=4,expires=0,purchased=0,table_sn=0,state=0):
     # table_sn (tercer u32): con objetos de pareja (tipo 11) el cliente lo busca en su tabla al
     # terminar (0x0046a623) y con un SN que no existe se cierra; en los demas tipos va 0.
     expiry=datetime.fromtimestamp(expires) if expires else None
     date=(expiry.year,expiry.month,expiry.day,expiry.hour,expiry.minute,expiry.second) if expiry else (0,)*6
-    return RESPONSE.pack(result,kind if result==OK else 0,uid,item_sn,table_sn,0,duration if result==OK else 0,expires,purchased,*date,quantity if result==OK else 0,*balances)
+    # state: byte de estado del objeto (el jardin, tipo 0x11, usa 2 = guardado).
+    return RESPONSE.pack(result,kind if result==OK else 0,uid,item_sn,table_sn,state if result==OK else 0,duration if result==OK else 0,expires,purchased,*date,quantity if result==OK else 0,*balances)
 
 def owned_items(store,kind,account=1,now=None):
     now=int(time.time() if now is None else now)
