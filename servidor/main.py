@@ -1061,7 +1061,7 @@ class LabServer:
                     await room.deliver(room.seats.values(), [(2010, bytes(body))])
                 elif identifier == 47 and room is not None and logged_in and not self.lobby.allow_chat(account):
                     event("chat_rejected", detail="antispam", in_room=True)
-                elif room is not None and logged_in and (identifier in (186, 111, 134, 153, 179, 38, 68, 42, 70, 45, 49, 201, 159, 40, 89, 47, 72, 74, 80, 84, 56, 36, rooms.CS_REQ_SLOT, rooms.CS_REQ_MASTERPOWER) or (identifier == 749 and len(body) == 3 and body[0] == 2)):
+                elif room is not None and logged_in and (identifier in (186, 111, 134, 153, 161, 163, 165, 179, 38, 68, 42, 70, 45, 49, 201, 159, 40, 89, 47, 72, 74, 80, 84, 56, 36, rooms.CS_REQ_SLOT, rooms.CS_REQ_MASTERPOWER) or (identifier == 749 and len(body) == 3 and body[0] == 2)):
                     room_session = room.session
                     try:
                         handled = await room.handle(seat, identifier, body)

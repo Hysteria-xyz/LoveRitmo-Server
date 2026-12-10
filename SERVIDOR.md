@@ -159,7 +159,16 @@ Hecho:
   - Equipos rojo y azul también en Batalla de puntaje (12), Baile 1:1 (16), Escalera del destino (21, como mucho 4 por equipo), Batalla Fam (22) y Equipo Pang Pang (25).
   - Marcador (el 187 con el puesto y el total) en Sin parar (17 y 18), Mucho Beat (13, con el Beat que gana el jugador sumado al 81), La rebelión de Rodolfo (20: las rondas siempre se superan, regla propia), Escalera del destino (21, sin la escalera) y Revientate bomba (4: 153 → 154, sin la bomba).
   - Batalla Fam (22): ya no se congela al empezar (la canción solo arranca con el 187 sub 2 cuando todos están listos). Cada ronda la gana el equipo con más puntos y la partida quien llega a 2 victorias (regla propia).
-- 101 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
+  - Segunda tanda (las reglas marcadas como propias no vienen en el juego y se ajustan en `room_runtime.py`):
+    - Torneo de batalla (27): un rival simulado por el servidor saca un juicio por nota (WOW 40 %, Cool 30 %, Normal 18 %, Bad 8 %, Miss 4 %) y suma una parte de la media del jugador; la barra de 0 a 100 se mueve según la diferencia de juicios, sin KO.
+    - Equipo Pang Pang (25): puntos de rojo y azul, tiempo de Beat por equipo como en Parejas al ataque y Beat ganado sumado al 81.
+    - Capturar WOW (23): cada uno empieza con 3 estrellas; 10 WOW seguidos le quitan una al rival que más tiene.
+    - Título ¡Arriba! (14): un título al azar de los 189 de la tabla, votos (uno por jugador, solo a puestos con jugador) y el más votado antes del 81 (255 si nadie o empate). El título no se guarda en el personaje.
+    - Revientate bomba (4): la bomba empieza en el primer jugador, pasa al siguiente con un WOW o tras 8 s sin nota del portador, y si el portador falla explota, pierde el 20 % de la puntuación y la bomba vuelve a salir a los 2 s.
+    - Fiesta de encuentros (5): orden de chicos y chicas (161 → 162), juicios (163 → 164) y, cuando todos han elegido (165), las parejas mutuas (166). No se comprueba en el servidor que haya 4–8 jugadores mitad y mitad.
+    - Sobrevivencia en equipo (8): 10 Miss seguidos eliminan al jugador (estado 1 en el 180).
+    - Derrota al monstruo (30): los subcomandos 4 y 5 ya tienen respuesta (el jefe sigue sin recibir daño).
+- 107 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
 
 **Pendiente de confirmar con el juego instalado:**
 - Mensajero, parejas y juego en pareja entre dos jugadores reales: probado con un cliente real (entra al lobby con la lista, el diario de pareja y los bloqueados) y con clientes simulados, no con dos juegos a la vez. El significado del icono de cada amigo (se envía 0) y de la primera lista del 148 (se envía vacía) no se ha descifrado.

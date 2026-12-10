@@ -13,6 +13,7 @@ Estado a 10 de diciembre de 2026.
 - [ ] **Fiesta de parejas** (modo 3): con 2 o 4 jugadores, cambiar de pareja con los botones de color, ver que no deja empezar con una pareja incompleta, que el marcador de pareja y el medidor de corazón se mueven durante la canción y que los resultados muestran la compatibilidad. Ajustar el medidor si se llena demasiado rápido o lento.
 - [ ] **Escenario amistoso, Parejas al ataque y Salta salta** (modos 9, 15 y 19): ver que suben las puntuaciones y el medidor, que en Parejas al ataque llega el tiempo de Beat y se gana Beat, y que en Salta salta los personajes saltan juntos. Las reglas del tiempo de Beat y los puntos del salto son propias: ajustarlas jugando.
 - [ ] **Modos de la primera tanda** (4, 13, 17, 18, 20, 21 y 22, y el arreglo de 2 y 7): ver que la puntuación sube durante la canción y llega a los resultados. En Batalla Fam, comprobar que pasa de ronda (el juego pide la siguiente canción y no sabemos con qué paquete).
+- [ ] **Segunda tanda de modos** (27, 25, 23, 14, 4, 5, 8 y 30): probarlos y ajustar las reglas propias (rival del torneo, estrellas, bomba, eliminación tras 10 Miss). En Fiesta de encuentros, ver cuándo enviaba el juego original las parejas (166).
 - [ ] **Tienda de pareja**: comprar una pose o un fondo en General → Pareja, ver que la ventana se cierra sin cierres del juego, que los dos lo tienen y ponerlo en el diario.
 
 ## 2. Parejas
@@ -38,7 +39,6 @@ El 225 `CS_REQ_ALLWOWCOMBO` ya está resuelto (10 de diciembre): ver [HECHO.md](
 ## 4. Otras cosas del juego
 
 - [ ] **Modos que faltan** (detalle en `analisis/modos/mapa_modos.md`):
-  - Segunda tanda: Torneo de batalla (27), Equipo Pang Pang (25), Capturar WOW (23), Título ¡Arriba! (14), la bomba del 4 (151), Fiesta de encuentros (5), eliminación en Sobrevivencia (8) y los subcomandos 4/5 de Derrota al monstruo (30).
   - Tercera tanda, con reglas que el juego no trae: Batalla de puntaje (12), Baile 1:1 (16), la escalera del 21, las rondas del 20 y la vida del jefe del 30.
 - [ ] **Salas de 8 plazas.** Ahora son 6 (3 parejas en Fiesta de parejas; el juego admite 4 parejas y 8 jugadores en el clásico).
 - [ ] **Espectadores.** Los detalles de sala (197) mandan la lista vacía, y falta entrar a mirar una partida (36).

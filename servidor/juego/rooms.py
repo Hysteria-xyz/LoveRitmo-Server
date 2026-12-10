@@ -57,7 +57,9 @@ BOT_TICK_S = 0.05
 # Respuestas que ven todos los jugadores de la sala (incluido quien hizo la peticion).
 TO_ALL = {40, 42, 47, 49, 56, 68, 111}
 # Juicios: la respuesta lleva el slot del jugador; los demas la reciben igual para ver su puntuacion.
-SCORES = {72, 74, 134, 153, 179, 186}
+SCORES = {72, 74, 134, 153, 163, 179, 186}
+# Fiesta de encuentros (5): orden de cada genero (161 -> 162) y elecciones de pareja (165 -> 166).
+CS_MEETING_ORDER, SC_MEETING_ORDER, CS_MEETING_CHOICE, SC_MEETING_PAIRS = 161, 162, 165, 166
 # Solo el dueño de la sala puede empezar la partida o cambiar cancion y modo.
 MASTER_ONLY = {42, 68}
 
@@ -349,6 +351,8 @@ class Room:
         if identifier == 38:
             await self.deliver([seat], [self.info_packet()])
             return True
+        if identifier in (CS_MEETING_ORDER, CS_MEETING_CHOICE):
+            return await self.meeting(seat, identifier, body)
         replies = self.session.handle(identifier, body, seat.slot)
         if replies is None:
             return False
@@ -385,6 +389,50 @@ class Room:
             if packets:
                 await self.deliver(self.seats.values(), packets)
 
+    def genders(self):
+        """{puesto: 0 chico / 1 chica} segun la ropa con la que se creo el personaje."""
+        result = {}
+        for slot, seat in self.seats.items():
+            try:
+                result[slot] = int(character_gender(seat.appearance) == "Female")
+            except (OSError, ValueError, KeyError):
+                result[slot] = 0
+        return result
+
+    async def meeting(self, seat, identifier, body):
+        session = self.session
+        if session.mode != 5 or not session.started:
+            return False
+        genders = self.genders()
+        if identifier == CS_MEETING_ORDER and not body:
+            # 162 (0x0089cdb8): n | (puesto, orden dentro de su genero 0..3).
+            records = []
+            for gender in (0, 1):
+                records += [(slot, index) for index, slot in enumerate(sorted(s for s, g in genders.items() if g == gender))]
+            await self.deliver(self.seats.values(), [(SC_MEETING_ORDER, bytes((len(records),)) + b"".join(bytes(r) for r in sorted(records)))])
+            return True
+        if identifier == CS_MEETING_CHOICE and len(body) == 1:
+            choice = body[0]
+            if choice != 0xFF and (choice not in genders or genders[choice] == genders[seat.slot]):
+                return False
+            state = session.mode_state
+            state["choices"][seat.slot] = choice
+            if state["sent"] or not set(self.seats) <= set(state["choices"]):
+                return True
+            # Todos eligieron: 166 (0x0089e3c7) con las parejas mutuas y los demas solos (regla propia).
+            state["sent"] = True
+            chosen, pairs = set(), []
+            for a in sorted(self.seats):
+                b = state["choices"].get(a)
+                if a in chosen or b in chosen or b not in self.seats or state["choices"].get(b) != a:
+                    continue
+                chosen.update((a, b))
+                pairs.append((a, b))
+            pairs += [(s, 0xFF) for s in sorted(self.seats) if s not in chosen]
+            await self.deliver(self.seats.values(), [(SC_MEETING_PAIRS, bytes((len(pairs),)) + b"".join(bytes(p) for p in pairs))])
+            return True
+        return False
+
     def note_activity(self, slot):
         self.activity[slot] = asyncio.get_running_loop().time()
 
@@ -408,7 +456,7 @@ class Room:
         self.finished.clear()
         self.cancel_finish_timer()
         self.event("room_results", room_id=self.id, players=len(self.seats), song=self.session.song_id)
-        await self.deliver(self.seats.values(), [(81, result)])
+        await self.deliver(self.seats.values(), self.session.result_extras + [(81, result)])
         if self.on_change is not None:
             await self.on_change(self)
         if self.on_results is not None:

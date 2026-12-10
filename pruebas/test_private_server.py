@@ -973,7 +973,8 @@ class RoomTests(LobbyTests):
             note = struct.pack("<HBIHhHBf", mode, 1 if mode == 20 else 5, 10, 0, -1, 5, 4, 0.5)
             cases[mode].insert(0, (note, [(187, note[:3] + b"\0" + struct.pack("<I", 10) + note[7:18])]))
         bomb = struct.pack("<IHHHBf", 70, 1, 2, 3, 4, 0.5)
-        cases[4] = [(None, [(154, b"\0" + struct.pack("<I", 70) + bomb[4:])])]
+        # La primera nota del 4 tambien saca la bomba (151) para el primer jugador.
+        cases[4] = [(None, [(154, b"\0" + struct.pack("<I", 70) + bomb[4:]), (151, bytes((0, 0xFF, 0)) + bytes(5))])]
         for mode, steps in cases.items():
             await alice.send(25, create_room_body(mode=mode))
             await drain(alice)
@@ -1037,6 +1038,127 @@ class RoomTests(LobbyTests):
         wins = (1, 0) if winner == 1 else (0, 1)
         for client in (alice, bob):
             self.assertEqual(await client.receive(), (187, struct.pack("<HBBBB", 22, 4, winner, *wins)))
+        alice.close()
+        bob.close()
+
+    async def started_room(self, mode, players=1):
+        names = [("alice", "secret1", "Alicia"), ("bob_2", "secret2", "Roberto")][:players]
+        clients = [await self.enter(*name) for name in names]
+        await clients[0].send(25, create_room_body(mode=mode))
+        await drain(clients[0])
+        for client in clients[1:]:
+            await client.send(TEST_JOIN, struct.pack("<I", 1) + bytes(8))
+            await drain(client)
+            await drain(clients[0])
+        await clients[0].send(42, b"")
+        self.assertEqual([i for i, _ in await drain(clients[0], 1.5)][:2], [43, 44], mode)
+        for client in clients[1:]:
+            await drain(client, 1.5)
+        return clients
+
+    async def test_second_batch_solo_modes(self):
+        # Torneo (27), Capturar WOW (23), Titulo arriba (14) y los subcomandos 4/5 del monstruo (30).
+        alice, = await self.started_room(27)
+        await alice.send(186, struct.pack("<HBIHHBf", 27, 1, 100, 0, 0, 4, 0.5))
+        identifier, body = await alice.receive()
+        mode, sub, players, balance, npc, npc_judge, count = struct.unpack_from("<HBIBIBB", body)
+        self.assertEqual((identifier, mode, sub, players, count, len(body)), (187, 27, 1, 100, 1, 28))
+        self.assertTrue(1 <= balance <= 100 and npc_judge in range(5))
+        self.assertEqual(struct.unpack_from("<BI", body, 14), (0, 100))
+        alice.close()
+
+    async def test_wow_fighter_title_and_monster_subcommands(self):
+        alice, = await self.started_room(23)
+        note = struct.pack("<HBIHBHHBfB", 23, 1, 10, 0, 0, 0xFFFF, 0, 4, 0.5, 0)
+        await alice.send(186, note)
+        self.assertEqual(await alice.receive(), (187, struct.pack("<HBBBI", 23, 1, 1, 0, 10) + note[7:20] + struct.pack("<Hi", 0xFFFF, 3)))
+        await alice.send(30, b"")
+        await drain(alice)
+        await alice.send(25, create_room_body(mode=14))
+        await drain(alice)
+        await alice.send(42, b"")
+        await drain(alice, 1.5)
+        await alice.send(186, struct.pack("<HB", 14, 1))
+        identifier, body = await alice.receive()
+        self.assertEqual(body[:3], struct.pack("<HB", 14, 1))
+        self.assertIn(struct.unpack_from("<I", body, 3)[0], range(1, 190))
+        note = struct.pack("<HBIHHHBf", 14, 2, 5, 0, 1, 2, 4, 0.5)
+        await alice.send(186, note)
+        self.assertEqual(await alice.receive(), (187, struct.pack("<HBBI", 14, 2, 0, 5) + note[7:18] + b"\0" + struct.pack("<H", 1)))
+        await alice.send(186, struct.pack("<HBB", 14, 3, 0))
+        self.assertEqual(await alice.receive(), (187, struct.pack("<HBB", 14, 3, 0)))
+        await alice.send(186, struct.pack("<HBB", 14, 3, 0))
+        self.assertEqual(await drain(alice), [])
+        await alice.send(80, b"")
+        packets = await drain(alice)
+        self.assertEqual([i for i, _ in packets][:2], [187, 81])
+        self.assertEqual(packets[0][1], struct.pack("<HBB", 14, 4, 0))
+        await alice.send(30, b"")
+        await drain(alice)
+        await alice.send(25, create_room_body(mode=30))
+        await drain(alice)
+        await alice.send(42, b"")
+        await drain(alice, 1.5)
+        await alice.send(186, struct.pack("<HBB", 30, 4, 0xFF))
+        self.assertEqual(await alice.receive(), (187, struct.pack("<HBBBIBB", 30, 4, 1, 0, 0, 0, 0)))
+        alice.close()
+
+    async def test_team_pang_pang_scores_by_team(self):
+        alice, bob = await self.started_room(25, 2)
+        await alice.send(186, struct.pack("<HBIHHHBfH", 25, 1, 40, 1, 0xFFFF, 0, 4, 0.5, 5))
+        identifier, body = await bob.receive()
+        self.assertEqual((identifier, len(body)), (187, 34))
+        team = self.server.rooms.get(1).session.teams[0]
+        points = struct.unpack_from("<II", body, 3)
+        self.assertEqual(points[team - 1], 40)
+        self.assertEqual(struct.unpack_from("<BIHHBfH", body, 18), (0, 40, 1, 0xFFFF, 4, 0.5, 5))
+        alice.close()
+        bob.close()
+
+    async def test_survival_eliminates_after_misses(self):
+        alice, bob = await self.started_room(8, 2)
+        for miss in range(10):
+            await alice.send(179, struct.pack("<IHHHBf", 0, 0, 0, 0, 0, 0.5))
+            body = (await bob.receive())[1]
+            self.assertEqual(body[-1], 1 if miss == 9 else 0)
+        alice.close()
+        bob.close()
+
+    async def test_bomb_passes_and_explodes(self):
+        alice, bob = await self.started_room(4, 2)
+        note = lambda value, judge: struct.pack("<IHHHBf", value, 0, 1, 1, judge, 0.5)
+        await alice.send(153, note(100, 3))
+        packets = [await bob.receive(), await bob.receive()]
+        self.assertEqual([i for i, _ in packets], [154, 151])
+        self.assertEqual(packets[1][1], bytes((0, 0xFF, 0)) + bytes(5))
+        # Alicia lleva la bomba y hace WOW: pasa a Roberto.
+        await alice.send(153, note(100, 4))
+        packets = [await bob.receive(), await bob.receive()]
+        self.assertEqual(packets[1], (151, bytes((1, 0, 0)) + bytes(5)))
+        await drain(alice)
+        # Roberto falla con la bomba: explota y pierde el 20 %.
+        await bob.send(153, note(500, 2))
+        self.assertEqual([i for i, _ in await drain(alice)], [154])
+        self.assertEqual(self.server.rooms.get(1).session.scores[1], 400)
+        alice.close()
+        bob.close()
+
+    async def test_meeting_party_orders_and_pairs(self):
+        with mock.patch.object(rooms.Room, "genders", lambda room: {0: 0, 1: 1}):
+            alice, bob = await self.started_room(5, 2)
+            await alice.send(161, b"")
+            for client in (alice, bob):
+                self.assertEqual(await client.receive(), (162, bytes((2, 0, 0, 1, 0))))
+            await bob.send(163, struct.pack("<IHHHBfBB", 30, 0, 1, 0, 4, 0.5, 2, 0xFF))
+            identifier, body = await alice.receive()
+            self.assertEqual((identifier, body[0], struct.unpack_from("<I", body, 1)[0], body[16:18], len(body)), (164, 1, 30, bytes((2, 0xFF)), 22))
+            await drain(bob)
+            await bob.send(165, b"\x01")
+            self.assertEqual(await drain(bob), [])
+            await alice.send(165, b"\x01")
+            await bob.send(165, b"\x00")
+            for client in (alice, bob):
+                self.assertEqual(await client.receive(), (166, bytes((1, 0, 1))))
         alice.close()
         bob.close()
 

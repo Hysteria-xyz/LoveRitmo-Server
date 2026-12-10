@@ -18,7 +18,18 @@ GAMEINFO = struct.Struct("<BBI6BHHBBI")
 TEAM_MODES = (2, 7, 8, 12, 16, 21, 22, 25)
 LADDER_TEAM_MAX = 4      # escalera del destino: como mucho 4 por equipo (0x0054023a)
 # Modos cuyo 186 lleva el Beat ganado por el cliente (se suma al Beat del 81, con los topes de abajo).
-BONUS_BEAT_MODES = (13, 15)
+BONUS_BEAT_MODES = (13, 15, 25)
+# Reglas propias de la segunda tanda (el servidor original las decidia y el cliente no las trae):
+NPC_JUDGES, NPC_WEIGHTS = (4, 3, 2, 1, 0), (40, 30, 18, 8, 4)   # Torneo (27): juicios del rival y su probabilidad
+NPC_SHARE = {4: 1.0, 3: 0.8, 2: 0.5, 1: 0.2, 0: 0.0}             # puntos del rival: parte de la media del jugador
+BALANCE_STEP = 2         # la barra se mueve 2 por cada punto de juicio de diferencia (sin KO: entre 1 y 100)
+STARS_START = 3          # Capturar WOW (23): estrellas al empezar
+WOW_STREAK_STEAL = 10    # WOW seguidos para quitarle una estrella al rival que mas tiene
+TITLE_COUNT = 189        # Titulo arriba (14): ids de titletable
+BOMB_PASS_S = 8.0        # Revientate bomba (4): sin nota del portador en este tiempo la bomba pasa
+BOMB_RESPAWN_S = 2.0     # tras explotar, la bomba vuelve a salir pasado este tiempo
+BOMB_PENALTY = 0.2       # la explosion quita el 20 % de la puntuacion
+SURVIVAL_MISSES = 10     # Sobrevivencia (8): Miss seguidos para quedar eliminado
 FAM_ROUNDS = 3           # Batalla Fam: 3 rondas, gana quien llega a 2 victorias
 # Modos con parejas (Fiesta de parejas = 3; el cliente muestra los cuatro botones de color en 3, 9, 15
 # y 19, tabla 0x00d5d0a8). Cada pareja es un "equipo" 1..4 del byte +0xc del jugador (112 [slot][equipo])
@@ -96,6 +107,10 @@ class RoomSession:
         self.pending = {}
         self.pair_beat = {}
         self.round_state = {}
+        # Estado propio de cada modo durante la partida (estrellas, bomba, rival, votos...).
+        self.mode_state = {}
+        # Paquetes que van antes del 81 (por ejemplo el ganador del titulo).
+        self.result_extras = []
         self.match_id = None
         self.final_result = None
         self.started_at = None
@@ -212,6 +227,8 @@ class RoomSession:
         # Estado de los modos con rondas o con un final propio (20 y 22).
         self.round_state = {"ready": set(), "done": set(), "points": {1: 0, 2: 0}, "wins": {1: 0, 2: 0},
                             "round": 0, "finale": False}
+        self.mode_state = self.new_mode_state()
+        self.result_extras = []
         self.seed = secrets.randbelow(0x7ffffffe) + 1
         self.bot_scores = dict.fromkeys(self.bot_scores, 0)
         self.bot_clock = None
@@ -280,6 +297,9 @@ class RoomSession:
             struct.pack_into("<I", record, 1, score)
             players.extend(record)
         self.final_result = bytes(header + players)
+        if self.mode == 14:
+            # Ganador del titulo antes del 81 (0x008c4952; 255 = nadie).
+            self.result_extras = [(187, struct.pack("<HBB", 14, 4, self.title_winner()))]
         if self.results is not None:
             for slot, human in self.humans.items():
                 match = self.match_id if slot == 0 else f"{self.match_id}-{slot}"
@@ -360,6 +380,12 @@ class RoomSession:
             raise ValueError(f"Modo distinto del de la sala: {mode}")
         if mode in (13, 17, 18, 20, 21, 22):
             return self.round_mode_score(mode, sub, body, slot)
+        handler = {14: self.title_score, 23: self.wow_fighter_score, 25: self.team_pang_score, 27: self.tournament_score}.get(mode)
+        if handler is not None:
+            return handler(sub, body, slot)
+        if mode == 30 and sub in (4, 5) and len(body) == 4:
+            # 0x008eeee5/0x008eefb2 -> 187 sub 4/5: u8 ok | u8 puesto | u32 | u8 | u8 (0x008f252c).
+            return [(187, struct.pack("<HBBBIBB", 30, sub, 1, slot, 0, 0, 0))]
         if sub != 1:
             raise ValueError(f"Subcomando de modo no implementado: {mode}/{sub}")
         if mode == 29:
@@ -447,6 +473,125 @@ class RoomSession:
         elif mode == 22:
             return self.fam_score(sub, body, slot)
         raise ValueError(f"Subcomando de modo no implementado: {mode}/{sub}")
+
+    def new_mode_state(self):
+        if self.mode == 27:
+            return {"npc": 0, "balance": 50}
+        if self.mode == 25:
+            return {team: {"state": 0, "wows": 0, "left": 0, "streak": 0} for team in (1, 2)}
+        if self.mode == 23:
+            return {"stars": {slot: STARS_START for slot in self.humans}, "streak": {}, "last": {}}
+        if self.mode == 14:
+            return {"title": self.rng.randint(1, TITLE_COUNT), "votes": {}, "wows": {}}
+        if self.mode == 4:
+            return {"carrier": None, "since": time.monotonic(), "exploded": None}
+        if self.mode == 8:
+            return {"misses": {}, "out": set()}
+        if self.mode == 5:
+            return {"choices": {}, "sent": False}
+        return {}
+
+    def tournament_score(self, sub, body, slot):
+        """Torneo de batalla (27). 186 de 16 bytes (0x008e3caf) -> 187 de 28 (0x008e43fa): puntos de los
+        jugadores | barra 0..100 | puntos del rival | juicio del rival | 1 | puesto, total y el resto."""
+        if sub != 1 or len(body) != 16:
+            raise ValueError("Juicio de Torneo inválido")
+        value, = struct.unpack_from("<I", body, 3)
+        judge = body[11]
+        total = self.add_score(slot, value)
+        state = self.mode_state
+        npc = self.rng.choices(NPC_JUDGES, NPC_WEIGHTS)[0]
+        average = total / max(1, self.judgement_counts.get(slot, 1))
+        state["npc"] = min(0xffffffff, state["npc"] + int(average * NPC_SHARE[npc]))
+        if judge in NPC_SHARE:
+            state["balance"] = max(1, min(100, state["balance"] + BALANCE_STEP * (judge - npc)))
+        players = min(0xffffffff, sum(self.scores.get(s, 0) for s in self.humans))
+        return [(187, struct.pack("<HBIBIBB", 27, 1, players, state["balance"], state["npc"], npc, 1)
+                 + bytes((slot,)) + struct.pack("<I", total) + body[7:16])]
+
+    def team_pang_score(self, sub, body, slot):
+        """Equipo Pang Pang (25). 186 como el del 15 -> 187 sin subcomando (0x008e0bfc): puntos rojo y azul,
+        estado de cada equipo (0 normal, 1 tiempo de Beat, 2 especial), medidor, 0, 0 y el registro."""
+        if sub != 1 or len(body) != 20 or body[13] not in (0, 1, 2, 3, 4, 255):
+            raise ValueError("Juicio de Equipo Pang Pang inválido")
+        value, beat = struct.unpack_from("<I", body, 3)[0], struct.unpack_from("<H", body, 18)[0]
+        total = self.add_score(slot, value)
+        self.pair_beat[slot] = min(BONUS_BEAT_MAX, self.pair_beat.get(slot, 0) + min(beat, BEAT_PER_PACKET_MAX))
+        team = self.teams.get(slot, 0)
+        state = self.mode_state.get(team)
+        if state is not None:
+            wow = body[13] == 4
+            if state["state"] == 0:
+                state["wows"] = min(BEAT_TIME_WOWS, state["wows"] + wow)
+                if state["wows"] >= BEAT_TIME_WOWS:
+                    state.update(state=1, left=BEAT_TIME_NOTES, streak=0)
+            else:
+                state["streak"] = state["streak"] + 1 if wow else 0
+                if state["state"] == 1 and state["streak"] >= SPECIAL_PAIR_WOWS:
+                    state["state"] = 2
+                state["left"] -= 1
+                if state["left"] <= 0:
+                    state.update(state=0, wows=0, streak=0)
+        points = [min(0xffffffff, sum(self.scores.get(s, 0) for s in self.humans if self.teams.get(s) == t)) for t in (1, 2)]
+        states = [self.mode_state[t] for t in (1, 2)]
+        return [(187, struct.pack("<HBIIBBBBBBB", 25, 1, *points, states[0]["state"], states[1]["state"],
+                                  states[0]["wows"], states[1]["wows"], 0, 0, 1)
+                 + bytes((slot,)) + struct.pack("<I", total) + body[7:11] + body[13:18]
+                 + struct.pack("<H", min(0xffff, self.pair_beat[slot])))]
+
+    def wow_fighter_score(self, sub, body, slot):
+        """Capturar WOW (23). 186 de 20 bytes (0x008d74f7) -> 187 con registros de 24 (0x008d7c2c): puesto,
+        total, el resto del 186, u16 SoloWOW (0xFFFF = nadie) e i32 estrellas (<0 = efecto de perderlas)."""
+        if sub != 1 or len(body) != 20:
+            raise ValueError("Juicio de Capturar WOW inválido")
+        state = self.mode_state
+        total = self.add_score(slot, struct.unpack_from("<I", body, 3)[0])
+        state["last"][slot] = body[7:20]
+        state["stars"].setdefault(slot, STARS_START)
+        state["streak"][slot] = state["streak"].get(slot, 0) + 1 if body[14] == 4 else 0
+
+        def record(s, star_value, solo=0xFFFF):
+            return bytes((s,)) + struct.pack("<I", self.scores.get(s, 0)) + state["last"][s] + struct.pack("<Hi", solo, star_value)
+
+        victims = [s for s in self.humans if s != slot and s in state["last"] and state["stars"].get(s, 0) > 0]
+        if state["streak"][slot] >= WOW_STREAK_STEAL and victims:
+            # Le quita una estrella al rival que mas tiene (regla propia).
+            state["streak"][slot] = 0
+            victim = max(victims, key=lambda s: (state["stars"][s], -s))
+            state["stars"][victim] -= 1
+            state["stars"][slot] += 1
+            records = [record(slot, state["stars"][slot], slot), record(victim, -1)]
+            return [(187, struct.pack("<HBB", 23, 1, 2) + b"".join(records)),
+                    (187, struct.pack("<HBB", 23, 1, 1) + record(victim, state["stars"][victim]))]
+        return [(187, struct.pack("<HBB", 23, 1, 1) + record(slot, state["stars"][slot]))]
+
+    def title_score(self, sub, body, slot):
+        """Titulo arriba (14). 187 con subcomando 1..4 (un 0 o mas de 4 cierra el cliente, 0x008c4404)."""
+        state = self.mode_state
+        if sub == 1 and len(body) == 3:
+            return [(187, struct.pack("<HBI", 14, 1, state["title"]))]
+        if sub == 2 and len(body) == 18:
+            # 22 bytes como el del 13: ... | u8 marca 0 | u16 valor (los WOW de cada uno, se ven al final).
+            state["wows"][slot] = state["wows"].get(slot, 0) + (body[13] == 4)
+            total = self.add_score(slot, struct.unpack_from("<I", body, 3)[0])
+            return [(187, struct.pack("<HBBI", 14, 2, slot, total) + body[7:18] + b"\0"
+                     + struct.pack("<H", min(0xffff, state["wows"][slot])))]
+        if sub == 3 and len(body) == 4:
+            # Voto (0x008c4911 suma sin comprobar el puesto): uno por jugador y solo a puestos con jugador.
+            if body[3] not in self.humans or slot in state["votes"]:
+                return []
+            state["votes"][slot] = body[3]
+            return [(187, struct.pack("<HBB", 14, 3, body[3]))]
+        raise ValueError(f"Subcomando de Titulo no implementado: {sub}")
+
+    def title_winner(self):
+        votes = [s for s in self.mode_state.get("votes", {}).values() if s in self.humans]
+        if not votes:
+            return 0xFF
+        counts = {s: votes.count(s) for s in set(votes)}
+        best = max(counts.values())
+        winners = [s for s, n in counts.items() if n == best]
+        return winners[0] if len(winners) == 1 else 0xFF
 
     def fam_score(self, sub, body, slot):
         """Batalla Fam (22): 3 rondas de supervivencia por equipos. Receptor 187 en 0x008d3bd1."""
@@ -554,11 +699,54 @@ class RoomSession:
         body += bytes((len(records),)) + b"".join(bytes((s,)) + struct.pack("<H", move) + bytes(4) for s, (move, _) in records)
         return [(187, body)]
 
-    def survival_score(self, slot, score, tail):
+    def survival_state(self, slot, judge):
+        """1 la primera vez que un jugador queda eliminado (Miss seguidos, regla propia); si no, 0."""
+        state = self.mode_state if self.mode == 8 else None
+        if state is None or slot in state["out"]:
+            return 0
+        state["misses"][slot] = state["misses"].get(slot, 0) + 1 if judge == 0 else 0
+        if state["misses"][slot] < SURVIVAL_MISSES:
+            return 0
+        state["out"].add(slot)
+        return 1
+
+    def next_human(self, slot):
+        humans = sorted(self.humans)
+        return next((s for s in humans if s > slot), humans[0])
+
+    def bomb_give(self, slot, previous):
+        # 151 (0x0087e1dc): portador | anterior (0xFF = ninguno) | 0 | 5 bytes sin uso.
+        self.mode_state.update(carrier=slot, since=time.monotonic(), exploded=None)
+        return [(151, bytes((slot, previous if previous in self.humans else 0xFF, 0)) + bytes(5))]
+
+    def bomb_step(self, slot, judge):
+        """Quien lleva la bomba. Con un WOW la pasa al siguiente; con otro juicio el cliente ya la ve
+        explotar con el 154 y aqui se le quita el BOMB_PENALTY de la puntuacion (reglas propias)."""
+        state = self.mode_state
+        if self.mode != 4 or not self.humans:
+            return []
+        carrier = state.get("carrier")
+        now = time.monotonic()
+        if carrier not in self.humans:
+            return self.bomb_give(sorted(self.humans)[0] if carrier is None else self.next_human(carrier), carrier)
+        if state["exploded"] is not None:
+            return self.bomb_give(self.next_human(carrier), carrier) if now - state["exploded"] >= BOMB_RESPAWN_S else []
+        if slot == carrier and judge != 255:
+            if judge == 4:
+                return self.bomb_give(self.next_human(carrier), carrier)
+            self.scores[slot] = int(self.scores[slot] * (1 - BOMB_PENALTY))
+            state["exploded"] = now
+            return []
+        if now - state["since"] >= BOMB_PASS_S:
+            return self.bomb_give(self.next_human(carrier), carrier)
+        return []
+
+    def survival_score(self, slot, score, tail, alive_state=0):
         # 0x8b8133: cabecera 12 y registros de 17 bytes (máximo 8).
         totals = [min(0xffffffff, sum(self.slot_score(s) for s,t in self.teams.items() if t == team)) for team in (1,2)]
         header = struct.pack("<BIIBBB", 0, *totals, 0, 0, 1)
-        return header + bytes((slot,)) + struct.pack("<I",score) + tail[:11] + b"\0"
+        # Ultimo byte: 1 = eliminado (0x009025c6), 0 = sin cambios.
+        return header + bytes((slot,)) + struct.pack("<I",score) + tail[:11] + bytes((alive_state,))
 
     def tick_bots(self, now=None):
         if not self.started or self.bot_clock is None or not self.bots:
@@ -630,7 +818,7 @@ class RoomSession:
             if len(body) != 15 or not self.started:
                 raise ValueError("Juicio de supervivencia inválido")
             total = self.add_score(slot, struct.unpack_from("<I",body)[0])
-            return [(180, self.survival_score(slot,total,body[4:]))]
+            return [(180, self.survival_score(slot, total, body[4:], self.survival_state(slot, body[10])))]
         if identifier == 134:
             if len(body) != 17 or not self.started:
                 raise ValueError("Juicio de equipo inválido")
@@ -644,7 +832,14 @@ class RoomSession:
             if len(body) != 15 or not self.started or self.mode != 4:
                 raise ValueError("Juicio de bomba inválido")
             total = self.add_score(slot, struct.unpack_from("<I", body)[0])
-            return [(154, bytes((slot,)) + struct.pack("<I", total) + body[4:15])]
+            return [(154, bytes((slot,)) + struct.pack("<I", total) + body[4:15])] + self.bomb_step(slot, body[10])
+        if identifier == 163:
+            # Fiesta de encuentros (0x0089e090): 17 bytes. 164 (22, 0x0089fae5): puesto | total | el resto
+            # | tipo 2 (asigna el total) | pareja 0xFF | u32 bonus 0. Las elecciones (165) van por la sala.
+            if len(body) != 17 or not self.started or self.mode != 5:
+                raise ValueError("Juicio de Fiesta de encuentros inválido")
+            total = self.add_score(slot, struct.unpack_from("<I", body)[0])
+            return [(164, bytes((slot,)) + struct.pack("<I", total) + body[4:15] + bytes((2, 0xFF)) + bytes(4))]
         if identifier == 38:
             if body == b"\x01":
                 return [(39, self.room_info())]
