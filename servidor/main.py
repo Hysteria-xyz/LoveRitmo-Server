@@ -121,7 +121,7 @@ class LabServer:
         self.messenger = MessengerStore(self.characters.connection)
         self.couples = CoupleStore(self.characters.connection)
         self.rings = RingStore(self.characters.connection)
-        self.gardens = garden.GardenStore(self.characters)
+        self.gardens = garden.GardenStore(self.characters, self.couples)
         self.invites = invites.Invites()
         self.rooms.on_results = self.room_results
         self.rooms.wallet = self

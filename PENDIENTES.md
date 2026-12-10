@@ -31,13 +31,13 @@ Ya no queda ninguno de los que salían como `unimplemented` en los registros. Lo
 
 - [ ] **Jardín de flores**: probarlo en el juego (comprar, plantar, regar, cosechar, visitar). Falta:
   - Ayudantes y «completar ya»: probarlos con dos jugadores y ajustar las ayudas diarias y el precio en corazones.
-  - Premio aleatorio por correo de algunas semillas de Cash, y la experiencia de pareja y de Fam de la tabla.
+  - Premio aleatorio por correo de algunas semillas de Cash (no hay correo todavía) y la experiencia de Fam de la tabla (no hay Fam).
   - Una semilla cosechada sigue apareciendo en el almacén del juego hasta volver a entrar, aunque el servidor ya no la tiene.
 - [ ] Probar en el juego montar juntos o ir de la mano (2011 y 2038) y que las emociones salgan escritas en el chat de los demás (98).
 
 ## 4. Otras cosas del juego
 
-- [ ] **Salas de 8 plazas.** Ahora son 6 (3 parejas en Fiesta de parejas; el juego admite 4 parejas y 8 jugadores en el clásico).
+- [ ] **Salas de 8 plazas**: probar en el juego una sala con 7 u 8 jugadores (antes eran 6) y una Fiesta de parejas con 4 parejas.
 - [ ] **Espectadores.** Los detalles de sala (197) mandan la lista vacía, y falta entrar a mirar una partida (36).
 - [ ] **Premio del amigo secreto** al llegar al nivel 5.
 - [ ] **Música:** canciones que faltan en el catálogo. El 157 se queda sin respuesta (`musicdata_unavailable`).

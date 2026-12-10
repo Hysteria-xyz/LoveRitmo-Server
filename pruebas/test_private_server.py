@@ -1627,8 +1627,8 @@ class RoomTests(LobbyTests):
         entry = listed[0][1]
         self.assertEqual(len(entry), 73)
         self.assertEqual(struct.unpack_from("<I", entry)[0], 1)
-        self.assertEqual((entry[4], entry[5], entry[31], entry[32]), (0, 1, 1, 6))
-        self.assertEqual(entry[34:41], bytes((3, 3, 3, 3, 3, 2, 2)))
+        self.assertEqual((entry[4], entry[5], entry[31], entry[32]), (0, 1, 1, 8))
+        self.assertEqual(entry[34:41], bytes((3,) * 7))
         # Quien entra despues en el lobby recibe la lista entera tras 95.
         self.accounts.create("carol", "secret3")
         carol = await self.enter("carol", "secret3", "Carolina")
@@ -1689,12 +1689,12 @@ class RoomTests(LobbyTests):
         alice = await self.enter("alice", "secret1", "Alicia")
         await alice.send(25, create_room_body())
         slots = [body for identifier, body in await drain(alice) if identifier == 88]
-        self.assertEqual(slots, [bytes((slot, 0, 2 if slot < 6 else 3)) for slot in range(1, 8)])
+        self.assertEqual(slots, [bytes((slot, 0, 2)) for slot in range(1, 8)])
         # El dueño cierra el puesto 5: la sala lo muestra cerrado y deja de ser libre.
         await alice.send(87, bytes((5, 0, 3)))
         self.assertIn((88, bytes((5, 0, 3))), await drain(alice))
         room = self.server.rooms.room_of(self.alice)
-        self.assertEqual((room.open_count(), 5 in room.closed), (5, True))
+        self.assertEqual((room.open_count(), 5 in room.closed), (7, True))
         await alice.send(87, bytes((0, 0, 3)))  # su propio puesto: no se puede
         self.assertEqual(await drain(alice), [])
         alice.close()
@@ -1713,7 +1713,7 @@ class RoomTests(LobbyTests):
         self.assertEqual(identifier, 197)
         header = struct.unpack_from("<IBBBIBBHH6I8s", body)
         self.assertEqual(header[:3], (1, 0, 1))           # sala 1, sin jugar, una persona
-        self.assertEqual(header[-1], bytes((2, 2, 2, 2, 3, 2, 3, 3)))
+        self.assertEqual(header[-1], bytes((2, 2, 2, 2, 3, 2, 2, 2)))
         record = struct.unpack_from("<BBBB20s", body, 49)
         self.assertEqual((record[0], record[2], record[4].rstrip(b"\0")), (0, 1, b"Alicia"))
         self.assertEqual(body[73:], b"\x00")              # espectadores: ninguno
@@ -2008,14 +2008,14 @@ class RoomTests(LobbyTests):
         alice.close()
         bob.close()
 
-    async def test_room_is_full_at_six(self):
+    async def test_room_is_full_at_eight(self):
         session = room_runtime.RoomSession(FakeCatalog(), songs_path=self.server.songs_path)
         room = rooms.Room(1, session, rooms.Seat(1, 0, None, b"A", [0] * 5, 1, 1))
-        for account in range(2, 7):
+        for account in range(2, 9):
             room.join(rooms.Seat(account, 0, None, b"P", [0] * 5, 1, 1))
         with self.assertRaises(rooms.JoinRefused):
             room.join(rooms.Seat(99, 0, None, b"Z", [0] * 5, 1, 1))
-        self.assertEqual(sorted(room.seats), [0, 1, 2, 3, 4, 5])
+        self.assertEqual(sorted(room.seats), list(range(8)))
 
 
 PORTERO_SEED = bytes(range(32))
@@ -2162,6 +2162,25 @@ class GardenStoreTests(unittest.TestCase):
         reply = self.gardens.request(1, struct.pack("<BBIB", 8, 0, 2, 0))[0][1]
         self.assertEqual(struct.unpack("<BBB4H4HI", reply)[:7] + struct.unpack("<BBB4H4HI", reply)[-1:], (1, 14, 0, 0, 0, 0, 0, 4))
         self.assertEqual([i for i, _ in self.gardens.request(1, bytes((7, 0, 1)))], [2035, 2035, 136])
+
+    def test_couple_seed_gives_love_experience(self):
+        from servidor.juego.couple import CoupleStore
+        couples = CoupleStore(self.store.connection)
+        self.assertTrue(couples.propose(1, 2))
+        couples.answer(2, 1, True)
+        gardens = self.garden.GardenStore(self.store, couples)
+        with self.store.connection:
+            self.store.connection.execute("INSERT INTO gardens (account, exp) VALUES (1, 1500) ON CONFLICT(account) DO UPDATE SET exp = 1500")
+        self.set(1, cash=10000)
+        pot = gardens.buy(1, struct.pack("<BBIBBI", 2, 0x11, 6, 1, 0, 0))[1]["uid"]
+        seed = gardens.buy(1, struct.pack("<BBIBBI", 3, 0x11, 82, 1, 0, 0))[1]["uid"]
+        for request in (struct.pack("<BBI", 2, 1, pot), struct.pack("<BBI", 4, 1, seed), bytes((6, 1))):
+            self.assertEqual(gardens.request(1, request)[0][1][0], 1)
+        later = time.time() + 1680 * 60 + 5
+        with mock.patch.object(self.garden, "clock", lambda: later):
+            reply = gardens.request(1, bytes((7, 1, 1)))[0][1]
+        self.assertEqual(couples.couple_of(1)["exp"], 384)  # Reward_Couple_exp de la semilla 82
+        self.assertEqual(struct.unpack_from("<I", reply, 2 + 1 + 16)[0], 384)
 
     def test_helping_without_free_helps_costs_three_hearts(self):
         self.gardens.request(2, struct.pack("<BI", 1, 1))

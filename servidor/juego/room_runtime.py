@@ -142,7 +142,8 @@ class RoomSession:
             self.request = struct.pack("<BBI6BHHBB", mode, 1, self.song_id,
                                        1, 1, 1, 0, 0, 0, 70, 310, 0, 0)
 
-    CAPACITY = 6
+    # 8 plazas, como las listas del cliente (arrays de 8 por puesto; 4 parejas en los modos de pareja).
+    CAPACITY = 8
 
     @property
     def score(self):

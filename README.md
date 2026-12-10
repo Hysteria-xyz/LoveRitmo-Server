@@ -9,7 +9,7 @@ El repositorio solo contiene código. No incluye el juego, la música, las imág
 - **Login server y game server** en el mismo programa o por separado, abiertos a Internet con cuentas propias (contraseñas con scrypt) o con **Cuenta Eñeños**.
 - **Entrada al juego con ticket de un solo uso**: el lanzador pide el ticket y abre el juego, que entra solo. La alerta de XIGNCODE se acepta automáticamente.
 - **Lobby compartido**: chat con antispam, ocupación de canales y ficha de otros jugadores.
-- **Salas multijugador**: hasta 6 jugadores, dueño de la sala, chat, elección de canción y resultados conjuntos.
+- **Salas multijugador**: hasta 8 jugadores, dueño de la sala, chat, elección de canción y resultados conjuntos.
 - **Personaje e inventario**: ropa, conjuntos guardados, tienda y monedas (oro, cash, puntos y corazones).
 - **Mensajero**:
   - amigos con grupos, solicitudes y aviso de conexión;

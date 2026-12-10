@@ -56,8 +56,10 @@ def split_time(seconds):
 
 
 class GardenStore:
-    def __init__(self, characters):
+    def __init__(self, characters, couples=None):
         self.characters = characters
+        # CoupleStore opcional: la experiencia de pareja de algunas semillas (Reward_Couple_exp).
+        self.couples = couples
         self.connection = characters.connection
         with self.connection:
             self.connection.execute("CREATE TABLE IF NOT EXISTS gardens (account INTEGER PRIMARY KEY, exp INTEGER NOT NULL DEFAULT 0, "
@@ -345,6 +347,9 @@ class GardenStore:
             profile["beat"] = min(2147483647, profile["beat"] + beat)
             self.characters.update_profile(profile, account)
             garden_exp = min(LEVEL_EXP[-1], garden_exp + garden_gain)
+            couple_gain = int(seed["reward"][3] * bonus)
+            if couple_gain and self.couples is not None:
+                self.couples.add_exp(account, couple_gain)
             with self.connection:
                 self.connection.execute("INSERT INTO gardens (account, exp) VALUES (?, ?) ON CONFLICT(account) DO UPDATE SET exp = excluded.exp",
                                         (account, garden_exp))
