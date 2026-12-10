@@ -1,6 +1,6 @@
 # LoveRitmo Server
 
-Servidor privado de LoveRitmo, con fines educativos y de preservación. Los servidores oficiales del juego cerraron, y este proyecto los reemplaza a partir del protocolo leído del propio cliente. Así se puede volver a jugar en línea entre amigos.
+Servidor privado de LoveRitmo, con fines  de preservación. Los servidores oficiales del juego cerraron, y este proyecto los reemplaza a partir del protocolo leído del propio cliente. Así se puede volver a jugar en línea entre amigos.
 
 El repositorio solo contiene código. No incluye el juego, la música, las imágenes, las tablas extraídas ni datos de jugadores: cada persona usa **su propia instalación original** de LoveRitmo.
 
