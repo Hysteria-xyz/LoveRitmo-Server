@@ -955,6 +955,91 @@ class RoomTests(LobbyTests):
         alice.close()
         bob.close()
 
+    async def test_score_relay_modes(self):
+        # Modos cuyo 187/154 es lo que manda el cliente con el puesto delante y el total acumulado.
+        alice = await self.enter("alice", "secret1", "Alicia")
+        cases = {
+            17: [(struct.pack("<HBIHHfB", 17, 1, 100, 0, 0, 0.0, 1), [(187, struct.pack("<HBBI", 17, 1, 0, 100) + bytes(12))]),
+                 (struct.pack("<HBH", 17, 2, 55), [(187, struct.pack("<HBBH", 17, 2, 0, 55))])],
+            13: [(struct.pack("<HB", 13, 1), [(187, struct.pack("<HBB", 13, 1, 1))])],
+            20: [(struct.pack("<HBB", 20, 2, 1), [(187, struct.pack("<HBBB", 20, 2, 1, 1))]),
+                 (struct.pack("<HB", 20, 5), [(187, struct.pack("<HB", 20, 5))]),
+                 (struct.pack("<HB", 20, 5), [])],
+            21: [(struct.pack("<HBB5B", 21, 2, 0, 1, 2, 3, 4, 5)[:8], [])],
+        }
+        beat = struct.pack("<HBIHHHBfH", 13, 2, 200, 1, 2, 3, 4, 0.5, 30)
+        cases[13].append((beat, [(187, struct.pack("<HBBI", 13, 2, 0, 200) + beat[7:18] + b"\0" + struct.pack("<H", 20))]))
+        for mode in (20, 21):
+            note = struct.pack("<HBIHhHBf", mode, 1 if mode == 20 else 5, 10, 0, -1, 5, 4, 0.5)
+            cases[mode].insert(0, (note, [(187, note[:3] + b"\0" + struct.pack("<I", 10) + note[7:18])]))
+        bomb = struct.pack("<IHHHBf", 70, 1, 2, 3, 4, 0.5)
+        cases[4] = [(None, [(154, b"\0" + struct.pack("<I", 70) + bomb[4:])])]
+        for mode, steps in cases.items():
+            await alice.send(25, create_room_body(mode=mode))
+            await drain(alice)
+            await alice.send(42, b"")
+            self.assertEqual([i for i, _ in await drain(alice, 1.5)][:2], [43, 44], mode)
+            for body, expected in steps:
+                await alice.send(186 if body is not None else 153, body if body is not None else bomb)
+                self.assertEqual(await drain(alice), expected, mode)
+            await alice.send(30, b"")
+            await drain(alice)
+        alice.close()
+
+    async def test_team_judgement_is_aligned(self):
+        # El 135 no lleva el byte de combo del 134: el carril, el juicio y el tiempo van en su sitio.
+        alice = await self.enter("alice", "secret1", "Alicia")
+        bob = await self.enter("bob_2", "secret2", "Roberto")
+        await alice.send(25, create_room_body(mode=2))
+        await drain(alice)
+        await bob.send(TEST_JOIN, struct.pack("<I", 1) + bytes(8))
+        await drain(bob)
+        await drain(alice)
+        await alice.send(42, b"")
+        await drain(alice, 1.5)
+        await drain(bob, 1.5)
+        await alice.send(134, struct.pack("<IHBhHBfB", 100, 7, 9, 3, 0, 4, 0.5, 1))
+        identifier, body = await bob.receive()
+        self.assertEqual(identifier, 135)
+        fields = struct.unpack("<BIHhHBfIIHHB", body)
+        self.assertEqual(fields[:7], (0, 100, 7, 3, 0, 4, 0.5))
+        self.assertEqual(fields[-1], 0)
+        alice.close()
+        bob.close()
+
+    async def test_fam_battle_starts_and_decides_rounds(self):
+        # Batalla Fam (22): la cancion arranca con el 187 sub 2 cuando todos estan listos.
+        alice = await self.enter("alice", "secret1", "Alicia")
+        bob = await self.enter("bob_2", "secret2", "Roberto")
+        await alice.send(25, create_room_body(mode=22))
+        await drain(alice)
+        await bob.send(TEST_JOIN, struct.pack("<I", 1) + bytes(8))
+        await drain(bob)
+        await drain(alice)
+        teams = self.server.rooms.get(1).session.teams
+        self.assertEqual(sorted((teams[0], teams[1])), [1, 2])
+        await alice.send(42, b"")
+        await drain(alice, 1.5)
+        await drain(bob, 1.5)
+        await alice.send(186, struct.pack("<HB", 22, 2))
+        self.assertEqual(await drain(alice), [])
+        await bob.send(186, struct.pack("<HB", 22, 2))
+        for client in (alice, bob):
+            self.assertEqual(await client.receive(), (187, struct.pack("<HB", 22, 2)))
+        for client, value in ((alice, 100), (bob, 50)):
+            await client.send(186, struct.pack("<HBIhhHBf", 22, 3, value, 0, -1, 0, 4, 0.5))
+            for other in (alice, bob):
+                identifier, body = await other.receive()
+                self.assertEqual(body[:3], struct.pack("<HB", 22, 3))
+        for client in (alice, bob):
+            await client.send(186, struct.pack("<HB", 22, 4))
+        winner = teams[0]
+        wins = (1, 0) if winner == 1 else (0, 1)
+        for client in (alice, bob):
+            self.assertEqual(await client.receive(), (187, struct.pack("<HBBBB", 22, 4, winner, *wins)))
+        alice.close()
+        bob.close()
+
     async def test_couple_play_relays_notes_and_earns_experience(self):
         alice, bob, _, _ = await self.two_players_in_a_room()
         self.server.couples.propose(self.alice, self.bob)

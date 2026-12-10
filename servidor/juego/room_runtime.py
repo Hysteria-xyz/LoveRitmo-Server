@@ -12,7 +12,14 @@ import uuid
 from pathlib import Path
 
 GAMEINFO = struct.Struct("<BBI6BHHBBI")
-TEAM_MODES = (2, 7, 8)   # equipos y supervivencia
+# Modos con los botones de dos equipos (rojo 1 y azul 2, tabla 0x00d5d084): batalla en equipos (2),
+# trampas en equipo (7), supervivencia (8), batalla de puntaje (12), baile 1:1 (16), escalera (21),
+# Batalla Fam (22) y Equipo Pang Pang (25).
+TEAM_MODES = (2, 7, 8, 12, 16, 21, 22, 25)
+LADDER_TEAM_MAX = 4      # escalera del destino: como mucho 4 por equipo (0x0054023a)
+# Modos cuyo 186 lleva el Beat ganado por el cliente (se suma al Beat del 81, con los topes de abajo).
+BONUS_BEAT_MODES = (13, 15)
+FAM_ROUNDS = 3           # Batalla Fam: 3 rondas, gana quien llega a 2 victorias
 # Modos con parejas (Fiesta de parejas = 3; el cliente muestra los cuatro botones de color en 3, 9, 15
 # y 19, tabla 0x00d5d0a8). Cada pareja es un "equipo" 1..4 del byte +0xc del jugador (112 [slot][equipo])
 # y el dueño solo puede empezar si cada pareja tiene exactamente dos jugadores (0x0053fe0f).
@@ -88,6 +95,7 @@ class RoomSession:
         # Jugadas de los modos 15/19 a la espera del compañero: {equipo: {"key", "records", "since"}}.
         self.pending = {}
         self.pair_beat = {}
+        self.round_state = {}
         self.match_id = None
         self.final_result = None
         self.started_at = None
@@ -201,6 +209,9 @@ class RoomSession:
                             for team in set(self.teams[s] for s in self.humans)} if self.mode in PAIR_MODES else {})
         self.pending = {}
         self.pair_beat = {}
+        # Estado de los modos con rondas o con un final propio (20 y 22).
+        self.round_state = {"ready": set(), "done": set(), "points": {1: 0, 2: 0}, "wins": {1: 0, 2: 0},
+                            "round": 0, "finale": False}
         self.seed = secrets.randbelow(0x7ffffffe) + 1
         self.bot_scores = dict.fromkeys(self.bot_scores, 0)
         self.bot_clock = None
@@ -257,7 +268,7 @@ class RoomSession:
             if self.played_s >= MIN_REWARD_S:
                 rank = 1 + sum(score > self.scores[slot] for score in everyone)
                 self.rewards[slot] = song_rewards(self.scores[slot], rank, len(self.humans))
-                if self.mode == 15 and self.pair_beat.get(slot):
+                if self.mode in BONUS_BEAT_MODES and self.pair_beat.get(slot):
                     # Beat de los tiempos de Beat: el cliente lo suma a su saldo con el resto del 81.
                     experience, beat = self.rewards[slot]
                     self.rewards[slot] = (experience, min(32767, beat + self.pair_beat[slot]))
@@ -320,12 +331,12 @@ class RoomSession:
         self.teams = {slot: 1 + ((index + first - 1) % 2) for index, slot in enumerate(slots)}
         return [(112, bytes((slot, self.teams[slot]))) for slot in sorted(self.teams)]
 
-    def team_score(self, slot, score, tail):
-        # 0x8b4b63: slot,total,reservado,dance,count,judge,time,
-        # puntos de ambos equipos, combos de ambos equipos y reservado.
+    def team_score(self, slot, score, tail, mark=0):
+        # 0x8b4b63 (29 bytes): slot | u32 total | u16 x | i16 carril | u16 | u8 juicio | f32 | u32 puntos rojo
+        # | u32 puntos azul | u16 combo rojo | u16 combo azul | u8 marca (la trampa en el modo 7, 0x8cdc3d).
         totals = [sum(self.slot_score(s) for s, team in self.teams.items() if team == t) for t in (1, 2)]
         combos = [min(65535, sum(self.bot_combos.get(s, 0) for s, team in self.teams.items() if team == t)) for t in (1, 2)]
-        return bytes((slot,)) + struct.pack("<I", score) + tail[:11] + struct.pack("<IIHHB", *[min(0xffffffff,t) for t in totals], *combos, 0)
+        return bytes((slot,)) + struct.pack("<I", score) + tail[:11] + struct.pack("<IIHHB", *[min(0xffffffff,t) for t in totals], *combos, mark)
 
     def monster_score(self, slot, score, dance, judge, moment, flag=0):
         # SC_SEND_GAMEMODE: uint16 modo, subcomando 1, cantidad,
@@ -344,8 +355,13 @@ class RoomSession:
         if len(body) < 3 or not self.started:
             raise ValueError("Puntuación de modo fuera de partida")
         mode, = struct.unpack_from("<H", body)
-        if mode != self.mode or body[2] != 1:
-            raise ValueError(f"Subcomando de modo no implementado: {mode}/{body[2]}")
+        sub = body[2]
+        if mode != self.mode:
+            raise ValueError(f"Modo distinto del de la sala: {mode}")
+        if mode in (13, 17, 18, 20, 21, 22):
+            return self.round_mode_score(mode, sub, body, slot)
+        if sub != 1:
+            raise ValueError(f"Subcomando de modo no implementado: {mode}/{sub}")
         if mode == 29:
             # 0x8ea3e8 copia el registro de 21 bytes: insertar slot en +3.
             if len(body) != 20:
@@ -380,6 +396,99 @@ class RoomSession:
                 raise ValueError("Salto inválido")
             return self.queue_pair(slot, None, (struct.unpack_from("<H", body, 3)[0], body[7]))
         raise ValueError(f"Puntuación aún no reconstruida para modo {mode}")
+
+    def round_mode_score(self, mode, sub, body, slot):
+        """Modos cuyo 187 es el 186 con el puesto delante y el total en lugar de los puntos de la nota
+        (el cliente asigna ese total, 0x00802606), mas sus mensajes de carga, rondas y final."""
+        def relay(size, extra=b""):
+            # u16 modo | u8 sub | u8 puesto | u32 total | lo que sigue a los puntos en el 186.
+            if len(body) < size:
+                raise ValueError(f"Juicio del modo {mode} demasiado corto")
+            total = self.add_score(slot, struct.unpack_from("<I", body, 3)[0])
+            return body[:3] + bytes((slot,)) + struct.pack("<I", total) + body[7:size] + extra
+        if mode in (17, 18):
+            # Sin parar (0x008a2f7b): sub 1 de 16 bytes; 187 sub 1 de 20 con 12 ceros (0x008a3c21).
+            if sub == 1 and len(body) == 16:
+                total = self.add_score(slot, struct.unpack_from("<I", body, 3)[0])
+                return [(187, struct.pack("<HBBI", mode, 1, slot, total) + bytes(12))]
+            if sub == 2 and len(body) == 5:
+                # Maximo propio para los resultados (0x008a3d49).
+                return [(187, struct.pack("<HBB", mode, 2, slot) + body[3:5])]
+        elif mode == 13:
+            if sub == 1 and len(body) == 3:
+                # Al cargar: cuantos jugadores hay (0x00873c39).
+                return [(187, struct.pack("<HBB", 13, 1, len(self.humans)))]
+            if sub == 2 and len(body) == 20 and body[13] in (0, 1, 2, 3, 4, 255):
+                # 0x00876af3 (22 bytes): ... | u8 tiempo de Beat (0: no lo hay) | u16 Beat acumulado.
+                beat, = struct.unpack_from("<H", body, 18)
+                self.pair_beat[slot] = min(BONUS_BEAT_MAX, self.pair_beat.get(slot, 0) + min(beat, BEAT_PER_PACKET_MAX))
+                return [(187, relay(18, b"\0" + struct.pack("<H", self.pair_beat[slot])))]
+        elif mode == 20:
+            if sub == 1 and len(body) == 18:
+                return [(187, relay(18))]
+            if sub == 2 and len(body) == 4:
+                # Veredicto de la ronda: el cliente no trae la regla, siempre superada (propuesta).
+                return [(187, struct.pack("<HBBB", 20, 2, body[3], 1))]
+            if sub == 3 and len(body) == 3:
+                return [(187, struct.pack("<HBB", 20, 3, 0))]
+            if sub == 5 and len(body) == 3:
+                # Secuencia final: una sola vez por partida, para todos.
+                if self.round_state.get("finale"):
+                    return []
+                self.round_state["finale"] = True
+                return [(187, struct.pack("<HB", 20, 5))]
+        elif mode == 21:
+            if sub == 5 and len(body) >= 18:
+                return [(187, relay(18))]
+            if sub in (2, 4, 6):
+                # Peldaños, resultado y ronda 2 de la escalera: sin reconstruir. Sin respuesta el cliente
+                # sigue por temporizador y la escalera queda vacia.
+                return []
+        elif mode == 22:
+            return self.fam_score(sub, body, slot)
+        raise ValueError(f"Subcomando de modo no implementado: {mode}/{sub}")
+
+    def fam_score(self, sub, body, slot):
+        """Batalla Fam (22): 3 rondas de supervivencia por equipos. Receptor 187 en 0x008d3bd1."""
+        state = self.round_state
+        everyone = set(self.humans)
+        if sub == 2 and len(body) == 3:
+            # Listo para la ronda: la cancion solo arranca con el 187 sub 2 (0x008cfca9).
+            state["ready"].add(slot)
+            if not everyone <= state["ready"]:
+                return []
+            state["ready"].clear()
+            return [(187, struct.pack("<HB", 22, 2))]
+        if sub == 3 and len(body) == 18:
+            value, = struct.unpack_from("<I", body, 3)
+            total = self.add_score(slot, value)
+            team = self.teams.get(slot, 0)
+            if team in (1, 2):
+                state["points"][team] = min(0xffffffff, state["points"][team] + value)
+            # 0x008d2cdc: ronda completa (0) | puntos rojo | puntos azul | victorias | n | registro de 17
+            # bytes (puesto, total, combo, baile, mision, juicio, tiempo, 0 = sigue igual).
+            return [(187, struct.pack("<HBBIIBBB", 22, 3, 0, state["points"][1], state["points"][2], state["wins"][1], state["wins"][2], 1)
+                     + bytes((slot,)) + struct.pack("<I", total) + body[7:18] + b"\0")]
+        if sub == 4 and len(body) == 3:
+            # Notas de la ronda terminadas. Cuando terminan todos gana la ronda el equipo con mas puntos
+            # (regla propia). En la ultima ronda un empate se lo lleva quien tenga mas puntos en total.
+            state["done"].add(slot)
+            if not everyone <= state["done"]:
+                return []
+            state["done"].clear()
+            state["round"] += 1
+            red, blue = state["points"][1], state["points"][2]
+            winner = 1 if red > blue else 2 if blue > red else 0
+            if not winner and state["round"] >= FAM_ROUNDS:
+                totals = {t: sum(self.scores.get(s, 0) for s in self.humans if self.teams.get(s) == t) for t in (1, 2)}
+                winner = 2 if totals[2] > totals[1] else 1
+            if winner:
+                state["wins"][winner] += 1
+            if state["round"] >= FAM_ROUNDS and max(state["wins"].values()) < 2:
+                state["wins"][winner or 1] = 2
+            state["points"] = {1: 0, 2: 0}
+            return [(187, struct.pack("<HBBBB", 22, 4, winner, state["wins"][1], state["wins"][2]))]
+        raise ValueError(f"Subcomando de Batalla Fam no implementado: {sub}")
 
     def queue_pair(self, slot, key, record):
         """Guarda la jugada hasta que llegue la del compañero (misma nota en el 15, siguiente salto en el 19)."""
@@ -511,6 +620,8 @@ class RoomSession:
             allowed = PAIR_TEAMS if self.mode in PAIR_MODES else (1, 2)
             if len(body) != 1 or body[0] not in allowed or self.started:
                 raise ValueError("Cambio de equipo inválido o durante partida")
+            if self.mode == 21 and sum(1 for s in self.humans if s != slot and self.teams.get(s) == body[0]) >= LADDER_TEAM_MAX:
+                raise ValueError("Ese equipo ya tiene 4 jugadores")
             if self.mode in PAIR_MODES and len(self.pair_members(body[0], slot)) >= 2:
                 raise ValueError("Esa pareja ya está completa")
             self.teams[slot] = body[0]
@@ -524,7 +635,16 @@ class RoomSession:
             if len(body) != 17 or not self.started:
                 raise ValueError("Juicio de equipo inválido")
             total = self.add_score(slot, struct.unpack_from("<I", body)[0])
-            return [(135, self.team_score(slot, total, body[4:15]))]
+            # El 135 no lleva el u8 combo (byte 6) del 134: sin quitarlo todo queda corrido un byte y
+            # el carril sale con basura (0x008b4d21 indexa con el sin comprobar).
+            return [(135, self.team_score(slot, total, body[4:6] + body[7:16], body[16] if self.mode == 7 else 0))]
+        if identifier == 153:
+            # Revientate bomba (0x0087e0f0): el 72 sin los tres ultimos bytes. 154 (16 bytes, 0x0087dd43):
+            # puesto | u32 total | el resto. Quien lleva la bomba (151) aun no se decide.
+            if len(body) != 15 or not self.started or self.mode != 4:
+                raise ValueError("Juicio de bomba inválido")
+            total = self.add_score(slot, struct.unpack_from("<I", body)[0])
+            return [(154, bytes((slot,)) + struct.pack("<I", total) + body[4:15])]
         if identifier == 38:
             if body == b"\x01":
                 return [(39, self.room_info())]

@@ -24,7 +24,7 @@ from servidor.comun.protocol import encode_login_failure
 from servidor.comun.protocol import CS_CREATE_ROOM, CS_REQ_LOGINEVENT, CS_REQ_STAMP, SC_ANS_LOGINEVENT, SC_ANS_STAMP, SC_CREATE_ROOM, STAMP_SELECTOR_ATTEND, decode_create_room_request, encode_create_room_result, encode_loginevent_none, encode_stamp_attend_unavailable
 from servidor.comun.protocol import ROOM_LOGGED_BODY_IDS, SC_BROADCAST_JOIN_ROOM, SC_BROADCAST_ROOMMASTER, SC_SEND_ROOMINFO, encode_room_info, encode_room_master, encode_room_player
 from servidor.comun.transport import Codec, read_packet
-from servidor.juego.room_runtime import PAIR_MODES, RoomSession, encode_chat
+from servidor.juego.room_runtime import PAIR_MODES, TEAM_MODES, RoomSession, encode_chat
 from servidor.juego.bots import load_settings as load_bots
 from servidor.juego.match_results import MatchResults
 from servidor.juego.lobby_replies import is_notice, lobby_reply
@@ -992,7 +992,7 @@ class LabServer:
                     if self.room_stage == "full" and creation is not None:
                         for response, payload in room_session.bot_join_packets(self.characters.current_appearance(account)):
                             await send(response, payload)
-                        if room_session.mode in (2, 7, 8):
+                        if room_session.mode in TEAM_MODES:
                             for response, payload in room_session.assign_teams():
                                 await send(response, payload)
                         event("bots_joined", count=room_session.bot_count, behavior="independent", names=[p["name"] for p in room_session.bots.values()])
@@ -1061,7 +1061,7 @@ class LabServer:
                     await room.deliver(room.seats.values(), [(2010, bytes(body))])
                 elif identifier == 47 and room is not None and logged_in and not self.lobby.allow_chat(account):
                     event("chat_rejected", detail="antispam", in_room=True)
-                elif room is not None and logged_in and (identifier in (186, 111, 134, 179, 38, 68, 42, 70, 45, 49, 201, 159, 40, 89, 47, 72, 74, 80, 84, 56, 36, rooms.CS_REQ_SLOT, rooms.CS_REQ_MASTERPOWER) or (identifier == 749 and len(body) == 3 and body[0] == 2)):
+                elif room is not None and logged_in and (identifier in (186, 111, 134, 153, 179, 38, 68, 42, 70, 45, 49, 201, 159, 40, 89, 47, 72, 74, 80, 84, 56, 36, rooms.CS_REQ_SLOT, rooms.CS_REQ_MASTERPOWER) or (identifier == 749 and len(body) == 3 and body[0] == 2)):
                     room_session = room.session
                     try:
                         handled = await room.handle(seat, identifier, body)

@@ -2,7 +2,7 @@
 
 Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENTES.md) y los detalles técnicos en [SERVIDOR.md](SERVIDOR.md).
 
-**Probado con el juego** quiere decir que se comprobó con el cliente real. Las 98 pruebas automáticas cubren todo lo de esta lista.
+**Probado con el juego** quiere decir que se comprobó con el cliente real. Las 101 pruebas automáticas cubren todo lo de esta lista.
 
 ## 1. Cuentas y login
 
@@ -115,6 +115,7 @@ Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENT
 - **Juego en pareja** (147 → 148) durante la partida.
 - **Fiesta de parejas** (modo 3): parejas de dos en la sala, no se empieza con una pareja incompleta, marcador y corazones de cada pareja durante la canción y resultados con la puntuación real (antes salía 0).
 - **Escenario amistoso, Parejas al ataque y Salta salta** (modos 9, 15 y 19): parejas en la sala, puntuación durante la canción (combo de pareja y tiempo de Beat en el 15, saltos sincronizados en el 19) y resultados con la puntuación real. Salta salta se puede jugar solo.
+- **Más modos con marcador**: Sin parar (17 y 18), Mucho Beat (13), La rebelión de Rodolfo (20), Escalera del destino (21) y Revientate bomba (4). Batalla Fam (22) ya no se congela y decide las rondas. Arreglado el paquete de Batalla en equipos (2 y 7), que podía cerrar el juego.
 - **Ruptura de pareja.**
 - **Anillos de la pestaña Corazón** (237–246): se compran para la pareja, cada uno recibe su anillo al momento y se activa; la lista vuelve al entrar en el juego.
 - **Bodas** con «Boda feliz» (pide nivel de amor 15) o «Gran boda»: pedirla, aceptar o rechazar, ceremonia en la sala y casados en el diario.
@@ -131,5 +132,5 @@ Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENT
 - **Carpetas ordenadas:** `servidor/`, `cliente/`, `herramientas/` y `pruebas/`.
 - **Manifiesto de versión y auditoría:** el paquete no incluye el juego, la música ni datos de jugadores.
 - **Comprobación en GitHub** sin conversión de finales de línea.
-- **98 pruebas automáticas** con varios clientes simulados a la vez. Ya no fallan con el PC cargado: esperan a que llegue cada respuesta en vez de un tiempo fijo.
+- **101 pruebas automáticas** con varios clientes simulados a la vez. Ya no fallan con el PC cargado: esperan a que llegue cada respuesta en vez de un tiempo fijo.
 - **Copias de seguridad** de las bases de personajes y cuentas al arrancar, cada hora y al cerrar el servidor, con las 48 últimas.

@@ -57,7 +57,7 @@ BOT_TICK_S = 0.05
 # Respuestas que ven todos los jugadores de la sala (incluido quien hizo la peticion).
 TO_ALL = {40, 42, 47, 49, 56, 68, 111}
 # Juicios: la respuesta lleva el slot del jugador; los demas la reciben igual para ver su puntuacion.
-SCORES = {72, 74, 134, 179, 186}
+SCORES = {72, 74, 134, 153, 179, 186}
 # Solo el dueño de la sala puede empezar la partida o cambiar cancion y modo.
 MASTER_ONLY = {42, 68}
 
