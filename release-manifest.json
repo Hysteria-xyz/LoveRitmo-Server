@@ -74,7 +74,7 @@
     "servidor/comun/sylk.py": "b06570409fa74b001746a6d23b2e25e77b3a513c12362096600ffdde46bc4fa8",
     "servidor/comun/transport.py": "715fba97f3a2fc04566c5cb6a2ae47d8cb744bde7ef1cdc211f9592e6f11c746",
     "servidor/juego/__init__.py": "2a836b3e9e0052ea4c19569ce2e91abb187704062cfa08ec2cdd7191af2847f6",
-    "servidor/juego/avatar_inventory.py": "f222b57cba74816e30354e320402119bd35f3fb3a4a52e520ae377f8b922daa1",
+    "servidor/juego/avatar_inventory.py": "660012f882eff9a8d5c777026e9eb7b01c5835a0cd0e2243775fd262affd0719",
     "servidor/juego/bots.py": "acabf7cb3c1d5ba02550b17e0b983ebb236619269ad2d798af4684f7320aa4de",
     "servidor/juego/characters.py": "225197f15a561cc9c5c2c46cee8189ba047544b33dbc70615e9ae9275cef02ba",
     "servidor/juego/couple.py": "205899ccaf333803c865bc01426b72530217c69b05c5d68c1cf9c7da617ea430",

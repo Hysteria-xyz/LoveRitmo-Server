@@ -25,6 +25,10 @@ BODY_ITEMS = {"Form_00_Male": 2, "Form_00_Female": 3,
 @lru_cache(maxsize=1)
 def avatar_items():
     path = Path(__file__).resolve().parents[2] / "data" / "avatar-items.json"
+    if not path.is_file():
+        # Sin el juego (GitHub, pruebas) no hay catalogo de ropa: ninguna prenda se reconoce, el
+        # cuerpo sale como chico y lo que no es ropa (corazones, objetos generales) sigue funcionando.
+        return {}
     return json.loads(path.read_text(encoding="utf-8"))
 
 
