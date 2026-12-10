@@ -20,7 +20,10 @@ VERSION_FILE = BASE/'data/shop-items.version'
 
 @lru_cache(maxsize=1)
 def catalog():
-    return json.loads((BASE/'data/shop-items.json').read_text(encoding='utf-8'))
+    path = BASE/'data/shop-items.json'
+    if not path.is_file():
+        return {}   # sin el juego (GitHub, pruebas): tienda vacia; el lanzador la genera al preparar
+    return json.loads(path.read_text(encoding='utf-8'))
 
 
 def key(kind, sn):

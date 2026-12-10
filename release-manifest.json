@@ -90,7 +90,7 @@
     "servidor/juego/room_runtime.py": "5db107cac3d380882902781af5ef62ce19a50466af82b087d5cc8e96f96abfb7",
     "servidor/juego/rooms.py": "2a314aa0ca2817faca7c6ec2af6bbe0ea93741d25cca8e5c3fb2d10f70504b55",
     "servidor/juego/shop.py": "c4c6dba367e80b1c51bcbb408c82c7f7e4a17b967e6163410d111fe2cdf29bab",
-    "servidor/juego/shop_catalog.py": "09e2bb3b8c4d7fe7edfac3d906ae8c7eef7f3e7fdc6901f3f0a8f189d65bc72d",
+    "servidor/juego/shop_catalog.py": "660e8e06aea7d992437858d660c681299d71590f42d1060deb35f027d6572257",
     "servidor/juego/tutorials.py": "d1a3e567486f9dea4c986b2b6648dfecf5c0cc1bfd5e2fef2955218e02e85959",
     "servidor/login/__init__.py": "cc52e60fdd8e4f905157f0a7138fab9515c7c16a400098fc604444f53fe2fd30",
     "servidor/login/accounts.py": "78aa8bf1875d30bb92573e8c03676196bbadc935f6973e636e4dd1fa2b133810",
