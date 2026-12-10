@@ -72,7 +72,7 @@
     "herramientas/make_report.py": "220831a885811d53cf48388b635c5d90c9bd3e7cd984202e6321a9bbe13d8c39",
     "pruebas/__init__.py": "2ead6527806dfb2772af5dc8ca329f0d11c40386f22e9963e82c5b3a3221a18e",
     "pruebas/test_distribution.py": "a2c1a21dd032cb69587557798103c864b5e0797d59a714e229cbb32407e05b2e",
-    "pruebas/test_private_server.py": "79f96c05d87f5026270679c6690246ec7ee23f066cdba0512a1da51d78ccf616",
+    "pruebas/test_private_server.py": "8f7cff17cbd2f53f2715b50bebae1f410968eb99517a8aebcea414454e77dce0",
     "requirements.txt": "ac19cd45d9dbb7d2e01ceb794be93616a9a12e6443c34003f500816f452ba913",
     "server.example.json": "3fe1a85b52f55e1ff89abc5800e971d8917d1ab7f2ffc12665b0c81c86861115",
     "servidor/__init__.py": "440eafe4bfffc2994f62d16adc6246dc2fc859736e9aab21c83acb6f12d4f914",
