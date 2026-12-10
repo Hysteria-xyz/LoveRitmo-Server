@@ -2077,30 +2077,68 @@ class RoomTests(LobbyTests):
         # 36: Roberto pasa a mirar; el 37 (resultado, puesto y grupo viejos y nuevos) llega a los dos.
         await bob.send(36, b"")
         moved = (37, bytes((1, 1, 0, 0, 1)))
-        self.assertEqual((await drain(bob), await drain(alice)), ([moved], [moved]))
+        self.assertEqual((await drain_until(bob, lambda p: len(p) >= 1), await drain_until(alice, lambda p: len(p) >= 1)), ([moved], [moved]))
         self.assertEqual((sorted(room.seats), sorted(room.watchers), sorted(room.session.humans)), ([0], [0], [0]))
         # Lo que hace un espectador lleva su grupo delante: movimiento 50 y chat 48.
         await bob.send(49, bytes(20))
-        self.assertEqual(await drain(alice), [(50, bytes((1, 0)) + bytes(20))])
+        self.assertEqual(await drain_until(alice, lambda p: len(p) >= 1), [(50, bytes((1, 0)) + bytes(20))])
         await drain(bob)
         await bob.send(47, b"\x00\x02hi")
-        self.assertEqual((await drain(alice))[0][1][:3], bytes((0, 1, 0)))
+        self.assertEqual((await drain_until(alice, lambda p: len(p) >= 1))[0][1][:3], bytes((0, 1, 0)))
         await drain(bob)
         # Un espectador no juega: sus notas no tienen respuesta.
         await bob.send(72, bytes(8))
         self.assertEqual(await drain(alice), [])
         # La lista de detalles de la sala lo cuenta como espectador.
         await alice.send(196, struct.pack("<I", 1))
-        detail = (await drain(alice))[0][1]
+        detail = (await drain_until(alice, lambda p: len(p) >= 1))[0][1]
         self.assertEqual((detail[49 + 24], detail[49 + 24 + 1 + 4:49 + 24 + 1 + 11]), (1, b"Roberto"))
         # El dueño no puede pasar a mirar (alguien tiene que llevar la sala): rechazo solo para el.
         await alice.send(36, b"")
-        self.assertEqual((await drain(alice), await drain(bob)), ([(37, bytes(5))], []))
+        self.assertEqual((await drain_until(alice, lambda p: len(p) >= 1), await drain(bob)), ([(37, bytes(5))], []))
         # 175 sub 2 del dueño: devuelve a Roberto a jugar.
         await alice.send(175, bytes((2, 0, 1)))
         back = (37, bytes((1, 0, 1, 1, 0)))
-        self.assertEqual((await drain(alice), await drain(bob)), ([back], [back]))
+        self.assertEqual((await drain_until(alice, lambda p: len(p) >= 1), await drain_until(bob, lambda p: len(p) >= 1)), ([back], [back]))
         self.assertEqual((sorted(room.seats), room.watchers, sorted(room.session.humans)), ([0, 1], {}, [0, 1]))
+        alice.close()
+        bob.close()
+
+    async def test_shout_megaphone_and_visit_friend(self):
+        alice = await self.enter("alice", "secret1", "Alicia")
+        bob = await self.enter("bob_2", "secret2", "Roberto")
+        await drain(alice)
+        # Grito gratis: llega a todos, tambien a quien grita; el segundo antes de 120 s no sale.
+        await alice.send(539, b"\x04hola")
+        expected = (540, b"Alicia".ljust(20, b"\0") + b"\x04hola")
+        self.assertEqual((await alice.receive(), await bob.receive()), (expected, expected))
+        await alice.send(539, b"\x04otra")
+        self.assertEqual(await drain(bob), [])
+        # Altavoz con Cash: sin saldo, 07; con saldo, 01 + 136 y el FF a todos.
+        text = b"x" * 130
+        request = bytes((3, 1, 2, 3, len(text))) + text
+        await bob.send(560, request[:5 - 1] + bytes((4,)) + b"hola")
+        self.assertEqual(await bob.receive(), (561, b"\x07"))
+        profile = self.server.characters.profile(self.bob)
+        profile.update(cash=1000)
+        self.server.characters.update_profile(profile, self.bob)
+        await bob.send(560, bytes((3, 1, 2, 3, 4)) + b"hola")
+        self.assertEqual(await bob.receive(), (561, b"\x01"))
+        self.assertEqual((await bob.receive())[0], 136)
+        broadcast = (561, b"\xff" + b"Roberto".ljust(20, b"\0") + bytes((1, 2, 3, 4)) + b"hola")
+        self.assertEqual((await bob.receive(), await alice.receive()), (broadcast, broadcast))
+        self.assertEqual(self.server.characters.profile(self.bob)["cash"], 120)
+        # Visitar: sin ser amigos, canal 0; siendo amigos, su canal y sala 303 (esta en el lobby).
+        await bob.send(562, b"Alicia".ljust(20, b"\0"))
+        identifier, answer = await bob.receive()
+        self.assertEqual((identifier, struct.unpack_from("<HBI", answer, 20)), (563, (0, 0, 303)))
+        self.server.messenger.request(self.bob, b"Alicia")
+        self.server.messenger.accept(self.alice, self.bob)
+        await drain(alice)
+        await bob.send(562, b"Alicia".ljust(20, b"\0"))
+        identifier, answer = await bob.receive()
+        channel, flag, room_id = struct.unpack_from("<HBI", answer, 20)
+        self.assertEqual((identifier, channel != 0, flag, room_id, answer[27:33]), (563, True, 0, 303, b"Alicia"))
         alice.close()
         bob.close()
 
@@ -2341,6 +2379,42 @@ class ChangeEquipTests(unittest.TestCase):
         self.assertEqual(len(body), 58)
         self.assertEqual(struct.unpack_from("<8I", body), (7, 2, 11, 12, 13, 14, 15, 0xFFFFFFFF))
         self.assertEqual((body[37:40], body[57]), (b"Eva", 0))
+
+
+class ShoutTests(unittest.TestCase):
+    def setUp(self):
+        from servidor.juego import shout
+        from servidor.juego.characters import CharacterStore
+        self.shout = shout
+        self.store = CharacterStore(":memory:")
+        self.store.create(b"Alicia".ljust(20, b"\0") + struct.pack("<5I", 1, 2, 3, 4, 5), 1)
+        self.now = 1000.0
+        self.shouts = shout.Shouts(self.store, {}, clock=lambda: self.now)
+
+    def test_free_shout_waits_two_minutes(self):
+        self.assertEqual(self.shouts.free(1, b"Alicia", b"\x02hi"), (540, b"Alicia".ljust(20, b"\0") + b"\x02hi"))
+        self.assertIsNone(self.shouts.free(1, b"Alicia", b"\x02hi"))
+        self.now += 120
+        self.assertIsNotNone(self.shouts.free(1, b"Alicia", b"\x02hi"))
+        self.assertIsNone(self.shouts.free(1, b"Alicia", b"\x05hi"))      # longitud que no cuadra
+
+    def test_megaphone_hearts_coupon_and_limits(self):
+        profile = self.store.profile(1)
+        profile.update(hearts=100)
+        self.store.update_profile(profile, 1)
+        mine, everyone, detail = self.shouts.paid(1, b"Alicia", bytes((4, 2, 0, 0, 2)) + b"hi")
+        self.assertEqual((mine[0], everyone[1][21:25], detail["price"]), ((561, b"\x01"), bytes((2, 0, 0, 2)), 24))
+        self.assertEqual(self.store.profile(1)["hearts"], 76)
+        self.assertEqual(self.shouts.paid(1, b"Alicia", bytes((3, 1, 10, 0, 2)) + b"hi")[0], [(561, b"\x08")])   # categoria > 9
+        long = b"y" * 200
+        self.assertEqual(len(self.shout.encode_broadcast(b"A", 1, 0, 0, long)), 1 + 20 + 4 + 120)
+        # Cupon por 184: gasta el cupon (128) y difunde; sin cupon, 08.
+        coupon = struct.pack("<I", 25) + bytes((1, 0, 0, 2)) + b"hi"
+        self.assertEqual(self.shouts.coupon(1, b"Alicia", coupon)[0], [(561, b"\x08")])
+        self.store.connection.execute("INSERT INTO character_shop_items VALUES (4000001, 1, 8, 25, 0, 0, 0, 0, 'cash', 1)")
+        mine, everyone, _ = self.shouts.coupon(1, b"Alicia", coupon)
+        self.assertEqual(mine, [(561, b"\x01"), (128, struct.pack("<BBBI", 1, 1, 8, 4000001))])
+        self.assertIsNone(self.shouts.coupon(1, b"Alicia", struct.pack("<I", 34)))   # corazones: lo usa la tienda
 
 
 class ShopSellTests(unittest.TestCase):

@@ -23,7 +23,6 @@ Estado a 10 de diciembre de 2026.
 
 - [ ] **Extras de boda:** «Recuerdo infinito» (357), historia de amor (0x97, 0x98), árbol y agua del amor (0xa1–0xa5), historia de boda (0xaa, 0xab), nivel de boda y mejorar el anillo de boda (ahora siempre el 1).
 - [ ] *(Opcional)* Consumir el objeto 124 «Solicitar pareja» al proponer.
-- [ ] 550 `CS_MSN_COUPLE`.
 
 ## 3. Paquetes que el juego manda y siguen sin respuesta
 
@@ -41,6 +40,7 @@ Ya no queda ninguno de los que salían como `unimplemented` en los registros. Lo
 - [ ] **Correo y regalos**: probar en el juego una carta, un regalo de la tienda, enviar corazones, un deseo y «recibir todo» del buzón.
 - [ ] **Espectadores**: probar en el juego pasar a mirar y volver, una partida con espectadores y el chat de un espectador (el grupo del 48 no está comprobado en el cliente).
 - [ ] **Premio del amigo secreto**: probar en el juego que llega el correo y se recoge el accesorio.
+- [ ] **Gritar, altavoz y visitar a un amigo**: probarlos en el juego (el precio en corazones del altavoz es una regla propia).
 - [ ] **Expulsar, emociones de dos, ropa nueva en la sala, vender objetos y ranking**: probarlos en el juego.
 - [ ] **Música:** canciones que faltan en el catálogo. El 157 se queda sin respuesta (`musicdata_unavailable`).
 
@@ -61,18 +61,12 @@ El juego no las ha mandado en ninguna prueba. Se harán cuando se prueben esas p
   - caja aleatoria por SN: 1504;
   - combinación: 2015;
   - historia de Fam: 2083.
-- **Mensajería:**
-  - opciones: 525;
-  - bloquear: 534;
-  - gritar: 539 y 560;
-  - renombrar: 556;
-  - visitar: 562.
 - **Sala:** caja de la suerte (2004/2005, solo si el servidor la hace aparecer).
 - **Otros:**
   - XIGNCODE y GameGuard: 167 y 267;
   - aviso de objetos raros en el chat: 2081 → 2082.
 
-No existen en este juego (no tienen ni envío ni receptor): ponerse de pie (51/53), cambiar ropa 82, MyRoom y tablón (102, 300–317), ranking 173, lista de deseos (123–126; los deseos van por correo), comprar partes 106, cerrar sesión 610, mapa 759, tutorial 194, notas del mensajero 523 y 140/141 del correo.
+No existen en este juego (no tienen ni envío ni receptor): ponerse de pie (51/53), cambiar ropa 82, MyRoom y tablón (102, 300–317), ranking 173, lista de deseos (123–126; los deseos van por correo), comprar partes 106, cerrar sesión 610, mapa 759, tutorial 194, notas del mensajero 523, 140/141 del correo, opciones 525, bloqueo antiguo 534 (el actual es 566) y pareja del mensajero 550. Renombrar (556) solo se abre si el servidor manda 181, y no hace falta.
 
 ## 6. Preparar la alfa
 

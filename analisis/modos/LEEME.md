@@ -9,6 +9,6 @@ dentro eran de la carpeta temporal donde se hizo el análisis y ya no existen.
 - `modos_9_15_19.md`: Escenario amistoso, Parejas al ataque y Salta salta.
 - `tanda3_jefe_escalera_fam.md`: vida del jefe y cartas de premio (30), Escalera del destino (21) y cambio de canción en Batalla Fam (22).
 
-Fuera de los modos, `../paquetes/vehiculos_mano_jardin_emociones.md` trata 2011, 98, 2034 y 2038, `../paquetes/jardin_de_flores.md`, el jardín de flores completo, `../paquetes/espectadores.md`, los espectadores de sala (grupo 1), `../paquetes/correo_y_regalos.md`, el correo y los regalos, `../paquetes/jardin_almacen.md`, el almacén del jardín al cosechar, `../paquetes/sala_expulsar_emociones.md`, `../paquetes/venta_y_deseos.md`, `../paquetes/ranking.md` y `../paquetes/amigo_secreto_premio.md`.
+Fuera de los modos, `../paquetes/vehiculos_mano_jardin_emociones.md` trata 2011, 98, 2034 y 2038, `../paquetes/jardin_de_flores.md`, el jardín de flores completo, `../paquetes/espectadores.md`, los espectadores de sala (grupo 1), `../paquetes/correo_y_regalos.md`, el correo y los regalos, `../paquetes/jardin_almacen.md`, el almacén del jardín al cosechar, `../paquetes/sala_expulsar_emociones.md`, `../paquetes/venta_y_deseos.md`, `../paquetes/ranking.md`, `../paquetes/amigo_secreto_premio.md` y `../paquetes/mensajero_gritos.md`.
 
 Lo ya hecho en el servidor está en `SERVIDOR.md` y `HECHO.md`; lo que falta, en `PENDIENTES.md`.

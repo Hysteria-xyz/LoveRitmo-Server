@@ -2,7 +2,7 @@
 
 Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENTES.md) y los detalles técnicos en [SERVIDOR.md](SERVIDOR.md).
 
-**Probado con el juego** quiere decir que se comprobó con el cliente real. Las 136 pruebas automáticas cubren todo lo de esta lista.
+**Probado con el juego** quiere decir que se comprobó con el cliente real. Las 139 pruebas automáticas cubren todo lo de esta lista.
 
 ## 1. Cuentas y login
 
@@ -107,6 +107,8 @@ Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENT
 - **Lista de amigos** con grupos: Bloqueados, Enviadas, Solicitudes, Amigos y hasta 18 propios.
 - **Solicitudes, aceptar y borrar amigos**, y bloquear y desbloquear.
 - **Susurros y mensajes instantáneos**, con antispam.
+- **Gritar** gratis a todos los conectados (539 → 540, uno cada 2 minutos) y **altavoz** de pago (560 → 561): con Cash al precio de la tienda, con corazones (una décima parte) o con cupón.
+- **Visitar a un amigo** (562 → 563): dice si está conectado y en qué sala.
 - **Perfil del diario:** descripción, cumpleaños y objetos propios.
 - **Correo y regalos:** cartas entre jugadores, regalar objetos de la tienda o corazones, deseos, buzón al entrar y aviso en caliente, leer, borrar y recoger el regalo en el inventario.
 
@@ -144,5 +146,5 @@ Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENT
 - **Carpetas ordenadas:** `servidor/`, `cliente/`, `herramientas/` y `pruebas/`.
 - **Manifiesto de versión y auditoría:** el paquete no incluye el juego, la música ni datos de jugadores.
 - **Comprobación en GitHub** sin conversión de finales de línea.
-- **136 pruebas automáticas** con varios clientes simulados a la vez. Ya no fallan con el PC cargado: esperan a que llegue cada respuesta en vez de un tiempo fijo.
+- **139 pruebas automáticas** con varios clientes simulados a la vez. Ya no fallan con el PC cargado: esperan a que llegue cada respuesta en vez de un tiempo fijo.
 - **Copias de seguridad** de las bases de personajes y cuentas al arrancar, cada hora y al cerrar el servidor, con las 48 últimas.

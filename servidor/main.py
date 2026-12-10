@@ -36,6 +36,8 @@ from servidor.juego import couple
 from servidor.juego import garden
 from servidor.juego import mail
 from servidor.juego import ranking
+from servidor.juego import shout
+CS_VISIT_FRIEND, SC_VISIT_FRIEND, VISIT_NO_ROOM = 562, 563, 303
 from servidor.juego.couple import CoupleStore
 from servidor.juego import rings
 from servidor.juego.rings import RingStore
@@ -127,6 +129,7 @@ class LabServer:
         self.mail = mail.MailStore(self.characters, self.messenger, self.item_prices)
         self.gardens.mail = self.mail
         self.rankings = ranking.Rankings(self.characters, self.messenger)
+        self.shouts = shout.Shouts(self.characters, self.item_prices)
         self.invites = invites.Invites()
         self.rooms.on_results = self.room_results
         self.rooms.wallet = self
@@ -456,6 +459,38 @@ class LabServer:
     # --- mensajero -----------------------------------------------------------------------------
     def is_online(self, account):
         return account in self.lobby.members
+
+    async def push_all(self, identifier, payload):
+        """A todos los conectados al game server (lobby y salas), tambien a quien lo origina."""
+        for member in list(self.lobby.members):
+            await self.push(member, identifier, payload)
+
+    async def social_packet(self, account, identifier, body, send, event):
+        """Grito gratis (539 -> 540), altavoz (560 -> 561) y visitar a un amigo (562 -> 563)."""
+        name = self.player_name(account)
+        if identifier == shout.CS_SHOUT:
+            packet = self.shouts.free(account, name, body) if self.lobby.allow_chat(account) else None
+            event("shout", sent=packet is not None)
+            if packet is not None:
+                await self.push_all(*packet)
+        elif identifier == shout.CS_MEGAPHONE:
+            packets, everyone, detail = self.shouts.paid(account, name, body)
+            event("megaphone", **detail)
+            for packet in packets:
+                await send(*packet)
+            if everyone is not None:
+                await self.push_all(*everyone)
+        elif identifier == CS_VISIT_FRIEND and len(body) == messenger.NAME:
+            # 563 <nombre[20], u16 canal, u8 indicador, u32 sala, nombre[20]>: canal 0 = no se puede;
+            # sala 303 = esta en el lobby (sin sala).
+            wanted = messenger.read_name(body)
+            friend = self.messenger.account_by_name(wanted)
+            ok = friend is not None and friend in self.messenger.friends(account) and self.is_online(friend)
+            channel = default_channels(self.game_port, address=self.public_address, layout=self.layout)[0].identifier if ok else 0
+            current = self.rooms.room_of(friend) if ok else None
+            event("visit_friend", target=friend, online=ok, room_id=current.id if current else None)
+            await send(SC_VISIT_FRIEND, messenger.name_field(wanted) + struct.pack("<HBI", channel, 0, current.id if current else VISIT_NO_ROOM)
+                       + messenger.name_field(self.player_name(friend) if ok else wanted))
 
     async def push(self, account, identifier, payload):
         """Envia a otro jugador conectado al game server; un cliente lento no frena a nadie."""
@@ -1016,6 +1051,8 @@ class LabServer:
                     await send(garden.SC_SEND_INVENTORY_FLOWERGARDEN, self.gardens.inventory(account))
                 elif logged_in and identifier in mail.HANDLED:
                     await self.mail_packet(account, identifier, body, send, event)
+                elif logged_in and identifier in (shout.CS_SHOUT, shout.CS_MEGAPHONE, CS_VISIT_FRIEND):
+                    await self.social_packet(account, identifier, body, send, event)
                 elif logged_in and identifier in messenger.HANDLED and await self.messenger_packet(account, identifier, body, send, event):
                     pass
                 elif identifier == 100 and logged_in:
@@ -1327,10 +1364,20 @@ class LabServer:
                             event('body_starter_clothing_sent', count=len(starters), avatar_class=detail.get('avatar_class'))
                     await send(shop.SC_ITEM_BUY, reply)
                 elif identifier == shop.CS_REQ_USEITEM and logged_in:
-                    packets, detail = shop.use_item(self.characters, body, account)
-                    event("item_use", **detail)
-                    for packet in packets:
-                        await send(*packet)
+                    coupon = self.shouts.coupon(account, self.player_name(account), body)
+                    if coupon is not None:
+                        # Altavoz pagado con cupon: 184 <sn, alcance, categoria, estilo, len, texto>.
+                        packets, everyone, detail = coupon
+                        event("megaphone", **detail)
+                        for packet in packets:
+                            await send(*packet)
+                        if everyone is not None:
+                            await self.push_all(*everyone)
+                    else:
+                        packets, detail = shop.use_item(self.characters, body, account)
+                        event("item_use", **detail)
+                        for packet in packets:
+                            await send(*packet)
                 elif logged_in and lobby_reply(identifier, body) is not None:
                     await send(*lobby_reply(identifier, body))
                 elif logged_in and is_notice(identifier, body):
