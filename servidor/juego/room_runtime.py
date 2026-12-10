@@ -21,6 +21,20 @@ PAIR_TEAMS = (1, 2, 3, 4)
 # Medidor de corazon de cada pareja (0..100): puntos por juicio del 147. El cliente no trae la tabla
 # (la calculaba el servidor original): propuesta, ajustable. Al llegar a 100 la pareja gana un corazon.
 GAUGE_POINTS = {4: 3, 3: 2, 2: 1}
+# Parejas al ataque (15) y Salta salta (19) envian 186 y esperan un 187 con la pareja junta: el
+# combo de WOW de pareja (15) y el salto sincronizado (19) solo salen si los dos van en el mismo 187.
+# Si la jugada del compañero no llega en este tiempo se envia la que haya.
+PAIR_FLUSH_S = 0.3
+# Estado de la pareja en el 15 (0 normal, 1 tiempo de Beat, 2 tiempo de Beat especial). Lo decidia el
+# servidor original y el cliente no trae la regla: propuesta, ajustable.
+BEAT_TIME_WOWS = 7          # WOW de la pareja para entrar en tiempo de Beat (el medidor del cliente se llena con 7)
+BEAT_TIME_NOTES = 16        # notas que dura
+SPECIAL_PAIR_WOWS = 3       # WOW de los dos en la misma nota, seguidos, para el especial
+BEAT_PER_PACKET_MAX = 20    # Beat que el cliente dice haber ganado en una nota (lo calcula el)
+BONUS_BEAT_MAX = 500        # Beat extra por canción como mucho
+# Salta salta: puntos por salto con exito (propuesta) y saltos seguidos para la fiebre (doble).
+JUMP_POINTS = 100
+JUMP_FEVER = 6
 
 
 def encode_chat(body, character_name, slot=0):
@@ -69,8 +83,11 @@ class RoomSession:
         self.judgement_counts = {0: 0}
         if mode in PAIR_MODES:
             self.teams[0] = 1
-        # Estado de cada pareja durante la partida: {equipo: {"gauge": 0..100, "hearts": n}}.
+        # Estado de cada pareja durante la partida: {equipo: {"gauge": 0..100, "hearts": n, ...}}.
         self.pair_state = {}
+        # Jugadas de los modos 15/19 a la espera del compañero: {equipo: {"key", "records", "since"}}.
+        self.pending = {}
+        self.pair_beat = {}
         self.match_id = None
         self.final_result = None
         self.started_at = None
@@ -130,6 +147,10 @@ class RoomSession:
 
     def pairs_ready(self):
         teams = [self.teams.get(slot, 0) for slot in self.humans]
+        if self.mode == 19:
+            # Salta salta se puede jugar solo y con equipos de uno; el juego comprueba que una pareja
+            # sea chico y chica antes de enviar el 42 (JUMPJUMP_START_ERRMSG, 0x005402c2).
+            return bool(teams) and 0 not in teams and all(teams.count(team) <= 2 for team in teams)
         return len(teams) >= 2 and 0 not in teams and all(teams.count(team) == 2 for team in set(teams))
 
     def remove_human(self, slot):
@@ -176,8 +197,10 @@ class RoomSession:
         if self.mode in PAIR_MODES and not self.pairs_ready():
             # El cliente ya lo comprueba antes de enviar el 42 (WAITROOM_COUPLE_NOT_READY).
             return [(43, b"\x02")]
-        self.pair_state = ({team: {"gauge": 0, "hearts": 0} for team in set(self.teams[s] for s in self.humans)}
-                           if self.mode in PAIR_MODES else {})
+        self.pair_state = ({team: {"gauge": 0, "hearts": 0, "state": 0, "wows": 0, "left": 0, "together": 0, "streak": 0}
+                            for team in set(self.teams[s] for s in self.humans)} if self.mode in PAIR_MODES else {})
+        self.pending = {}
+        self.pair_beat = {}
         self.seed = secrets.randbelow(0x7ffffffe) + 1
         self.bot_scores = dict.fromkeys(self.bot_scores, 0)
         self.bot_clock = None
@@ -195,6 +218,7 @@ class RoomSession:
     def abandon(self):
         """Partida que nadie termino: vuelve a la sala de espera sin guardar resultados."""
         self.started = False
+        self.pending = {}
         self.started_at = None
 
     def add_score(self, slot, delta, judged=True):
@@ -233,6 +257,10 @@ class RoomSession:
             if self.played_s >= MIN_REWARD_S:
                 rank = 1 + sum(score > self.scores[slot] for score in everyone)
                 self.rewards[slot] = song_rewards(self.scores[slot], rank, len(self.humans))
+                if self.mode == 15 and self.pair_beat.get(slot):
+                    # Beat de los tiempos de Beat: el cliente lo suma a su saldo con el resto del 81.
+                    experience, beat = self.rewards[slot]
+                    self.rewards[slot] = (experience, min(32767, beat + self.pair_beat[slot]))
                 struct.pack_into("<hh", player, 5, *self.rewards[slot])
             players.extend(player)
         for slot, score in self.bot_scores.items():
@@ -337,7 +365,85 @@ class RoomSession:
                 raise ValueError("Juicio Monster inválido")
             total = self.add_score(slot, delta)
             return [(187,self.monster_score(slot,total,dance,judge,moment,body[19]))]
+        if mode == 15:
+            # 0x0088f369: u16 15 | u8 1 | u32 puntos | u16 A | u16 carril | u16 nota | u8 juicio | f32 | u16 Beat nuevo
+            if len(body) != 20 or body[13] not in (0, 1, 2, 3, 4, 255):
+                raise ValueError("Juicio de Parejas al ataque inválido")
+            value, = struct.unpack_from("<I", body, 3)
+            note, beat = struct.unpack_from("<H", body, 11)[0], struct.unpack_from("<H", body, 18)[0]
+            self.add_score(slot, value)
+            self.pair_beat[slot] = min(BONUS_BEAT_MAX, self.pair_beat.get(slot, 0) + min(beat, BEAT_PER_PACKET_MAX))
+            return self.queue_pair(slot, note, (body[7:11], body[13], body[14:18]))
+        if mode == 19:
+            # 0x00888cf3: u16 19 | u8 1 | u16 movimiento | u16 0 | u8 exito | f32 0 | u8 ronda 1..3
+            if len(body) != 13 or body[7] not in (0, 1) or body[12] not in (1, 2, 3):
+                raise ValueError("Salto inválido")
+            return self.queue_pair(slot, None, (struct.unpack_from("<H", body, 3)[0], body[7]))
         raise ValueError(f"Puntuación aún no reconstruida para modo {mode}")
+
+    def queue_pair(self, slot, key, record):
+        """Guarda la jugada hasta que llegue la del compañero (misma nota en el 15, siguiente salto en el 19)."""
+        team = self.teams.get(slot, 0)
+        if team not in self.pair_state:
+            raise ValueError("Jugador sin pareja en esta partida")
+        packets = []
+        pending = self.pending.get(team)
+        if pending is not None and (pending["key"] != key or slot in pending["records"]):
+            packets.extend(self.flush_pair(team))
+            pending = None
+        if pending is None:
+            pending = self.pending[team] = {"key": key, "records": {}, "since": time.monotonic()}
+        pending["records"][slot] = record
+        if set(pending["records"]) >= set(self.pair_members(team)):
+            packets.extend(self.flush_pair(team))
+        return packets
+
+    def flush_stale(self, max_age=PAIR_FLUSH_S, now=None):
+        now = time.monotonic() if now is None else now
+        packets = []
+        for team, pending in list(self.pending.items()):
+            if now - pending["since"] >= max_age:
+                packets.extend(self.flush_pair(team))
+        return packets
+
+    def flush_pair(self, team):
+        """187 de una pareja. Solo puestos con jugador: un puesto vacio cierra el cliente."""
+        pending = self.pending.pop(team, None)
+        records = sorted((s, r) for s, r in (pending or {"records": {}})["records"].items() if s in self.humans)
+        if not records:
+            return []
+        state = self.pair_state[team]
+        if self.mode == 15:
+            wows = sum(1 for _, (_, judge, _) in records if judge == 4)
+            if state["state"] == 0:
+                state["wows"] = min(BEAT_TIME_WOWS, state["wows"] + wows)
+                if state["wows"] >= BEAT_TIME_WOWS:
+                    state.update(state=1, left=BEAT_TIME_NOTES, together=0)
+            else:
+                state["together"] = state["together"] + 1 if wows >= 2 else 0
+                if state["state"] == 1 and state["together"] >= SPECIAL_PAIR_WOWS:
+                    state["state"] = 2
+                state["left"] -= 1
+                if state["left"] <= 0:
+                    state.update(state=0, wows=0, together=0)
+            points = min(0xffffffff, sum(self.scores.get(s, 0) for s in self.pair_members(team)))
+            # Receptor 0x00893376: lista 1 de 6 bytes y lista 2 de 16 (Beat acumulado al final).
+            body = struct.pack("<HBH", 15, 1, pending["key"]) + struct.pack("<BBIB", 1, team, points, state["state"])
+            body += bytes((len(records),)) + b"".join(
+                bytes((s,)) + struct.pack("<I", self.scores[s]) + lane + bytes((judge,)) + moment
+                + struct.pack("<H", min(0xffff, self.pair_beat.get(s, 0))) for s, (lane, judge, moment) in records)
+            return [(187, body)]
+        # Salta salta. Receptor 0x0088ac2b: c = cuantos saltaron bien (2 = salto sincronizado).
+        together = sum(ok for _, (_, ok) in records)
+        state["streak"] = state["streak"] + 1 if together else 0
+        factor = 2 if state["streak"] >= JUMP_FEVER else 1
+        for s, (_, ok) in records:
+            if ok:
+                self.add_score(s, JUMP_POINTS * factor)
+        points = min(0xffffffff, sum(self.scores.get(s, 0) for s in self.pair_members(team)))
+        body = struct.pack("<HBH", 19, 1, 0) + struct.pack("<BBBIH", 1, team, together, points, min(0xffff, state["streak"]))
+        body += bytes((len(records),)) + b"".join(bytes((s,)) + struct.pack("<H", move) + bytes(4) for s, (move, _) in records)
+        return [(187, body)]
 
     def survival_score(self, slot, score, tail):
         # 0x8b8133: cabecera 12 y registros de 17 bytes (máximo 8).

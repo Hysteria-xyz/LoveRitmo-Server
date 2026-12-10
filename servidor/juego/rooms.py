@@ -16,7 +16,7 @@ from dataclasses import dataclass
 
 from servidor.comun.protocol import CREATE_ROOM_PASSWORD_SIZE, encode_room_info, encode_room_master, encode_room_player
 from servidor.juego.avatar_inventory import character_gender
-from servidor.juego.room_runtime import encode_chat
+from servidor.juego.room_runtime import PAIR_FLUSH_S, encode_chat
 
 CS_JOIN_ROOM = 27
 SC_JOIN_ROOM_RESULT = 29
@@ -104,6 +104,8 @@ class Room:
         self.master = 0
         self.finished = set()
         self.finish_task = None
+        # Envia las jugadas de los modos 15/19 cuyo compañero no respondio a tiempo.
+        self.pair_task = None
         # Ultimo juicio de cada jugador: los resultados esperan a quien sigue jugando.
         self.activity = {}
         self.event = event or (lambda *args, **kwargs: None)
@@ -287,7 +289,7 @@ class Room:
         return packets
 
     def close(self):
-        for task in (self.bot_task, self.finish_task):
+        for task in (self.bot_task, self.finish_task, self.pair_task):
             if task is not None and task is not asyncio.current_task():
                 task.cancel()
 
@@ -361,6 +363,8 @@ class Room:
         elif identifier in SCORES:
             await self.deliver([seat], replies)
             await self.deliver(self.others(seat), replies)
+            if self.session.pending and (self.pair_task is None or self.pair_task.done()):
+                self.pair_task = asyncio.create_task(self._flush_pairs())
         elif identifier == 159:
             # El propio estado de carga va a todos; los estados de los bots solo a quien pregunta.
             await self.deliver([seat], replies)
@@ -372,6 +376,14 @@ class Room:
             self.activity.clear()
             self.cancel_finish_timer()
         return True
+
+    async def _flush_pairs(self):
+        while self.session.pending:
+            await asyncio.sleep(PAIR_FLUSH_S)
+            # Margen para la resolucion del reloj de Windows (unos 15 ms).
+            packets = self.session.flush_stale(PAIR_FLUSH_S * 0.9)
+            if packets:
+                await self.deliver(self.seats.values(), packets)
 
     def note_activity(self, slot):
         self.activity[slot] = asyncio.get_running_loop().time()

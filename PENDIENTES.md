@@ -11,6 +11,7 @@ Estado a 10 de diciembre de 2026.
 - [ ] **Anillos de la pestaña Corazón**: comprar uno para la pareja y ver que a los dos les llega y se activa. La duración (byte 80 del 239: día, semana, mes o permanente) sale del análisis, no de una prueba.
 - [ ] **Bodas**: pedirla con «Gran boda», aceptar, ver la ceremonia en la sala y el diario de casados. Y el divorcio, pedido e inmediato.
 - [ ] **Fiesta de parejas** (modo 3): con 2 o 4 jugadores, cambiar de pareja con los botones de color, ver que no deja empezar con una pareja incompleta, que el marcador de pareja y el medidor de corazón se mueven durante la canción y que los resultados muestran la compatibilidad. Ajustar el medidor si se llena demasiado rápido o lento.
+- [ ] **Escenario amistoso, Parejas al ataque y Salta salta** (modos 9, 15 y 19): ver que suben las puntuaciones y el medidor, que en Parejas al ataque llega el tiempo de Beat y se gana Beat, y que en Salta salta los personajes saltan juntos. Las reglas del tiempo de Beat y los puntos del salto son propias: ajustarlas jugando.
 - [ ] **Tienda de pareja**: comprar una pose o un fondo en General → Pareja, ver que la ventana se cierra sin cierres del juego, que los dos lo tienen y ponerlo en el diario.
 
 ## 2. Parejas

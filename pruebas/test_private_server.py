@@ -887,6 +887,74 @@ class RoomTests(LobbyTests):
         alice.close()
         bob.close()
 
+    async def pair_room(self, mode):
+        alice = await self.enter("alice", "secret1", "Alicia")
+        bob = await self.enter("bob_2", "secret2", "Roberto")
+        await alice.send(25, create_room_body(mode=mode))
+        await drain(alice)
+        await bob.send(TEST_JOIN, struct.pack("<I", 1) + bytes(8))
+        await drain(bob)
+        await drain(alice)
+        await alice.send(42, b"")
+        self.assertEqual([i for i, _ in await drain(alice, 1.5)][:2], [43, 44])
+        await drain(bob, 1.5)
+        return alice, bob
+
+    async def test_couple_beat_pang_pang_groups_the_pair(self):
+        # Parejas al ataque (15): 186 de 20 bytes -> un 187 con los dos de la pareja en la misma nota.
+        alice, bob = await self.pair_room(15)
+        attack = lambda note, value, judge, beat: struct.pack("<HBIHHHBfH", 15, 1, value, 0, 2, note, judge, 0.5, beat)
+        for note in range(4):
+            await bob.send(186, attack(note, 100, 4, 10))
+            await alice.send(186, attack(note, 50, 4, 0))
+            body = (await bob.receive())[1]
+            self.assertEqual((await alice.receive())[1], body)
+            head = struct.unpack_from("<HBHBBIBB", body)
+            self.assertEqual(head[:6], (15, 1, note, 1, 1, 150 * (note + 1)))
+            # Con 7 WOW de la pareja empieza el tiempo de Beat (estado 1).
+            self.assertEqual(head[6], 1 if note == 3 else 0)
+            self.assertEqual(head[7], 2)
+            records = [struct.unpack_from("<BIHHBfH", body, 13 + 16 * i) for i in range(2)]
+            self.assertEqual([(r[0], r[1], r[6]) for r in records], [(0, 50 * (note + 1), 0), (1, 100 * (note + 1), 10 * (note + 1))])
+        # Si el compañero no juega la nota, la jugada sale sola a los 0,3 s.
+        await bob.send(186, attack(9, 100, 3, 0))
+        identifier, body = await bob.receive()
+        # Sigue el tiempo de Beat (estado 1) y va solo él (n2 = 1).
+        self.assertEqual((identifier, body[11], body[12]), (187, 1, 1))
+        for client in (alice, bob):
+            await client.send(80, b"")
+        results = [body for identifier, body in await drain(alice) if identifier == 81][0]
+        self.assertEqual([struct.unpack_from("<BI", results, 27 + 78 * i) for i in range(2)], [(0, 200), (1, 500)])
+        alice.close()
+        bob.close()
+
+    async def test_jump_jump_solo_and_in_pairs(self):
+        # Salta salta (19): se puede jugar solo; en pareja los dos saltos van juntos (c = 2).
+        alice = await self.enter("alice", "secret1", "Alicia")
+        await alice.send(25, create_room_body(mode=19))
+        await drain(alice)
+        await alice.send(42, b"")
+        self.assertEqual([i for i, _ in await drain(alice, 1.5)][:2], [43, 44])
+        jump = lambda ok: struct.pack("<HBHHBfB", 19, 1, 0x125 if ok else 0x133, 0, ok, 0.0, 1)
+        await alice.send(186, jump(1))
+        self.assertEqual(await alice.receive(), (187, struct.pack("<HBHBBBIHB", 19, 1, 0, 1, 1, 1, 100, 1, 1) + struct.pack("<BH", 0, 0x125) + bytes(4)))
+        await alice.send(80, b"")
+        await drain(alice)
+        bob = await self.enter("bob_2", "secret2", "Roberto")
+        await bob.send(TEST_JOIN, struct.pack("<I", 1) + bytes(8))
+        self.assertIn((112, bytes((1, 1))), await drain(bob))
+        await drain(alice)
+        await alice.send(42, b"")
+        self.assertEqual([i for i, _ in await drain(alice, 1.5)][:2], [43, 44])
+        await drain(bob, 1.5)
+        await alice.send(186, jump(1))
+        await bob.send(186, jump(1))
+        identifier, body = await alice.receive()
+        self.assertEqual(struct.unpack_from("<HBHBBBIHB", body), (19, 1, 0, 1, 1, 2, 200, 1, 2))
+        self.assertEqual((await bob.receive())[1], body)
+        alice.close()
+        bob.close()
+
     async def test_couple_play_relays_notes_and_earns_experience(self):
         alice, bob, _, _ = await self.two_players_in_a_room()
         self.server.couples.propose(self.alice, self.bob)
