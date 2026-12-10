@@ -1,0 +1,156 @@
+# Lo que falta probar en el juego
+
+Estado a 10 de diciembre de 2026. Todo esto pasa las pruebas automáticas, pero no se ha probado con el juego.
+
+**Cómo probar:**
+- Deja abierta la consola en vivo (`herramientas\live_console.py`). Cualquier petición que el servidor no conoce sale como `!!` con su número. Apúntalo.
+- Si el juego se cierra o se queda esperando, anota qué pulsaste justo antes y la hora.
+- Para dar Cash o Beat a una cuenta de prueba, usa `dar` (ver [SERVIDOR.md](SERVIDOR.md)).
+
+Marca cada punto con `[x]` cuando funcione. Si no funciona, escribe debajo qué pasó.
+
+---
+
+## 1. Con un solo jugador
+
+### Tienda e inventario
+- [ ] **Vender** una prenda, un accesorio y un conjunto desde la papelera del inventario.
+  - El Beat que recibes debe coincidir con el que muestra el aviso de venta.
+  - No deja vender lo que llevas puesto ni los anillos de pareja.
+- [ ] **Usar un paquete de corazones** desde el inventario. Debe desaparecer y sumar los corazones.
+
+### Diario
+- [ ] **Horóscopo:** elegir sangre y signo. Gasta 1 corazón y sale el texto. Sin corazones, sale el aviso de error.
+- [ ] **Ranking:**
+  - Abre la ventana: deben salir los tres primeros de cada pestaña (nivel, popular, pareja y boda).
+  - Cambia de página y de pestaña.
+  - Busca a un jugador por nombre.
+  - Las pestañas de Fam están vacías (todavía no hay Fam). «Semana pasada» también sale vacía.
+
+### Mensajero
+- [ ] **Gritar** gratis. Lo ve todo el mundo conectado, también quien grita, y el segundo grito antes de 2 minutos no sale.
+- [ ] **Altavoz**, una vez con cada forma de pago:
+  - Cash: 880 Cash para el servidor y 240 para el canal.
+  - Corazones: 88 y 24, una regla propia.
+  - Cupón.
+
+  En los tres casos el mensaje sale para todos y se descuenta el saldo o el cupón. Sin saldo, sale el aviso de «sin Cash».
+
+### Jardín de flores
+- [ ] Comprar, plantar, regar y cosechar.
+- [ ] Al cosechar, la semilla desaparece del almacén al momento.
+- [ ] «Conservar semillas» la devuelve al almacén.
+- [ ] El premio aleatorio llega por correo y se recoge. Hay que ver si sale demasiado o demasiado poco.
+- [ ] «Completar ya» cuesta 1 corazón por hora que falta.
+
+### Correo
+- [ ] El buzón al entrar, «recibir todo» y borrar.
+
+### Sala (solo)
+- [ ] **Barra de tiempo de un evento:** sale «No es tiempo del evento» y el botón no se queda bloqueado.
+
+### Música
+- [ ] Probar canciones del grupo que se use. La consola avisa con `musicdata_unavailable` de las que faltan en el catálogo.
+
+---
+
+## 2. Con dos jugadores
+
+Hacen falta dos clientes, por ejemplo con Sandboxie.
+
+### Mensajero y correo
+- [ ] **Visitar a un amigo:**
+  - Si está en el lobby, te lleva a su canal.
+  - Si está en una sala, a esa sala.
+  - Si no es tu amigo o no está conectado, no te lleva a ningún sitio.
+- [ ] **Correo:** una carta, un regalo de la tienda, enviar corazones y un deseo. Al otro le llega el aviso en el momento.
+
+### Sala
+- [ ] **Expulsar:**
+  - El dueño expulsa al otro desde su menú y al expulsado le sale «Usted fue expulsado».
+  - Si intenta volver a esa sala, no puede.
+  - Un jugador que no es el dueño no puede expulsar.
+- [ ] **Emociones de dos:**
+  - Pedírsela al otro: debe salirle la ventana para aceptar o rechazar.
+  - Si acepta, la animación de los dos la ve toda la sala. Si rechaza, sale el aviso.
+- [ ] **Ropa nueva en la sala:** uno guarda otro conjunto y el otro lo ve cambiado sin salir.
+- [ ] **Espectadores:**
+  - Pasar a mirar y volver.
+  - Jugar una partida con un espectador: no juega, pero ve la partida y los resultados.
+  - El chat del espectador.
+  - El dueño no puede pasar a mirar.
+- [ ] **Emoción especial** (objeto de la sala de espera): se gasta el objeto y los dos ven el efecto.
+
+### Parejas
+- [ ] **Diario de pareja:** la cara de la chica sale bien. Guardar el mensaje y las decoraciones.
+- [ ] **Nivel de amor:** jugar juntos en la misma sala y ver que sube a buen ritmo.
+- [ ] **Tienda de pareja** (General → Pareja):
+  - Comprar una pose o un fondo; la ventana se cierra sin que el juego se cierre.
+  - Lo tienen los dos y se puede poner en el diario.
+- [ ] **Anillos de la pestaña Corazón:** comprar uno para la pareja. A los dos les llega y se activa. Hay que comprobar también la duración (día, semana, mes o permanente).
+- [ ] **Bodas:**
+  - Pedirla con «Gran boda» y aceptar.
+  - La ceremonia sale en la sala y después aparece el diario de casados.
+- [ ] **Extras de boda** (casados):
+  - **Historia de amor y de boda:** avanzan jugando, se cobra la recompensa y llega el correo con los objetos.
+  - **Anillo de boda:** mejora al subir de nivel de boda. Se ve al volver a abrir el diario.
+  - **«Recuerdo infinito»:** el objeto elegido deja de caducar y el 357 se gasta.
+  - **Árbol del amor:** debe contestar sin colgarse, aunque no se puede jugar (no hay agua del amor).
+- [ ] **Divorcio:** pedido (el otro lo acepta) e inmediato.
+- [ ] **Montar juntos e ir de la mano.** Las emociones salen escritas en el chat del otro.
+
+### Amigo secreto
+- [ ] Jugar en la misma sala hasta llenar el medidor.
+- [ ] El premio llega por correo: Beat en los niveles 1 a 4 y, en el 5, el accesorio elegido (distinto para chico y chica), por un mes.
+
+### Jardín
+- [ ] **Ayudantes:** ayudar en el jardín del otro (3 veces gratis al día, después 3 corazones), aceptar o rechazar la ayuda y recoger la recompensa.
+
+---
+
+## 3. Con varios jugadores (4 a 8)
+
+- [ ] **Salas de 8 plazas:** entrar 7 u 8 jugadores. Con la sala llena, el siguiente entra a mirar.
+- [ ] **Fiesta de parejas** (modo 3) con 2 y con 4 parejas:
+  - Cambiar de pareja con los botones de color.
+  - No deja empezar con una pareja incompleta.
+  - El marcador y el medidor de corazón se mueven.
+  - En los resultados sale la compatibilidad.
+- [ ] **Escenario amistoso, Parejas al ataque y Salta salta** (9, 15 y 19):
+  - Suben las puntuaciones y el medidor.
+  - En Parejas al ataque llega el tiempo de Beat.
+  - En Salta salta saltan juntos.
+- [ ] **Modos de la primera tanda** (2, 4, 7, 13, 17, 18, 20, 21 y 22): la puntuación sube durante la canción y llega a los resultados.
+- [ ] **Segunda tanda de modos** (4, 5, 8, 14, 23, 25, 27 y 30): ajustar el rival del torneo, las estrellas, la bomba y la eliminación tras 10 Miss. En Fiesta de encuentros, ver cuándo salen las parejas (166).
+- [ ] **Tercera tanda de modos** (12, 16, 20, 21 y 30):
+  - Ajustar la duración de duelos y peleas, la vida del jefe y los premios.
+  - En la escalera, comprobar el sentido de los carriles.
+- [ ] **Derrota al monstruo** (30):
+  - Los ataques se ven y se esquivan con WOW.
+  - El Beat y los corazones no se descuentan dos veces.
+- [ ] **Batalla Fam** (22):
+  - Pasa de ronda.
+  - Todas las canciones del grupo deben estar en el catálogo; si no, ese jugador se queda esperando.
+
+---
+
+## 4. Desde otra PC (antes de la alfa)
+
+- [ ] Conectar desde otra PC: puertos abiertos, cortafuegos y `server.example.json`.
+- [ ] Crear una cuenta nueva siguiendo las instrucciones para testers.
+- [ ] Las canciones suenan igual en las dos PC (misma versión del juego).
+
+---
+
+## Reglas propias que hay que ajustar jugando
+
+Estos valores no salen del juego; los decidimos nosotros:
+
+| Qué | Valor actual |
+|---|---|
+| Altavoz pagado con corazones | la décima parte del precio en Cash (88 y 24) |
+| Horóscopo | 1 corazón |
+| Ayudas gratis en el jardín | 3 al día; después, 3 corazones |
+| Premio aleatorio del jardín | el valor de la tabla como porcentaje |
+| Popularidad en el ranking | número de amigos |
+| Experiencia de pareja por canción | 100 + 5 × la experiencia de canción de los dos |

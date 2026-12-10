@@ -4,6 +4,8 @@ Estado a 10 de diciembre de 2026.
 
 ## 1. Hecho pero sin probar en el juego
 
+La lista completa para probar, por número de jugadores, está en [PROBAR.md](PROBAR.md).
+
 - [ ] **Cara de la chica en el diario de pareja.** El miembro de 273/5 ya lleva el género.
 - [ ] **Nivel de amor.** Usa la tabla acumulada del juego: nivel 2 con 1.575, hasta el nivel 20. Cada canción juntos en la misma sala da 100 + 5 × la experiencia de canción de los dos. Hay que ver si sube a buen ritmo.
 - [ ] **Usar paquetes de corazones** desde el inventario: 184 → 185, 128 y 136.
