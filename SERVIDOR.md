@@ -168,7 +168,14 @@ Hecho:
     - Fiesta de encuentros (5): orden de chicos y chicas (161 → 162), juicios (163 → 164) y, cuando todos han elegido (165), las parejas mutuas (166). No se comprueba en el servidor que haya 4–8 jugadores mitad y mitad.
     - Sobrevivencia en equipo (8): 10 Miss seguidos eliminan al jugador (estado 1 en el 180).
     - Derrota al monstruo (30): los subcomandos 4 y 5 ya tienen respuesta (el jefe sigue sin recibir daño).
-- 107 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
+  - Tercera tanda (reglas propias, en `room_runtime.py`):
+    - Batalla de puntaje (12): duelos del 1.º rojo contra el 1.º azul, luego los 2.º… Cada duelo dura 40 notas de los dos duelistas y lo gana quien más puntos hizo en él.
+    - Baile en equipos 1:1 (16): cada pelea dura 30 notas y la gana el equipo que más puntos hizo en ella. El servidor cierra también la intro cuando alguien la salta.
+    - En el 12 y el 16 no se puede empezar sin al menos un jugador en cada equipo.
+    - Rodolfo (20): una ronda se supera si al menos la mitad de las notas desde la anterior fueron WOW.
+    - Escalera del destino (21): rojo a la izquierda y azul a la derecha, en casillas al azar; las libres son cajas con 10, 30, 50 o 100 de Beat. Cada WOW permite poner o quitar un peldaño en tu mitad. Al final, quien llega a una caja gana su Beat.
+    - Derrota al monstruo (30): el dueño elige jefe y nivel (2024 → 2025). Vida = 250 000 × nivel × jugadores; el daño es la suma de puntuaciones. Si el jefe muere, cada carta de premio vale entre 50 y 300 de Beat y siempre lleva un número de carta válido (antes iba 0, que podía cerrar el juego). El jefe no ataca, y el coste en Beat y en corazones no se descuenta en el servidor.
+- 113 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
 
 **Pendiente de confirmar con el juego instalado:**
 - Mensajero, parejas y juego en pareja entre dos jugadores reales: probado con un cliente real (entra al lobby con la lista, el diario de pareja y los bloqueados) y con clientes simulados, no con dos juegos a la vez. El significado del icono de cada amigo (se envía 0) y de la primera lista del 148 (se envía vacía) no se ha descifrado.

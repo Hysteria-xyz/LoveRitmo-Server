@@ -60,6 +60,8 @@ TO_ALL = {40, 42, 47, 49, 56, 68, 111}
 SCORES = {72, 74, 134, 153, 163, 179, 186}
 # Fiesta de encuentros (5): orden de cada genero (161 -> 162) y elecciones de pareja (165 -> 166).
 CS_MEETING_ORDER, SC_MEETING_ORDER, CS_MEETING_CHOICE, SC_MEETING_PAIRS = 161, 162, 165, 166
+# Derrota al monstruo: jefe y nivel (receptor del 2025 en 0x0053c365).
+CS_REQ_MONSTERHUNT, SC_ANS_MONSTERHUNT = 2024, 2025
 # Solo el dueño de la sala puede empezar la partida o cambiar cancion y modo.
 MASTER_ONLY = {42, 68}
 
@@ -353,6 +355,11 @@ class Room:
             return True
         if identifier in (CS_MEETING_ORDER, CS_MEETING_CHOICE):
             return await self.meeting(seat, identifier, body)
+        if identifier == CS_REQ_MONSTERHUNT:
+            # Datos del jefe solo a quien pregunta; la eleccion del dueño, a toda la sala.
+            replies = self.session.monster_request(body, seat.slot, self.master)
+            await self.deliver(self.seats.values() if body[:1] == b"\x02" else [seat], replies)
+            return True
         replies = self.session.handle(identifier, body, seat.slot)
         if replies is None:
             return False
@@ -362,6 +369,9 @@ class Room:
             # No se pudo empezar (sin cancion o parejas incompletas): solo lo ve quien pulso empezar.
             await self.deliver([seat], replies)
             return True
+        if self.session.only_sender:
+            # Respuestas que solo debe ver quien pidio (escalera: desbloqueo y resultado).
+            await self.deliver([seat], self.session.only_sender)
         if identifier in TO_ALL:
             await self.deliver(self.seats.values(), replies)
         elif identifier in SCORES:

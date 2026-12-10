@@ -965,7 +965,8 @@ class RoomTests(LobbyTests):
             20: [(struct.pack("<HBB", 20, 2, 1), [(187, struct.pack("<HBBB", 20, 2, 1, 1))]),
                  (struct.pack("<HB", 20, 5), [(187, struct.pack("<HB", 20, 5))]),
                  (struct.pack("<HB", 20, 5), [])],
-            21: [(struct.pack("<HBB5B", 21, 2, 0, 1, 2, 3, 4, 5)[:8], [])],
+            # Peldaño invalido (c != a): la escalera responde que no, solo para desbloquear.
+            21: [(struct.pack("<HBB5B", 21, 2, 0, 1, 2, 3, 4, 5)[:8], [(187, struct.pack("<HBB", 21, 2, 0))])],
         }
         beat = struct.pack("<HBIHHHBfH", 13, 2, 200, 1, 2, 3, 4, 0.5, 30)
         cases[13].append((beat, [(187, struct.pack("<HBBI", 13, 2, 0, 200) + beat[7:18] + b"\0" + struct.pack("<H", 20))]))
@@ -1093,15 +1094,89 @@ class RoomTests(LobbyTests):
         packets = await drain(alice)
         self.assertEqual([i for i, _ in packets][:2], [187, 81])
         self.assertEqual(packets[0][1], struct.pack("<HBB", 14, 4, 0))
-        await alice.send(30, b"")
-        await drain(alice)
+        alice.close()
+
+    async def test_monster_hit_points_and_cards(self):
+        # Derrota al monstruo (30): jefe elegido con 2024/2025, vida al empezar, daño en cada registro y
+        # cartas de premio siempre entre 1 y 8.
+        from servidor.juego import room_runtime
+        alice = await self.enter("alice", "secret1", "Alicia")
         await alice.send(25, create_room_body(mode=30))
         await drain(alice)
-        await alice.send(42, b"")
-        await drain(alice, 1.5)
+        await alice.send(2024, b"\x01")
+        self.assertEqual(await alice.receive(), (2025, struct.pack("<BHB", 1, 1, 1)))
+        await alice.send(2024, struct.pack("<BHB", 2, 2, 3))
+        self.assertEqual(await alice.receive(), (2025, struct.pack("<BBHB", 2, 1, 2, 3)))
+        await alice.send(2024, struct.pack("<BHB", 2, 9, 1))
+        self.assertEqual(await drain(alice), [])
+        with mock.patch.object(room_runtime, "MONSTER_HP", 100):
+            await alice.send(42, b"")
+            packets = await drain(alice, 1.5)
+        self.assertEqual(packets[:3], [(43, b"\x01"), (2025, struct.pack("<BII", 3, 300, 0)), (44, b"")])
+        await alice.send(186, struct.pack("<HB", 30, 4) + b"\xff")
+        self.assertEqual(await drain(alice), [])  # jefe vivo: no hay cartas
+        note = struct.pack("<HBI3xh2xBfB", 30, 1, 120, 2, 4, 0.5, 0)
+        await alice.send(186, note)
+        identifier, body = await alice.receive()
+        self.assertEqual(struct.unpack_from("<II", body, 4 + 22), (120, 300))
+        await alice.send(186, struct.pack("<HBI3xh2xBfB", 30, 1, 500, 2, 4, 0.5, 0))
+        identifier, body = await alice.receive()
+        self.assertEqual(struct.unpack_from("<II", body, 4 + 22), (300, 300))
         await alice.send(186, struct.pack("<HBB", 30, 4, 0xFF))
-        self.assertEqual(await alice.receive(), (187, struct.pack("<HBBBIBB", 30, 4, 1, 0, 0, 0, 0)))
+        identifier, body = await alice.receive()
+        ok, slot, prize, card, kind = struct.unpack_from("<BBIBB", body, 3)
+        self.assertEqual((body[:3], ok, slot, card, kind), (struct.pack("<HB", 30, 4), 1, 0, 1, 1))
+        self.assertIn(prize, room_runtime.MONSTER_CARD_BEAT)
+        await alice.send(186, struct.pack("<HBB", 30, 5, 7))
+        identifier, body = await alice.receive()
+        self.assertEqual(body[9], 7)
         alice.close()
+
+    async def test_ladder_of_destiny(self):
+        # Escalera del destino (21): casillas al cargar, peldaños con WOW y resultado una vez por cliente.
+        alice, bob = await self.started_room(21, 2)
+        session = self.server.rooms.get(1).session
+        await alice.send(89, b"")
+        packets = await drain(alice)
+        self.assertEqual(packets[0], (90, bytes(4)))
+        intro = packets[1][1]
+        self.assertEqual((packets[1][0], intro[:4]), (187, struct.pack("<HBB", 21, 1, 2)))
+        places = dict(zip(intro[4::2], intro[5::2]))
+        self.assertEqual(set(places), {0, 1})
+        await alice.send(89, b"")
+        self.assertEqual(await drain(alice), [(90, bytes(4))])
+        rung = struct.pack("<HBB", 21, 2, 0) + (bytes((1, 0, 1, 1)) if session.teams[0] == 1 else bytes((25, 0, 25, 1)))
+        await alice.send(186, rung)
+        self.assertEqual(await drain(alice), [(187, struct.pack("<HBB", 21, 2, 0))])  # sin WOW
+        await alice.send(186, struct.pack("<HBIHHHBfBH", 21, 5, 10, 0, 0, 0, 4, 0.5, 0, 0))
+        await drain(alice)
+        await drain(bob)
+        await alice.send(186, rung)
+        self.assertEqual(await alice.receive(), (187, struct.pack("<HBB", 21, 2, 1)))
+        self.assertEqual(await alice.receive(), (187, struct.pack("<HBBB", 21, 3, 0, 0) + rung[4:8] + bytes(3)))
+        self.assertEqual(await bob.receive(), (187, struct.pack("<HBBB", 21, 3, 0, 0) + rung[4:8] + bytes(3)))
+        await bob.send(186, rung)  # Roberto no tiene WOW
+        self.assertEqual(await drain(bob), [(187, struct.pack("<HBB", 21, 2, 0))])
+        await alice.send(186, struct.pack("<HB", 21, 4))
+        identifier, body = await alice.receive()
+        self.assertEqual((identifier, body[:4], len(body)), (187, struct.pack("<HBB", 21, 4, 4), 24))
+        ends = sorted(body[6::5])
+        self.assertEqual((sorted(body[4::5]), ends), ([0, 1, 2, 3], [4, 5, 6, 7]))
+        await alice.send(186, struct.pack("<HB", 21, 4))
+        self.assertEqual(await drain(alice), [])
+        await bob.send(186, struct.pack("<HB", 21, 4))
+        self.assertEqual(await bob.receive(), (187, body))
+        self.assertEqual(await drain(alice), [])
+        alice.close()
+        bob.close()
+
+    def test_ladder_paths_swap_lanes(self):
+        session = room_runtime.RoomSession.__new__(room_runtime.RoomSession)
+        session.mode_state = {"rungs": [False] * 72}
+        self.assertEqual(session.ladder_paths(), [(0, 4), (1, 5), (2, 6), (3, 7)])
+        session.mode_state["rungs"][0] = True   # a = 1, carriles 0 y 1
+        session.mode_state["rungs"][4] = True   # fila 1, col 1: a = 4, carriles 1 y 2
+        self.assertEqual(session.ladder_paths(), [(0, 6), (1, 4), (2, 5), (3, 7)])
 
     async def test_team_pang_pang_scores_by_team(self):
         alice, bob = await self.started_room(25, 2)
@@ -1161,6 +1236,56 @@ class RoomTests(LobbyTests):
                 self.assertEqual(await client.receive(), (166, bytes((1, 0, 1))))
         alice.close()
         bob.close()
+
+    async def test_score_battle_duels(self):
+        # Batalla de puntaje (12): cruces al cargar, juicios con el total y fin de duelo decidido aqui.
+        from servidor.juego import room_runtime
+        with mock.patch.object(room_runtime, "DUEL_NOTES", 2):
+            alice, bob = await self.started_room(12, 2)
+            teams = self.server.rooms.get(1).session.teams
+            await alice.send(186, struct.pack("<HB", 12, 1))
+            red, blue = (0, 1) if teams[0] == 1 else (1, 0)
+            for client in (alice, bob):
+                self.assertEqual(await client.receive(), (187, struct.pack("<HBIIB", 12, 1, 0, 0, 2) + bytes((red, 1, blue, 1))))
+            await alice.send(186, struct.pack("<HBIHHBf", 12, 2, 100, 0, 0, 4, 0.5))
+            self.assertEqual((await bob.receive())[1], struct.pack("<HBBIIB", 12, 2, 0, 100, 1, 4) + struct.pack("<f", 0.5))
+            await alice.receive()
+            await bob.send(186, struct.pack("<HBIHHBf", 12, 2, 50, 0, 0, 1, 0.5))
+            packets = [await alice.receive(), await alice.receive()]
+            self.assertEqual(packets[0][1][:3], struct.pack("<HB", 12, 2))
+            wins = (1, 0) if teams[0] == 1 else (0, 1)
+            self.assertEqual(packets[1], (187, struct.pack("<HBBII", 12, 3, teams[0], *wins)))
+        alice.close()
+        bob.close()
+
+    async def test_dance_fighter_fights(self):
+        # Baile 1:1 (16): eco de saltar la intro, juicio con el total y fin de pelea.
+        from servidor.juego import room_runtime
+        with mock.patch.object(room_runtime, "FIGHT_NOTES", 2):
+            alice, bob = await self.started_room(16, 2)
+            teams = self.server.rooms.get(1).session.teams
+            await bob.send(186, struct.pack("<HB", 16, 4))
+            self.assertEqual(await alice.receive(), (187, struct.pack("<HBB", 16, 4, 0)))
+            await bob.receive()
+            await alice.send(186, struct.pack("<HBIHHBf", 16, 1, 100, 3, 9, 4, 0.5))
+            self.assertEqual((await bob.receive())[1], struct.pack("<HBBIHHBf", 16, 1, 0, 100, 3, 9, 4, 0.5))
+            await alice.receive()
+            await bob.send(186, struct.pack("<HBIHHBf", 16, 1, 50, 3, 10, 255, 0.5))
+            packets = [await alice.receive(), await alice.receive()]
+            self.assertEqual(packets[0][1][13], 0)  # juicio fuera de 0..4 -> Miss
+            points = (100, 50) if teams[0] == 1 else (50, 100)
+            wins = (1, 0) if teams[0] == 1 else (0, 1)
+            self.assertEqual(packets[1], (187, struct.pack("<HBBIIII", 16, 2, teams[0], *points, *wins)))
+        alice.close()
+        bob.close()
+
+    async def test_duel_modes_need_both_teams(self):
+        alice = await self.enter("alice", "secret1", "Alicia")
+        await alice.send(25, create_room_body(mode=12))
+        await drain(alice)
+        await alice.send(42, b"")
+        self.assertEqual(await drain(alice), [(43, b"\x02")])
+        alice.close()
 
     async def test_couple_play_relays_notes_and_earns_experience(self):
         alice, bob, _, _ = await self.two_players_in_a_room()

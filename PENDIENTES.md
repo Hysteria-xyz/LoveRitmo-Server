@@ -14,6 +14,9 @@ Estado a 10 de diciembre de 2026.
 - [ ] **Escenario amistoso, Parejas al ataque y Salta salta** (modos 9, 15 y 19): ver que suben las puntuaciones y el medidor, que en Parejas al ataque llega el tiempo de Beat y se gana Beat, y que en Salta salta los personajes saltan juntos. Las reglas del tiempo de Beat y los puntos del salto son propias: ajustarlas jugando.
 - [ ] **Modos de la primera tanda** (4, 13, 17, 18, 20, 21 y 22, y el arreglo de 2 y 7): ver que la puntuación sube durante la canción y llega a los resultados. En Batalla Fam, comprobar que pasa de ronda (el juego pide la siguiente canción y no sabemos con qué paquete).
 - [ ] **Segunda tanda de modos** (27, 25, 23, 14, 4, 5, 8 y 30): probarlos y ajustar las reglas propias (rival del torneo, estrellas, bomba, eliminación tras 10 Miss). En Fiesta de encuentros, ver cuándo enviaba el juego original las parejas (166).
+- [ ] **Tercera tanda de modos** (12, 16, 20, 21 y 30): probarlos y ajustar duración de duelos y peleas, vida del jefe y premios. En la escalera, comprobar el sentido de los carriles y si el resultado coincide con lo que dibuja el juego.
+- [ ] **Derrota al monstruo (30)**: ataques del jefe (bomba, notas, caos, congelar) y descontar el coste en Beat y corazones en el servidor.
+- [ ] **Batalla Fam (22)**: entre rondas el juego pide los datos de la siguiente canción (157). Si no están en el catálogo del servidor, ese jugador se queda esperando: hay que tener todas las canciones del grupo.
 - [ ] **Tienda de pareja**: comprar una pose o un fondo en General → Pareja, ver que la ventana se cierra sin cierres del juego, que los dos lo tienen y ponerlo en el diario.
 
 ## 2. Parejas
@@ -38,8 +41,6 @@ El 225 `CS_REQ_ALLWOWCOMBO` ya está resuelto (10 de diciembre): ver [HECHO.md](
 
 ## 4. Otras cosas del juego
 
-- [ ] **Modos que faltan** (detalle en `analisis/modos/mapa_modos.md`):
-  - Tercera tanda, con reglas que el juego no trae: Batalla de puntaje (12), Baile 1:1 (16), la escalera del 21, las rondas del 20 y la vida del jefe del 30.
 - [ ] **Salas de 8 plazas.** Ahora son 6 (3 parejas en Fiesta de parejas; el juego admite 4 parejas y 8 jugadores en el clásico).
 - [ ] **Espectadores.** Los detalles de sala (197) mandan la lista vacía, y falta entrar a mirar una partida (36).
 - [ ] **Premio del amigo secreto** al llegar al nivel 5.
