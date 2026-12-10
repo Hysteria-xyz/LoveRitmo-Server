@@ -10,7 +10,7 @@
     "Iniciar_Servidor.bat": "5527731b70d1ed96a3aa593bca038e88e4ea4154f4bd49b3ae22185658110298",
     "Launcher.bat": "52ba46f31ca87c13f401b8136f278af6efc2afd94dd3700c335f07c7869dd8ed",
     "README.md": "8516f5ceaf7279839a9a32dd7e0b7255e75c4a2cf3d0b4cc2c8948321b75a162",
-    "SERVIDOR.md": "e32302bac0121e7166ac3e8e1feac234b2f067a580a9201ee6387e571bf31809",
+    "SERVIDOR.md": "e6c1dc71547109e8f1aff9459253370ac5193c7c65174b6f50626f90692ddee8",
     "VALIDACION.json": "78d705f9b882b49b9982f7a53614b893cf7f8e640c29d606f1cff627129ff9c8",
     "cliente/__init__.py": "c0ea4b188e6ab92d4def94656782a857bb6c08b953664d32817a3a418e1e3c6c",
     "cliente/activate_audio_overlay.ps1": "8a73ad41c8314d3076e3104ca80930479582aa374262c560bdbeca59df7c1430",
@@ -60,7 +60,7 @@
     "herramientas/make_report.py": "220831a885811d53cf48388b635c5d90c9bd3e7cd984202e6321a9bbe13d8c39",
     "pruebas/__init__.py": "2ead6527806dfb2772af5dc8ca329f0d11c40386f22e9963e82c5b3a3221a18e",
     "pruebas/test_distribution.py": "a2c1a21dd032cb69587557798103c864b5e0797d59a714e229cbb32407e05b2e",
-    "pruebas/test_private_server.py": "ee02f6aed27041e894b52dbbd72a0cb8ba3991df023d5007d9429dc462eb006b",
+    "pruebas/test_private_server.py": "df9a99fdd3850db8ef920eb4e5426aa1e6cee6fc6797bc6ac2017b50f59bdf08",
     "requirements.txt": "ac19cd45d9dbb7d2e01ceb794be93616a9a12e6443c34003f500816f452ba913",
     "server.example.json": "77a96482c8154d80549bb94b67a5b0dc20c39917269400d78354ea944e933b9f",
     "servidor/__init__.py": "440eafe4bfffc2994f62d16adc6246dc2fc859736e9aab21c83acb6f12d4f914",
@@ -76,6 +76,7 @@
     "servidor/juego/bots.py": "acabf7cb3c1d5ba02550b17e0b983ebb236619269ad2d798af4684f7320aa4de",
     "servidor/juego/characters.py": "84a9c8b76c74419c22feaa9459a6f2db58360f9e647c2bb863547c9517cdb009",
     "servidor/juego/couple.py": "ac05e2becac27b830d04eefe2e355c3bed06a6bed9b2abc0f1ec05218bbc6d85",
+    "servidor/juego/invites.py": "8654488c29a43af65594a82ad0b5429587888a800821040322fdc15ec4abe0cf",
     "servidor/juego/lobby.py": "4f92dcdb9cdc227d8b259fa3bd01fb7f9d1638698d855ae6fab62a68f1b98215",
     "servidor/juego/lobby_replies.py": "1e012c01daffcb512923593f99e5822b9987dc81a460395434375c53101d5fad",
     "servidor/juego/manito.py": "03f363fffdaf24059c316365db46d44019f564f45860a7d312290fae0c42c619",
@@ -85,7 +86,7 @@
     "servidor/juego/progression.py": "ad2100095968d64b82001bcd28cc795ba0651202191ebc8a17ec5de3861efe9c",
     "servidor/juego/rewards.py": "19259257ab7c283b47d9970e968ca554042ed4b9e4939d994dcf41fd2009d2c6",
     "servidor/juego/room_runtime.py": "5db107cac3d380882902781af5ef62ce19a50466af82b087d5cc8e96f96abfb7",
-    "servidor/juego/rooms.py": "175348f9220dc1f69f6bc9dc04caa6e44751e2c7de01b25408346db5231c1b4d",
+    "servidor/juego/rooms.py": "a6bc88c69773525615d656d5674855fc6a99827706366dd4428ed748cc931b1b",
     "servidor/juego/shop.py": "2b882bf7b7c451b491ac05f881543835ee4a394568b7f63720c6fa741bc63204",
     "servidor/juego/shop_catalog.py": "7717a698ea4fcffc957c3d45a633105940c74258aa9b4634a67a5009744793d7",
     "servidor/juego/tutorials.py": "d1a3e567486f9dea4c986b2b6648dfecf5c0cc1bfd5e2fef2955218e02e85959",
@@ -95,7 +96,7 @@
     "servidor/login/bkg_http.py": "54e04db48568588e9d45c6bcc14c181b4e5c418a93135a0b616e153aca82e59d",
     "servidor/login/enenos_canje.py": "5c39149cd3e1679bf4f0e1d09c20c7753209284abc7a17fade38c60e5469e7ef",
     "servidor/login/enenos_pass.py": "b263d6bd726c4a4a42a360b75f038d976c20b9cb7e25d690e39fb7801bfc2547",
-    "servidor/main.py": "4de978a8a6170219c9fe884e05b7b7459f6a24a28eb9d04e899f4e2e3102d1d7",
+    "servidor/main.py": "b8c8c7bfcf36b0966e7c5cf4844166b66b62eb731342a6be000855fa1f32d604",
     "servidor/packet_contracts.json": "a17f95225bd5c67ef51c0ca5e332327413c5518e725a311b8d9d2b5c011ad984"
   }
 }

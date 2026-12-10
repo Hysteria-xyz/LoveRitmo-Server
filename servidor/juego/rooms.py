@@ -32,6 +32,11 @@ JOIN_OK, JOIN_MISSING, JOIN_PLAYING, JOIN_PASSWORD, JOIN_FULL, JOIN_ERROR = 1, 2
 CLUB_ROOMS = frozenset((301, 302))
 # Iconos de plaza de la lista (0x00512c02): 0 chico, 1 chica, 2 cerrada, otro valor vacia.
 ICON_BOY, ICON_GIRL, ICON_CLOSED, ICON_EMPTY = 0, 1, 2, 3
+# Estado de cada puesto en la sala (87 CS_REQ_SLOT / 88 SC_BROADCAST_SLOT, receptor 0x00531738):
+# [puesto][bloque de 8, 0 en salas normales][estado]. El cliente solo cuenta como libres (por ejemplo
+# "Cantidad posible de invitacion", 0x00401441) los puestos con estado 2; sin el 88 eran 0.
+CS_REQ_SLOT, SC_BROADCAST_SLOT = 87, 88
+SLOT_OPEN, SLOT_CLOSED = 2, 3
 LIST_SLOTS = 8
 
 MAX_ROOMS = 999
@@ -39,7 +44,7 @@ SEND_TIMEOUT_S = 2.0
 FINISH_GRACE_S = 15.0
 # Las partidas mas cortas no dan experiencia de pareja ni puntos de amigo secreto: empezar y
 # terminar al instante no puede servir para acumularlos.
-MIN_REWARD_S = 30.0
+from servidor.juego.rewards import MIN_REWARD_S  # noqa: E402  (un solo umbral para todos los premios)
 # Quien toco una nota en este tiempo sigue jugando: no se le reinicia la partida.
 PLAYING_IDLE_S = 30.0
 BOT_TICK_S = 0.05
@@ -89,6 +94,8 @@ class Room:
         self.session = session
         owner.slot = 0
         self.seats = {0: owner}
+        # Puestos cerrados: los que pasan de la capacidad, y los que cierre el dueño.
+        self.closed = set(range(session.CAPACITY, LIST_SLOTS))
         self.master = 0
         self.finished = set()
         self.finish_task = None
@@ -123,6 +130,35 @@ class Room:
         return 39, encode_room_info(self.id, self.session.room_name, self.session.room_mode,
                                     self.session.password, self.session.theme_id)
 
+    def occupied(self):
+        return set(self.session.occupied()) | set(self.seats)
+
+    def open_slot(self):
+        """Primer puesto libre y abierto, o None si la sala esta llena."""
+        return next((slot for slot in range(self.session.CAPACITY) if slot not in self.occupied() and slot not in self.closed), None)
+
+    def open_count(self):
+        return sum(1 for slot in range(self.session.CAPACITY) if slot not in self.closed)
+
+    def slot_packets(self):
+        """88 por cada puesto vacio: abierto o cerrado."""
+        occupied = self.occupied()
+        return [(SC_BROADCAST_SLOT, bytes((slot, 0, SLOT_CLOSED if slot in self.closed else SLOT_OPEN)))
+                for slot in range(LIST_SLOTS) if slot not in occupied]
+
+    def set_slot(self, seat, body):
+        """87 del dueño: abre o cierra un puesto vacio. Devuelve True si cambio."""
+        if seat.slot != self.master or len(body) != 3 or body[1] != 0 or body[2] not in (SLOT_OPEN, SLOT_CLOSED):
+            return False
+        slot = body[0]
+        if not 0 <= slot < self.session.CAPACITY or slot in self.occupied():
+            return False
+        if body[2] == SLOT_CLOSED:
+            self.closed.add(slot)
+        else:
+            self.closed.discard(slot)
+        return True
+
     def master_packet(self):
         return 86, encode_room_master(self.master, 0, self.master_seat().account)
 
@@ -147,9 +183,9 @@ class Room:
     def list_entry(self):
         """SC_ROOMLIST_INFO (96), receptor 0x00516b8a: 73 bytes por sala."""
         icons = bytearray([ICON_EMPTY] * 24)
-        for slot in range(self.session.CAPACITY, LIST_SLOTS):
+        for slot in self.closed:
             icons[slot] = ICON_CLOSED
-        occupied = set(self.session.occupied()) | set(self.seats)
+        occupied = self.occupied()
         for slot in occupied:
             icons[slot] = ICON_BOY
         for slot, seat in self.seats.items():
@@ -162,7 +198,7 @@ class Room:
                 icons[slot] = ICON_GIRL
         name = bytes(self.session.room_name).split(b"\0", 1)[0][:19]
         return struct.pack("<IBB20sBIBB24sIIII", self.id, int(bool(self.session.started)), int(self.has_password()),
-                           name, self.session.room_mode, 0, len(occupied), self.session.CAPACITY, bytes(icons), 0, 0, 0, 0)
+                           name, self.session.room_mode, 0, len(occupied), self.open_count(), bytes(icons), 0, 0, 0, 0)
 
     # --- entrar y salir ---------------------------------------------------------------------------
     def join(self, seat, password=bytes(CREATE_ROOM_PASSWORD_SIZE)):
@@ -173,7 +209,7 @@ class Room:
             raise JoinRefused("partida_en_curso", JOIN_PLAYING)
         if self.has_password() and bytes(password) != bytes(self.session.password):
             raise JoinRefused("contrasena_incorrecta", JOIN_PASSWORD)
-        slot = self.session.free_slot()
+        slot = self.open_slot()
         if slot is None:
             raise JoinRefused("sala_llena", JOIN_FULL)
         self.session.add_human(slot, seat.account, seat.name, seat.level, seat.experience)
@@ -183,6 +219,7 @@ class Room:
         for other in sorted(self.seats.values(), key=lambda s: s.slot):
             newcomer.extend(self.player_packets(other))
         newcomer.extend(self.session.bot_join_packets(None))
+        newcomer.extend(self.slot_packets())
         newcomer.append(self.master_packet())
         if self.session.info() is not None:
             # Dos sincronizaciones, como al crear la sala (cancion actual y anterior).
@@ -206,7 +243,8 @@ class Room:
             self.close()
             return []
         # SC_BROADCAST_LEAVE_ROOM (0x00542cf9): plaza y bloque de 8 plazas (siempre 0 en salas normales).
-        packets = [(SC_BROADCAST_LEAVE_ROOM, bytes((seat.slot, 0)))]
+        packets = [(SC_BROADCAST_LEAVE_ROOM, bytes((seat.slot, 0))),
+                   (SC_BROADCAST_SLOT, bytes((seat.slot, 0, SLOT_CLOSED if seat.slot in self.closed else SLOT_OPEN)))]
         if seat.slot == self.master:
             self.master = min(self.seats)
             packets.append(self.master_packet())
@@ -245,6 +283,13 @@ class Room:
             return True
         if identifier == 47:
             await self.deliver(self.seats.values(), [(48, encode_chat(body, seat.name, seat.slot))])
+            return True
+        if identifier == CS_REQ_SLOT:
+            if not self.set_slot(seat, body):
+                return False
+            await self.deliver(self.seats.values(), [(SC_BROADCAST_SLOT, bytes(body))])
+            if self.on_change is not None:
+                await self.on_change(self)
             return True
         if identifier == 38 and body != b"\x01":
             if seat.slot != self.master:

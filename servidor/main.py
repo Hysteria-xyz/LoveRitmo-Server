@@ -37,6 +37,7 @@ from servidor.comun.protocol import CS_CHANGE_EQUIPCOMPOSITION, EQUIP_COMPOSITIO
 from servidor.juego.avatar_inventory import change_composition, body_starter_items, inventory_record
 from servidor.juego.lobby import Lobby
 from servidor.juego import lobby
+from servidor.juego import invites
 from servidor.juego import rooms
 from servidor.juego.rooms import JoinRefused, RoomRegistry, Seat
 from servidor.login.auth_protocol import ConnectionGuard, PacketRate, extract_credentials, extract_username, parse_direct_login, is_game_login, record_layout, LOGIN_PACKETS, GAME_LOGIN_PACKET
@@ -103,6 +104,7 @@ class LabServer:
         self.manito = ManitoStore(self.characters.connection)
         self.messenger = MessengerStore(self.characters.connection)
         self.couples = CoupleStore(self.characters.connection)
+        self.invites = invites.Invites()
         self.rooms.on_results = self.room_results
         self.layout = layout
         self.bkg_hosts = tuple(bkg_hosts)
@@ -256,6 +258,43 @@ class LabServer:
             return True
         except (ConnectionError, RuntimeError, OSError, asyncio.TimeoutError):
             return False
+
+    def player_name(self, account):
+        creation = self.characters.get(account)
+        return creation[:20].split(b"\0", 1)[0][:19] if creation else b""
+
+    async def invite(self, account, send, room, target):
+        """544: invita a alguien del lobby a la sala de quien invita."""
+        member = self.lobby.members.get(target)
+        name = self.player_name(target) or self.player_name(account)
+        if (room is None or target == account or member is None or member.in_room or not self.player_name(target)
+                or room.session.started or room.open_slot() is None):
+            await send(invites.SC_SEND_INVITE, invites.encode_result(name, invites.UNAVAILABLE))
+            return
+        channel = default_channels(self.game_port, address=self.public_address, layout=self.layout)[0].identifier
+        self.invites.offer(target, account, room.id)
+        if not await self.push(target, invites.SC_REQ_INVITE, invites.encode_request(account, self.player_name(account), channel, room.id)):
+            self.invites.cancel(target)
+            await send(invites.SC_SEND_INVITE, invites.encode_result(name, invites.UNAVAILABLE))
+
+    async def invite_answer(self, account, token, code):
+        """546: el invitado acepta o rechaza; quien invita lo ve en el chat de la sala."""
+        pending = self.invites.get(account)
+        if pending is None or pending[0] != token:
+            return
+        if code != invites.ACCEPTED:
+            self.invites.cancel(account)
+        await self.push(token, invites.SC_SEND_INVITE, invites.encode_result(self.player_name(account), code if code in (1, 2, 3) else invites.UNAVAILABLE))
+
+    def invite_info(self, account, room_id):
+        """548: tras aceptar, la contraseña para entrar (el cliente manda luego el 27 solo)."""
+        pending = self.invites.get(account)
+        self.invites.cancel(account)
+        room = self.rooms.get(room_id)
+        if (pending is None or pending[1] != room_id or room is None or room.session.started
+                or room.open_slot() is None or self.rooms.room_of(account) is not None):
+            return invites.encode_info(None)
+        return invites.encode_info(room.session.password)
 
     async def messenger_login(self, account, send):
         m = self.messenger
@@ -595,6 +634,12 @@ class LabServer:
                     # Comunidad > Canal: lista entera cada vez (el cliente la vuelve a pedir cada 3 s).
                     for payload in lobby.encode_channel_users(self.players()):
                         await send(lobby.SC_USERLIST_ANSWER, payload)
+                elif identifier == invites.CS_REQ_INVITE and logged_in and len(body) == 4:
+                    await self.invite(account, send, room, struct.unpack("<I", body)[0])
+                elif identifier == invites.CS_SEND_INVITE and logged_in and len(body) == 5:
+                    await self.invite_answer(account, *struct.unpack("<IB", body))
+                elif identifier == invites.CS_SEND_INVITEINFO and logged_in and len(body) == 4:
+                    await send(invites.SC_SEND_INVITEINFO, self.invite_info(account, struct.unpack("<I", body)[0]))
                 elif identifier == lobby.CS_REQ_USERLIST and logged_in and not body:
                     # Invitar (sala de espera): quien esta en el lobby, sin el que pregunta.
                     await send(lobby.SC_SEND_USERLIST, lobby.encode_invite_users(self.players(lobby_only=True, exclude=account)))
@@ -728,6 +773,8 @@ class LabServer:
                         await send(69, room_session.info())
                         await send(69, room_session.info())
                         event("room_music_initialized", music_id=room_session.song_id)
+                    for response, payload in room.slot_packets():
+                        await send(response, payload)
                     self.rooms.stop(account, send)
                     await self.rooms.refresh(room)
                 elif identifier == rooms.CS_JOIN_ROOM and logged_in:
@@ -779,7 +826,7 @@ class LabServer:
                     await room.deliver(room.seats.values(), [(2010, bytes(body))])
                 elif identifier == 47 and room is not None and logged_in and not self.lobby.allow_chat(account):
                     event("chat_rejected", detail="antispam", in_room=True)
-                elif room is not None and logged_in and (identifier in (186, 111, 134, 179, 38, 68, 42, 70, 45, 49, 201, 159, 40, 89, 47, 72, 74, 80, 84, 56, 36) or (identifier == 749 and len(body) == 3 and body[0] == 2)):
+                elif room is not None and logged_in and (identifier in (186, 111, 134, 179, 38, 68, 42, 70, 45, 49, 201, 159, 40, 89, 47, 72, 74, 80, 84, 56, 36, rooms.CS_REQ_SLOT) or (identifier == 749 and len(body) == 3 and body[0] == 2)):
                     room_session = room.session
                     try:
                         handled = await room.handle(seat, identifier, body)

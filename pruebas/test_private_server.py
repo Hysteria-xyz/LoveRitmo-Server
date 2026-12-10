@@ -782,8 +782,9 @@ class RoomTests(LobbyTests):
         self.server.couples.propose(self.alice, self.bob)
         self.server.couples.answer(self.bob, self.alice, True)
         await alice.send(42, b"")
-        await drain(alice)
-        await drain(bob)
+        # Margen amplio: con el juego abierto el inicio de partida puede tardar mas de 0,3 s.
+        await drain(alice, 1.5)
+        await drain(bob, 1.5)
         # Cada nota del juego en pareja llega a toda la sala con el puesto de quien la toco.
         note = struct.pack("<HIHBf", 7, 99, 2, 1, 0.5)
         await bob.send(147, note)
@@ -924,6 +925,7 @@ class RoomTests(LobbyTests):
         self.assertEqual(await alice.receive(), (31, b"\x01"))
         # Primero la plaza que queda libre (plaza 0, bloque 0) y despues el nuevo dueño.
         self.assertEqual(await bob.receive(), (35, b"\x00\x00"))
+        self.assertEqual(await bob.receive(), (88, b"\x00\x00\x02"))  # vuelve a estar abierta
         identifier, body = await bob.receive()
         self.assertEqual(identifier, 86)
         self.assertEqual((body[0], struct.unpack_from("<I", body, 2)[0]), (1, self.bob))
@@ -989,6 +991,48 @@ class RoomTests(LobbyTests):
         self.accounts.set_gender("dana", 0)
         with self.assertRaises(ValueError):
             self.accounts.set_gender("dana", 2)
+
+    async def test_room_invite_flow(self):
+        alice = await self.enter("alice", "secret1", "Alicia")
+        bob = await self.enter("bob_2", "secret2", "Roberto")
+        await alice.send(25, create_room_body())
+        await drain(alice)
+        await drain(bob)
+        # Invita y Roberto, en el lobby, recibe 545 con quien invita, canal y sala.
+        await alice.send(544, struct.pack("<I", self.bob))
+        [(identifier, body)] = [packet for packet in await drain(bob) if packet[0] == 545]
+        token, name, channel, room_id = struct.unpack("<I20sII", body)
+        self.assertEqual((token, name.rstrip(b"\0"), room_id), (self.alice, b"Alicia", 1))
+        # Acepta: Alicia lo ve (547 con 1), Roberto pide la contraseña y entra con el 27.
+        await bob.send(546, struct.pack("<IB", token, 1))
+        self.assertIn((547, struct.pack("<I20sB", 0, b"Roberto", 1)), await drain(alice))
+        await bob.send(548, struct.pack("<I", room_id))
+        self.assertEqual(await drain(bob), [(549, struct.pack("<BB8s", 1, 0, b""))])
+        await bob.send(TEST_JOIN, struct.pack("<I", room_id) + bytes(8))
+        self.assertEqual((await drain(bob))[0], (29, b"\x01"))
+        # Ya no vale otra vez, y no se puede invitar a quien esta en una sala.
+        await bob.send(548, struct.pack("<I", room_id))
+        self.assertEqual(await drain(bob), [(549, bytes(10))])
+        await drain(alice)
+        await alice.send(544, struct.pack("<I", self.bob))
+        self.assertEqual(await drain(alice), [(547, struct.pack("<I20sB", 0, b"Roberto", 3))])
+        alice.close()
+        bob.close()
+
+    async def test_room_slots_open_and_close(self):
+        # Sin el 88 el cliente cree que no hay puestos libres: "Cantidad posible de invitacion: 0".
+        alice = await self.enter("alice", "secret1", "Alicia")
+        await alice.send(25, create_room_body())
+        slots = [body for identifier, body in await drain(alice) if identifier == 88]
+        self.assertEqual(slots, [bytes((slot, 0, 2 if slot < 6 else 3)) for slot in range(1, 8)])
+        # El dueño cierra el puesto 5: la sala lo muestra cerrado y deja de ser libre.
+        await alice.send(87, bytes((5, 0, 3)))
+        self.assertIn((88, bytes((5, 0, 3))), await drain(alice))
+        room = self.server.rooms.room_of(self.alice)
+        self.assertEqual((room.open_count(), 5 in room.closed), (5, True))
+        await alice.send(87, bytes((0, 0, 3)))  # su propio puesto: no se puede
+        self.assertEqual(await drain(alice), [])
+        alice.close()
 
     async def test_dressing_room_toggle_is_answered(self):
         # Sin la respuesta 2010 la sala se queda bloqueada y no se puede ni salir.
