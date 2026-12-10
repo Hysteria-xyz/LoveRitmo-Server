@@ -50,6 +50,8 @@ CS_REQ_SENDHEART, SC_ANS_SENDHEART = 226, 227
 CS_REQ_ALLWOWCOMBO = 225
 ALLWOW_GRADES = {1: "all_wow", 0: "all_combo", 2: "none"}
 CS_REQ_USERINFO = 237
+# Peticiones cuya respuesta es la peticion + 1 (99, 2012, 2035 y 2039).
+CS_DESC_EVENT, CS_REQ_VEHICLES, CS_REQ_FLOWERGARDEN, CS_REQ_HANDGRIP = 98, 2011, 2034, 2038
 CS_REQ_MAKECOUPLE, SC_ANS_MAKECOUPLE = 239, 240
 from servidor.juego import rooms
 from servidor.juego.rooms import JoinRefused, RoomRegistry, Seat
@@ -1070,6 +1072,39 @@ class LabServer:
                     await room.deliver(room.seats.values(), [(couple.SC_BROADCAST_COUPLEJUDGEMENT, room.session.couple_judgement(seat.slot, body))])
                 elif identifier == CS_REQ_ALLWOWCOMBO and logged_in and len(body) == 2 and body[0] in ALLWOW_GRADES:
                     event("song_grade", account_id=account, grade=ALLWOW_GRADES[body[0]], spacebar=body[1], in_room=in_room)
+                elif identifier == CS_REQ_VEHICLES and room is not None and logged_in and len(body) == 9 and body[0] in (1, 2):
+                    # Montar juntos o ir de la mano (menu de un jugador en la sala): sub 1 enlaza A con B y
+                    # sub 2 los suelta. El receptor del 2012 (0x0054322e) busca a los dos por cuenta y se
+                    # cuelga si solo uno esta en la sala: se reenvia a todos solo si estan los dos.
+                    first, second = struct.unpack_from("<II", body, 1)
+                    if (body[0] != 1 or first == account) and room.seat_of(first) is not None and room.seat_of(second) is not None:
+                        await room.deliver(room.seats.values(), [(CS_REQ_VEHICLES + 1, bytes(body))])
+                    else:
+                        event("room_request_rejected", identifier=identifier, detail="jugadores_fuera_de_la_sala")
+                elif identifier == CS_REQ_HANDGRIP and logged_in and len(body) == 11 and body[0] in (1, 2):
+                    # Ir de la mano en la sala 3D. El 2039 con sub 1 forma la pareja solo si los dos estan en
+                    # la sala; con otro sub la deshace sin buscar a nadie (0x0053eb31). Sin el sub 2 la
+                    # pareja queda registrada y no deja enlazarse de nuevo.
+                    targets = room.seats.values() if room is not None else None
+                    if targets is not None:
+                        await room.deliver(targets, [(CS_REQ_HANDGRIP + 1, bytes(body))])
+                    elif body[0] == 2:
+                        await send(CS_REQ_HANDGRIP + 1, bytes(body))
+                elif identifier == CS_REQ_FLOWERGARDEN and logged_in and body:
+                    # El jardin de flores se bloquea (y su tienda) hasta recibir cualquier 2035
+                    # (0x005d566a). Resultado 0: solo libera el candado, sin mensaje ni datos del jardin.
+                    await send(CS_REQ_FLOWERGARDEN + 1, b"\x00")
+                elif identifier == CS_DESC_EVENT and logged_in and len(body) >= 2 and body[0] in (0, 1) and body[1] == len(body) - 2 <= 120:
+                    # Linea de texto en el chat de los demas: emocion (tipo 0, con los nombres ya puestos) o
+                    # felicitacion por un objeto raro (tipo 1). El 99 es u8 longitud | texto (0x0040cdd3) y
+                    # el emisor tampoco la pinta por su cuenta.
+                    if not self.lobby.allow_chat(account):
+                        event("chat_rejected", detail="antispam")
+                    elif room is not None:
+                        await room.deliver(room.seats.values(), [(CS_DESC_EVENT + 1, bytes(body[1:]))])
+                    else:
+                        await send(CS_DESC_EVENT + 1, bytes(body[1:]))
+                        await self.lobby.broadcast(account, CS_DESC_EVENT + 1, bytes(body[1:]))
                 elif identifier == 2009 and room is not None and logged_in and len(body) == 11 and body[:8] == bytes((1, 0, 0, 0, 1, 0, 0, 0)):
                     # Vestidor de la sala: [1][1][3 bytes]. El receptor de 2010 (0x0054583c, selector 1)
                     # lee lo mismo y marca el estado (3 o 4 en el ultimo byte). Sin respuesta la sala se

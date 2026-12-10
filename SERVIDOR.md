@@ -177,7 +177,11 @@ Hecho:
     - Derrota al monstruo (30): el dueño elige jefe y nivel (2024 → 2025). Vida = 250 000 × nivel × jugadores; el daño es la suma de puntuaciones. Si el jefe muere, cada carta de premio vale entre 50 y 300 de Beat y siempre lleva un número de carta válido (antes iba 0, que podía cerrar el juego).
     - Coste (MonsterInfo.slk): 100, 500 o 1000 de Beat por jugador según el nivel, cobrados al empezar; si a alguien no le alcanza no se empieza y el juego muestra quién es. La segunda carta cuesta 5 corazones salvo al 1.º.
     - Ataques del jefe: cada 40 notas de la sala con la vida por encima del 70 %, cada 25 entre el 70 y el 30 % y cada 15 por debajo. Ataca a un jugador al azar (a todos por debajo del 30 %) con el ataque de su tipo: bomba, notas, caos u oso polar. Esquivarlo con un WOW lo resuelve el juego; el servidor no quita puntos. La racha de WOW de la sala va en cada registro (cada 5, ataque combinado contra el jefe).
-- 114 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
+- Paquetes sueltos de la sala y el chat:
+  - Montar juntos o ir de la mano (2011 → 2012 y 2038 → 2039): se reenvían a toda la sala. El 2012 solo si los dos jugadores siguen en ella, porque si falta uno el juego se cierra.
+  - Texto de las emociones y felicitaciones (98 → 99): se escribe en el chat de la sala o del lobby, también al que lo envía.
+  - Jardín de flores (2034 → 2035 `00`): solo lo desbloquea. Sin respuesta, el jardín y su tienda dejaban de responder toda la sesión.
+- 115 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
 
 **Pendiente de confirmar con el juego instalado:**
 - Mensajero, parejas y juego en pareja entre dos jugadores reales: probado con un cliente real (entra al lobby con la lista, el diario de pareja y los bloqueados) y con clientes simulados, no con dos juegos a la vez. El significado del icono de cada amigo (se envía 0) y de la primera lista del 148 (se envía vacía) no se ha descifrado.

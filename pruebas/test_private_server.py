@@ -756,6 +756,35 @@ class RoomTests(LobbyTests):
         announced = await drain(alice)
         return alice, bob, joined, announced
 
+    async def test_ride_handgrip_garden_and_emote_text(self):
+        alice, bob, _, _ = await self.two_players_in_a_room()
+        # 2011 -> 2012 a toda la sala, solo si los dos estan en ella.
+        ride = struct.pack("<BII", 1, self.alice, self.bob)
+        await alice.send(2011, ride)
+        self.assertEqual(await alice.receive(), (2012, ride))
+        self.assertEqual(await bob.receive(), (2012, ride))
+        await alice.send(2011, struct.pack("<BII", 1, self.alice, 999))
+        await alice.send(2011, struct.pack("<BII", 1, self.bob, self.alice))  # sub 1 solo con la propia cuenta
+        self.assertEqual(await drain(alice), [])
+        # 2038 sub 2 -> 2039 a toda la sala.
+        grip = bytes.fromhex("020c00000000da5f520000")
+        await bob.send(2038, grip)
+        self.assertEqual(await alice.receive(), (2039, grip))
+        self.assertEqual(await bob.receive(), (2039, grip))
+        # 2034 -> 2035 00 solo a quien lo pide (libera el candado del jardin).
+        await alice.send(2034, struct.pack("<BI", 1, self.alice))
+        self.assertEqual(await drain(alice), [(2035, b"\x00")])
+        self.assertEqual(await drain(bob), [])
+        # 98 -> 99 (longitud | texto) a toda la sala, tambien al emisor.
+        text = b"Alicia saluda a Roberto"
+        await alice.send(98, bytes((0, len(text))) + text)
+        self.assertEqual(await alice.receive(), (99, bytes((len(text),)) + text))
+        self.assertEqual(await bob.receive(), (99, bytes((len(text),)) + text))
+        await alice.send(98, bytes((0, 50)) + text)  # longitud que no cuadra
+        self.assertEqual(await drain(alice), [])
+        alice.close()
+        bob.close()
+
     async def test_join_shows_everyone_to_everyone(self):
         alice, bob, joined, announced = await self.two_players_in_a_room()
         identifiers = [identifier for identifier, _ in joined]

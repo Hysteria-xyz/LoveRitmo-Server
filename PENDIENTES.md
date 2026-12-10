@@ -27,17 +27,10 @@ Estado a 10 de diciembre de 2026.
 
 ## 3. Paquetes que el juego manda y siguen sin respuesta
 
-Son los que aparecen como `unimplemented` en los registros de hoy, después de los últimos cambios.
+Ya no queda ninguno de los que salían como `unimplemented` en los registros. Los últimos (2024, 2011, 98, 2034 y 2038) se resolvieron el 10 de diciembre: ver [HECHO.md](HECHO.md).
 
-| Paquete | Qué es | Veces | Última vez |
-|---|---|---:|---|
-| 2024 `CS_REQ_MONSTERHUNT` | Evento de caza de monstruos | 25 | 14:01 |
-| 2011 `CS_REQ_VEHICLES` | Vehículos | 3 | 22:27 |
-| 98 `CS_DESC_EVENT` | Descripción de eventos | 1 | 21:53 |
-| 2034 `CS_REQ_FLOWERGARDEN` | Jardín de flores | 1 | 20:29 |
-| 2038 `CS_REQ_HANDGRIP` | Ir de la mano | 1 | 19:33 |
-
-El 225 `CS_REQ_ALLWOWCOMBO` ya está resuelto (10 de diciembre): ver [HECHO.md](HECHO.md).
+- [ ] **Jardín de flores** (2034): ahora solo se desbloquea, sin mostrar el jardín. Falta enviar los datos (nivel, piel y macetas) y las acciones de plantar y recoger.
+- [ ] Probar en el juego montar juntos o ir de la mano (2011 y 2038) y que las emociones salgan escritas en el chat de los demás (98).
 
 ## 4. Otras cosas del juego
 
