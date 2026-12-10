@@ -82,6 +82,12 @@ def ready():
     if not all((BASE / p).is_file() for p in paths): return False
     config = json.loads((BASE / "local_settings.json").read_text(encoding="utf-8"))
     validate_game(config["game_root"])
+    from servidor.juego import shop_catalog
+    if not shop_catalog.current():
+        # Catalogo de una version anterior: se rehace solo (es rapido, no toca la musica).
+        print("Actualizando catálogo de objetos...", flush=True)
+        shop_catalog.build(Path(config["game_root"]))
+        shop_catalog.catalog.cache_clear()
     music = json.loads((BASE / "data/music-catalog.json").read_text(encoding="utf-8"))
     if not (Path(music["media_root"]) / "Sound/BKG").is_dir():
         raise ValueError("Los recursos preparados se movieron. Conserva la carpeta del proyecto y la instalación en sus ubicaciones originales.")

@@ -37,6 +37,7 @@ ICON_BOY, ICON_GIRL, ICON_CLOSED, ICON_EMPTY = 0, 1, 2, 3
 # [puesto][bloque de 8, 0 en salas normales][estado]. El cliente solo cuenta como libres (por ejemplo
 # "Cantidad posible de invitacion", 0x00401441) los puestos con estado 2; sin el 88 eran 0.
 CS_REQ_SLOT, SC_BROADCAST_SLOT = 87, 88
+CS_REQ_MASTERPOWER = 175
 # Detalles de una sala de la lista (196 <I sala> -> 197, receptor 0x0052a03b): cabecera de 49 bytes,
 # registros de 24 bytes (puesto, genero, dueño, nivel, nombre) y la lista de espectadores.
 CS_REQ_VIEWROOM_DETAIL, SC_SEND_VIEWROOM_DETAIL = 196, 197
@@ -314,6 +315,20 @@ class Room:
             return True
         if identifier == 47:
             await self.deliver(self.seats.values(), [(48, encode_chat(body, seat.name, seat.slot))])
+            return True
+        if identifier == CS_REQ_MASTERPOWER:
+            # 175 <BBB selector, puesto, grupo>: 1 = nombrar master (0x00532b55); 2 = espectador (no hay).
+            # El cliente solo cambia de master con el 86 (0x005356f1); el 176 no hace nada.
+            if len(body) != 3 or seat.slot != self.master or body[0] != 1 or body[2] != 0:
+                return False
+            slot = body[1]
+            if slot not in self.seats or slot == self.master:
+                return False
+            self.master = slot
+            self.event("room_master_changed", room_id=self.id, account_id=self.master_seat().account)
+            await self.deliver(self.seats.values(), [self.master_packet()])
+            if self.on_change is not None:
+                await self.on_change(self)
             return True
         if identifier == CS_REQ_SLOT:
             if not self.set_slot(seat, body):

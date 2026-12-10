@@ -4,7 +4,7 @@ Formatos leidos de LoveRitmo.exe (9-dic-2026, analisis estatico). Ver SERVIDOR.m
 
 Propuesta: 272/1 [1][u32 destino][char20] -> el servidor reenvia 273/1 al destino (49 bytes), que abre
 la ventana aceptar/rechazar. Respuesta 272/2 [2][u8 respuesta][u32 solicitante][char20][u32 yo][char20]:
-la respuesta va invertida, 0 = acepta y 1 = rechaza. El servidor avisa a los dos con 273/2 (resultado
+1 = acepta y 2 = rechaza; 273/2 con resultado 1 lleva ademas el indice de la pareja (54 bytes). El servidor avisa a los dos con 273/2 (resultado
 1 si, 2 no, 6 error), y al aceptar envia tambien 273/0xc (pareja creada: el cliente pone el nombre de la
 pareja en el personaje) y 2008 con el nivel.
 
@@ -32,8 +32,14 @@ ANSWER_YES, ANSWER_NO, ANSWER_ERROR = 1, 2, 6
 
 NAME = 20
 MESSAGE = 250
-MAX_LEVEL = 15                 # 0x00471fe1: el objeto 0x163 solo sirve con nivel < 15
-EXP_PER_GAME = 10              # partida terminada en la misma sala que la pareja
+# Experiencia ACUMULADA para cada nivel de amor (newcoupleleveltable.slk del cliente; la barra del
+# diario muestra exp / siguiente). "Boda feliz" pide nivel 15.
+LEVEL_EXP = (0, 1575, 3675, 12075, 23625, 40950, 75950, 140950, 270950, 510950, 744000, 1254950,
+             1998950, 3253900, 5252850, 8506750, 13759600, 22266350, 36025950, 58292300)
+MAX_LEVEL = len(LEVEL_EXP)
+# Por cancion terminada juntos en la misma sala: base + 5 x la experiencia de canción de los dos.
+EXP_PER_GAME = 100
+EXP_SONG_FACTOR = 5
 PROPOSAL_TTL_S = 120
 
 DESTINY_QUESTIONS = 30         # [0xb6bf24]
@@ -42,9 +48,43 @@ INFO_SIZE = 493
 MODIFY_SIZE = 288
 
 
+# Inventario de pareja (273/7, receptor 0x005ede21): [7][1][n] + n registros de 29 bytes y
+# siempre un [7][1][0] final. Con la lista vacia el cliente cree que no hay pareja (diario vacio y la
+# tienda no deja comprar bodas). Al formarse la pareja se dan los basicos: joya, pose, fondo y skin
+# (SN 1..4 de newcoupleiteminfotable), permanentes.
+BASIC_ITEMS = (1, 2, 3, 4)
+INVENTORY_ITEM = struct.Struct("<IIQBBIH5B")   # uid, sn, caducidad, estado, duracion, cantidad, fecha
+
+
+DEFAULT_DECO = (2, 3, 4, 1)                    # pose, fondo, skin y joya basicos (orden de 273/5)
+POSE_SNS = {2, 22, 23, 31, 44, 47, 48, 53, 77}  # SN de NewCouplePosTable.slk
+
+
+def encode_inventory(has_couple):
+    packets = []
+    if has_couple:
+        records = b"".join(INVENTORY_ITEM.pack(sn, sn, 0, 2, 4, 1, 0, 0, 0, 0, 0, 0) for sn in BASIC_ITEMS)
+        packets.append(bytes((SEL_INVENTORY, 1, len(BASIC_ITEMS))) + records)
+    packets.append(bytes((SEL_INVENTORY, 1, 0)))
+    return packets
+
+
+def encode_answer(requester, requester_name, target, target_name, result, couple_index=0):
+    """273/2 (receptor 0x005d974c): con resultado 1 lleva un u32 mas (indice de la pareja) tras el
+    resultado, 54 bytes; con 2 o 6 son 50 bytes."""
+    head = struct.pack("<BB", SEL_ANSWER, result)
+    if result == ANSWER_YES:
+        head += struct.pack("<I", couple_index)
+    return head + struct.pack("<I", requester) + name_field(requester_name) + struct.pack("<I", target) + name_field(target_name)
+
+
 def exp_needed(level):
-    """Experiencia para pasar de level a level + 1."""
-    return 50 * level
+    """Experiencia acumulada para llegar a level + 1."""
+    return LEVEL_EXP[min(level, MAX_LEVEL - 1)]
+
+
+def level_for(exp):
+    return max(level for level in range(1, MAX_LEVEL + 1) if LEVEL_EXP[level - 1] <= exp)
 
 
 def name_field(name):
@@ -135,12 +175,8 @@ class CoupleStore:
         couple = self.couple_of(account)
         if couple is None:
             return None
-        level, exp = couple["level"], couple["exp"] + amount
-        while level < MAX_LEVEL and exp >= exp_needed(level):
-            exp -= exp_needed(level)
-            level += 1
-        if level >= MAX_LEVEL:
-            exp = 0
+        exp = min(LEVEL_EXP[-1], couple["exp"] + amount)
+        level = max(couple["level"], level_for(exp))
         with self.connection:
             self.connection.execute("UPDATE couples SET level = ?, exp = ? WHERE idx = ?", (level, exp, couple["idx"]))
         return couple["level"], level, exp
@@ -179,10 +215,11 @@ def decode_propose(body):
 
 
 def decode_answer(body):
-    """272/2 -> (acepta, solicitante, quien responde)."""
-    if len(body) != 50 or body[0] != SEL_ANSWER or body[1] > 1:
+    """272/2 -> (acepta, solicitante, quien responde). 1 = acepta, 2 = rechaza (0x005f7b93:
+    sete al; inc eax)."""
+    if len(body) != 50 or body[0] != SEL_ANSWER or body[1] not in (1, 2):
         return None
-    return body[1] == 0, struct.unpack_from("<I", body, 2)[0], struct.unpack_from("<I", body, 26)[0]
+    return body[1] == 1, struct.unpack_from("<I", body, 2)[0], struct.unpack_from("<I", body, 26)[0]
 
 
 def encode_pair(selector, first, first_name, second, second_name, result=None):
@@ -201,9 +238,11 @@ def encode_exp(old_level, new_level, exp):
 def encode_member(account, name, appearance):
     from servidor.juego.avatar_inventory import avatar_body
     head, face, top, bottom, shoes = appearance
-    # Mismo orden que 554: indice de cuerpo, ranura 1 (cara), ranura 0 (cabeza), 2, 3, 4 y conjunto completo.
-    return (struct.pack("<I", account) + name_field(name) + b"\0"
-            + struct.pack("<7I", avatar_body(appearance)[1], face, head, top, bottom, shoes, 0xFFFFFFFF)
+    gender, form = avatar_body(appearance)
+    # Mismo orden que 554: genero (sin el la chica sale sin cara), indice de cuerpo, ranura 1 (cara),
+    # ranura 0 (cabeza), 2, 3, 4 y conjunto completo.
+    return (struct.pack("<I", account) + name_field(name) + bytes((gender,))
+            + struct.pack("<7I", form, face, head, top, bottom, shoes, 0xFFFFFFFF)
             + struct.pack("<I", 0) + b"\x01\x00")
 
 
@@ -212,13 +251,20 @@ def encode_info(couple, members):
     body = bytearray(375)
     body[0:2] = bytes((SEL_INFO, 1))
     struct.pack_into("<I", body, 2, couple["idx"])
-    deco = couple["deco"].ljust(16, b"\0")
-    body[6:22] = deco[:16]
+    # Las cuatro decoraciones elegidas: pose, fondo, skin y joya. El cliente busca cada una en el
+    # inventario de pareja; con 0 no la encuentra y se cierra (0x0063db85). Por defecto, las basicas.
+    chosen = [sn or default for sn, default in zip(struct.unpack("<4I", couple["deco"].ljust(16, b"\0")[:16]), DEFAULT_DECO)]
+    if chosen[0] not in POSE_SNS:
+        # La pose se busca en NewCouplePosTable sin comprobar (0x008301a1): otra cierra a los dos.
+        chosen[0] = DEFAULT_DECO[0]
+    struct.pack_into("<4I", body, 6, *chosen)
     struct.pack_into("<I", body, 22, couple["title"])
     body[34] = couple["level"]
     struct.pack_into("<I", body, 35, couple["exp"])
     body[40] = couple["title_flag"]
-    struct.pack_into("<I", body, 61, int(couple["created"]))
+    # Offset 61: nivel del arbol del amor (wedding_loveTree_level, 0x0042dc80 sin comprobar). Una
+    # fecha ahi cerraba el juego al abrir la info de pareja; la fecha de inicio va en 85/89/93.
+    struct.pack_into("<I", body, 61, 0)
     start = datetime.date.fromtimestamp(couple["created"])
     struct.pack_into("<3I", body, 85, start.year, start.month, start.day)
     body[125:125 + MESSAGE] = couple["message"][:MESSAGE - 1].ljust(MESSAGE, b"\0")

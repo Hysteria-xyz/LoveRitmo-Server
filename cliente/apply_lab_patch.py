@@ -14,6 +14,15 @@ ORIGINAL_SHA256 = "c9d6f39b0cd6d41cafea6f6cac479cdd3bc38b706c915c68a2adfa165e788
 VSYNC_ADDRESS = 0x0096bd8a
 VSYNC_BEFORE = bytes.fromhex("c7464400000080")   # mov dword [esi+0x44], D3DPRESENT_INTERVAL_IMMEDIATE
 VSYNC_AFTER = bytes.fromhex("c7464401000000")    # mov dword [esi+0x44], D3DPRESENT_INTERVAL_ONE
+# Arreglos de fallos del propio cliente: (direccion, bytes originales, bytes nuevos, motivo).
+CLIENT_FIXES = (
+    # CUIPopupContent_NewCouple_Request (0x0062ac2e) no marca el popup como activo (+0x0c): el gestor
+    # de popups (0x0061a00a) lo borra en el siguiente frame y quien recibe la propuesta de pareja no
+    # ve nada. Se salta a un hueco de relleno (0xcc) que pone la vtable y +0x0c = 1, como los demas.
+    (0x0062ac77, "c7037421b000", "e9b43a390090", "Saltar al arreglo del popup de propuesta de pareja"),
+    (0x009be730, "cccccccccccccccccccccccccccccc", "c7037421b000c6430c01e93ec5c6ff",
+     "mov [ebx], vtable; mov byte [ebx+0x0c], 1; jmp 0x0062ac7d (popup de propuesta de pareja activo)"),
+)
 
 
 def patch(original, destination, resolution=None, server_ip="127.0.0.1", fps=None):
@@ -36,6 +45,13 @@ def patch(original, destination, resolution=None, server_ip="127.0.0.1", fps=Non
         raise ValueError("Login-mode constructor instructions do not match")
     output[offset:offset + len(expected)] = replacement
     changes = [{"address": hex(address), "file_offset": offset, "before": expected.hex(), "after": replacement.hex(), "meaning": "Set NetComponent_LoginDirect mode field at this+0x34 to existing laboratory mode 4"}]
+    for fix_address, before, after, meaning in CLIENT_FIXES:
+        before, after = bytes.fromhex(before), bytes.fromhex(after)
+        fix_offset = image.get_offset_from_rva(fix_address - image.OPTIONAL_HEADER.ImageBase)
+        if data[fix_offset:fix_offset + len(before)] != before:
+            raise ValueError("Client fix bytes do not match at " + hex(fix_address))
+        output[fix_offset:fix_offset + len(after)] = after
+        changes.append({"address": hex(fix_address), "file_offset": fix_offset, "before": before.hex(), "after": after.hex(), "meaning": meaning})
     for server in ("216.177.209.145", "216.177.209.20", "211.54.74.42"):
         pattern = server.encode("utf-16le") + b"\0\0"
         if data.count(pattern) != 1:

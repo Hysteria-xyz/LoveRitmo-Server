@@ -4,6 +4,7 @@ Emisor 005e9730; receptor 005e996c. Cada tabla tiene su propio espacio de SN.
 from datetime import datetime
 import json
 from pathlib import Path
+import re
 import struct
 import time
 from servidor.juego.shop_catalog import catalog, key
@@ -31,6 +32,34 @@ def owned_items(store,kind,account=1,now=None):
     now=int(time.time() if now is None else now)
     return store.connection.execute('SELECT uid,item_sn,expires,duration,quantity FROM character_shop_items WHERE account=? AND item_type=? AND (expires=0 OR expires>?) ORDER BY uid',(account,kind,now)).fetchall()
 
+# Objetos generales "Corazon xN": van al inventario y suman al usarlos (184, 0x0046f4ed). El cliente
+# no tiene la cantidad en ninguna tabla; sale del nombre del objeto.
+HEART_PACKS = {34: 10, 35: 50, 36: 100, 68: 62, 69: 130, 130: 1000}
+CS_REQ_USEITEM, SC_SEND_USEITEM, SC_ITEM_DELETE = 184, 185, 128
+
+
+def use_item(store, body, account=1, now=None):
+    """184 <I sn>: gasta el objeto mas antiguo de ese SN. Devuelve (paquetes, detalle)."""
+    now = int(time.time() if now is None else now)
+    if len(body) != 4:
+        return [], dict(result='solicitud_invalida')
+    sn = struct.unpack('<I', body)[0]
+    hearts = HEART_PACKS.get(sn)
+    failed = [(SC_SEND_USEITEM, struct.pack('<IB', sn, 0))]
+    if hearts is None:
+        return failed, dict(item_sn=sn, result='uso_pendiente')
+    connection = store.connection
+    with connection:
+        row = connection.execute('SELECT uid FROM character_shop_items WHERE account=? AND item_type=8 AND item_sn=? AND (expires=0 OR expires>?) ORDER BY uid LIMIT 1',
+                                 (account, sn, now)).fetchone()
+        if row is None:
+            return failed, dict(item_sn=sn, result='sin_objeto')
+        connection.execute('DELETE FROM character_shop_items WHERE uid=? AND account=?', (row[0], account))
+        connection.execute('INSERT OR IGNORE INTO character_settings(account) VALUES (?)', (account,))
+        connection.execute('UPDATE character_settings SET hearts=MIN(2147483647,hearts+?) WHERE account=?', (hearts, account))
+    return ([(SC_SEND_USEITEM, struct.pack('<IB', sn, 1)), (SC_ITEM_DELETE, struct.pack('<BBBI', 1, 1, 8, row[0])),
+             (136, store.economic(account))], dict(item_sn=sn, uid=row[0], hearts=hearts, result='usado'))
+
 def buy(store,prices,body,account=1,now=None):
     now=int(time.time() if now is None else now)
     try:request=parse_request(body)
@@ -56,7 +85,7 @@ def buy(store,prices,body,account=1,now=None):
         return fail('cuerpo_o_genero_incompatible')
     if kind in (1,7,9) and entry['avatar_class'].startswith('Form_'):
         if form is None or entry['avatar_class']!=form:return fail('cuerpo_o_genero_incompatible')
-    if kind==8 and entry['server_sn']!=sn:return fail('efecto_de_paquete_pendiente')
+    if kind==8 and entry['server_sn']!=sn and sn not in HEART_PACKS:return fail('efecto_de_paquete_pendiente')
     if store.level(account)<entry.get('minimum_level',0):return fail('nivel_insuficiente')
     days={1:1,2:7,3:30,4:0}[duration]
     expires=now+days*86400 if days and entry['dates']!='NoneDateType' else 0
@@ -75,7 +104,7 @@ def buy(store,prices,body,account=1,now=None):
         uid=connection.execute('SELECT MAX(COALESCE(MAX(uid),2999999)+1,3000000) FROM character_shop_items').fetchone()[0]
         connection.execute('INSERT INTO character_shop_items VALUES (?,?,?,?,?,?,?,?,?,?)',(uid,account,kind,sn,duration,expires,now,price,field,1))
     profile=store.profile(account)
-    balances=tuple(profile[k] for k in ('beat','cash','bonus_cash','points','hearts'))
+    balances=tuple(profile[k] for k in ('beat','cash','bonus_cash','hearts','points'))
     return encode_reply(OK,uid,sn,balances,kind=kind,duration=duration,expires=expires,purchased=now),dict(request,result='comprado',uid=uid,name=entry['name'],price=price,currency=field,avatar_class=entry['avatar_class'],expires=expires,balance=profile[field])
 
 def explain(detail):return json.dumps(detail,ensure_ascii=False,sort_keys=True)

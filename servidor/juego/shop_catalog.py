@@ -12,6 +12,10 @@ from servidor.comun.sylk import rows
 
 BASE = Path(__file__).resolve().parents[2]
 TABLES = {1: 'itemtable', 7: 'itemtable_acc', 8: 'generalitemtable', 9: 'itemtable_set'}
+# Sube cuando cambia como se genera el catalogo: el lanzador lo rehace solo (2: el lector SYLK
+# respeta la posicion de los registros F y ya no pierde filas, como el objeto 124 "Solicitar pareja").
+VERSION = 2
+VERSION_FILE = BASE/'data/shop-items.version'
 
 
 @lru_cache(maxsize=1)
@@ -21,6 +25,13 @@ def catalog():
 
 def key(kind, sn):
     return f'{kind}:{sn}'
+
+
+def current():
+    try:
+        return int(VERSION_FILE.read_text(encoding='ascii').strip()) == VERSION
+    except (OSError, ValueError):
+        return False
 
 
 def build(game):
@@ -60,6 +71,7 @@ def build(game):
             result[key(kind,sn)] = record
     (BASE/'data/shop-items.json').write_text(json.dumps(result,ensure_ascii=True,separators=(',',':')),encoding='utf-8')
     (BASE/'data/avatar-items.json').write_text(json.dumps(avatar,ensure_ascii=True,separators=(',',':')),encoding='utf-8')
+    VERSION_FILE.write_text(str(VERSION), encoding='ascii')
     report = {'client_sha256':hashlib.sha256((game/'LoveRitmo.exe').read_bytes()).hexdigest(),
               'tables_sha256':provenance,'counts':dict(Counter(str(v['kind']) for v in result.values())),
               'missing_names':[k for k,v in result.items() if not v['name'].strip()],

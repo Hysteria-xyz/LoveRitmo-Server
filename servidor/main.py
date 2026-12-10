@@ -38,6 +38,11 @@ from servidor.juego.avatar_inventory import change_composition, body_starter_ite
 from servidor.juego.lobby import Lobby
 from servidor.juego import lobby
 from servidor.juego import invites
+
+# Corazones (226 -> 227), datos de un jugador (237 -> 238) y anillos de la tienda (239 -> 240).
+CS_REQ_SENDHEART, SC_ANS_SENDHEART = 226, 227
+CS_REQ_USERINFO = 237
+CS_REQ_MAKECOUPLE, SC_ANS_MAKECOUPLE = 239, 240
 from servidor.juego import rooms
 from servidor.juego.rooms import JoinRefused, RoomRegistry, Seat
 from servidor.login.auth_protocol import ConnectionGuard, PacketRate, extract_credentials, extract_username, parse_direct_login, is_game_login, record_layout, LOGIN_PACKETS, GAME_LOGIN_PACKET
@@ -160,7 +165,9 @@ class LabServer:
             if partner not in present or account in done:
                 continue
             done.update((account, partner))
-            old, new, exp = self.couples.add_exp(account)
+            rewards = getattr(room.session, "rewards", {})
+            song_exp = sum(rewards.get(present[member].slot, (0, 0))[0] for member in (account, partner))
+            old, new, exp = self.couples.add_exp(account, couple.EXP_PER_GAME + couple.EXP_SONG_FACTOR * song_exp)
             self.event("couple_exp", room_id=room.id, level=new, exp=exp)
             packets = [(couple.SC_SEND_NEWCOUPLE, couple.encode_exp(old, new, exp))]
             if new != old:
@@ -191,13 +198,15 @@ class LabServer:
             accepted, requester, _ = couple.decode_answer(body)
             created = c.answer(account, requester, accepted)
             result = couple.ANSWER_ERROR if created is False else (couple.ANSWER_YES if created else couple.ANSWER_NO)
-            event("couple_answer", result=result, requester=requester)
-            reply = couple.encode_pair(couple.SEL_ANSWER, requester, names(requester), account, names(account), result)
+            event("couple_answer", result=result, requester=requester, raw=body[1])
+            reply = couple.encode_answer(requester, names(requester), account, names(account), result, created["idx"] if created else 0)
             for member in (requester, account):
                 await self.push(member, couple.SC_SEND_NEWCOUPLE, reply)
                 if created:
                     await self.push(member, couple.SC_SEND_NEWCOUPLE, couple.encode_created(couple.SEL_CREATED, created))
                     await self.push(member, couple.SC_ANS_COUPLELEVELINFO, bytes((created["level"],)))
+                    for packet in couple.encode_inventory(True):
+                        await self.push(member, couple.SC_SEND_NEWCOUPLE, packet)
         elif body[0] == couple.SEL_INFO and len(body) == 21:
             target = self.characters.account_by_name(body[1:21])
             info = c.couple_of(target) if target is not None else None
@@ -209,7 +218,8 @@ class LabServer:
         elif body[0] == couple.SEL_MODIFY and len(body) == couple.MODIFY_SIZE:
             await send(couple.SC_SEND_NEWCOUPLE, bytes((couple.SEL_MODIFY, int(c.modify(account, body)))))
         elif body[0] == couple.SEL_INVENTORY and len(body) == 1:
-            await send(couple.SC_SEND_NEWCOUPLE, bytes((couple.SEL_INVENTORY, 1, 0)))
+            for packet in couple.encode_inventory(c.couple_of(account) is not None):
+                await send(couple.SC_SEND_NEWCOUPLE, packet)
         elif body[0] in (couple.SEL_BREAKUP, couple.SEL_BREAKUP_NOW) and len(body) == 1:
             broken = c.break_up(account)
             event("couple_breakup", ok=broken is not None)
@@ -258,6 +268,21 @@ class LabServer:
             return True
         except (ConnectionError, RuntimeError, OSError, asyncio.TimeoutError):
             return False
+
+    async def send_hearts(self, account, send, room, target, count):
+        """226 -> 227 <BI20sI20sI>: 1 enviado / recibido, 2 fallo, 3 efecto en la sala (0x00466da3)."""
+        def answer(result):
+            return SC_ANS_SENDHEART, struct.pack("<BI20sI20sI", result, account, self.player_name(account), target,
+                                                 self.player_name(target), count)
+        if not 1 <= count <= 999 or not self.is_online(target) or not self.characters.transfer_hearts(account, target, count):
+            await send(*answer(2))
+            return
+        self.event("hearts_sent", account_id=account, target=target, count=count)
+        await send(*answer(1))
+        await send(136, self.characters.economic(account))
+        await self.push(target, *answer(1))
+        if room is not None and room.seat_of(target) is not None:
+            await room.deliver(room.seats.values(), [answer(3)])
 
     def player_name(self, account):
         creation = self.characters.get(account)
@@ -634,6 +659,26 @@ class LabServer:
                     # Comunidad > Canal: lista entera cada vez (el cliente la vuelve a pedir cada 3 s).
                     for payload in lobby.encode_channel_users(self.players()):
                         await send(lobby.SC_USERLIST_ANSWER, payload)
+                elif identifier == CS_REQ_SENDHEART and logged_in and len(body) == 8:
+                    await self.send_hearts(account, send, room, *struct.unpack("<II", body))
+                elif identifier == CS_REQ_USERINFO and logged_in and len(body) == 21:
+                    # 237 [char20 nombre][u8 para que]: la tienda de anillos (1) comprueba a quien se manda.
+                    # 238 [para que][char20][1 existe][genero 1 chico / 2 chica] o [..][0]; sin respuesta
+                    # la compra se queda colgada.
+                    target = self.characters.account_by_name(body[:20])
+                    reply = bytes((body[20],)) + body[:20]
+                    if target is None or target == account:
+                        await send(CS_REQ_USERINFO + 1, reply + b"\0")
+                        if body[20] == 1:
+                            await send(SC_ANS_MAKECOUPLE, struct.pack("<IB", 0, 2))
+                    else:
+                        await send(CS_REQ_USERINFO + 1, reply + b"\x01" + (bytes((self.account_gender(target) + 1,)) if body[20] == 1 else b""))
+                elif identifier == CS_REQ_MAKECOUPLE and logged_in:
+                    # 239: compra de un anillo para otro jugador. Aun no se entregan los anillos: se
+                    # contesta 240 con 20 (no se puede comprar ahora) para no colgar la compra.
+                    sn = struct.unpack_from("<I", body, 1)[0] if len(body) >= 5 else 0
+                    event("ring_purchase_refused", item_sn=sn)
+                    await send(SC_ANS_MAKECOUPLE, struct.pack("<IB", sn, 20))
                 elif identifier == rooms.CS_REQ_VIEWROOM_DETAIL and logged_in and len(body) == 4:
                     # Al elegir una sala en la lista del lobby; sin respuesta el panel no sale.
                     target = self.rooms.get(struct.unpack("<I", body)[0])
@@ -831,7 +876,7 @@ class LabServer:
                     await room.deliver(room.seats.values(), [(2010, bytes(body))])
                 elif identifier == 47 and room is not None and logged_in and not self.lobby.allow_chat(account):
                     event("chat_rejected", detail="antispam", in_room=True)
-                elif room is not None and logged_in and (identifier in (186, 111, 134, 179, 38, 68, 42, 70, 45, 49, 201, 159, 40, 89, 47, 72, 74, 80, 84, 56, 36, rooms.CS_REQ_SLOT) or (identifier == 749 and len(body) == 3 and body[0] == 2)):
+                elif room is not None and logged_in and (identifier in (186, 111, 134, 179, 38, 68, 42, 70, 45, 49, 201, 159, 40, 89, 47, 72, 74, 80, 84, 56, 36, rooms.CS_REQ_SLOT, rooms.CS_REQ_MASTERPOWER) or (identifier == 749 and len(body) == 3 and body[0] == 2)):
                     room_session = room.session
                     try:
                         handled = await room.handle(seat, identifier, body)
@@ -946,6 +991,11 @@ class LabServer:
                             await send(17, bytes((len(starters),)) + b''.join(starters))
                             event('body_starter_clothing_sent', count=len(starters), avatar_class=detail.get('avatar_class'))
                     await send(shop.SC_ITEM_BUY, reply)
+                elif identifier == shop.CS_REQ_USEITEM and logged_in:
+                    packets, detail = shop.use_item(self.characters, body, account)
+                    event("item_use", **detail)
+                    for packet in packets:
+                        await send(*packet)
                 elif logged_in and lobby_reply(identifier, body) is not None:
                     await send(*lobby_reply(identifier, body))
                 elif logged_in and is_notice(identifier, body):

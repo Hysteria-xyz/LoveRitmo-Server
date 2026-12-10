@@ -189,11 +189,25 @@ class CharacterStore:
                                     (account, *(value[k] for k in ("experience", "cash", "bonus_cash", "beat", "points", "hearts"))))
 
     def economic(self, account=1):
-        # Receiver 0x005e52e9: model +9d, +a1, +95, +99, +d0.
+        # Receiver 0x005e52e9: model +9d, +a1, +95, +99, +d0. El cuarto u32 es el saldo de corazones
+        # (0x00468a55, "Mis corazones" 0x0061b94f): antes iban ahi los puntos y salia 0 corazones.
         if self.get(account) is None:
             return b"\0" * 20
         profile = self.profile(account)
-        return struct.pack("<5I", *(profile[k] for k in ("cash", "bonus_cash", "beat", "points", "hearts")))
+        return struct.pack("<5I", *(profile[k] for k in ("cash", "bonus_cash", "beat", "hearts", "points")))
+
+    def transfer_hearts(self, sender, target, count):
+        """Pasa corazones de un personaje a otro en una sola transaccion. False si no le alcanzan."""
+        if sender == target or count <= 0 or self.get(target) is None:
+            return False
+        with self.connection:
+            for account in (sender, target):
+                self.connection.execute("INSERT OR IGNORE INTO character_settings(account) VALUES (?)", (account,))
+            if not self.connection.execute("UPDATE character_settings SET hearts = hearts - ? WHERE account = ? AND hearts >= ?",
+                                           (count, sender, count)).rowcount:
+                return False
+            self.connection.execute("UPDATE character_settings SET hearts = MIN(2147483647, hearts + ?) WHERE account = ?", (count, target))
+        return True
 
     def level(self, account=1):
         row = self.connection.execute("SELECT level FROM character_levels WHERE account = ?", (account,)).fetchone()
