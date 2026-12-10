@@ -1,0 +1,127 @@
+# Lo que ya funciona
+
+Estado a 9 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENTES.md) y los detalles técnicos en [SERVIDOR.md](SERVIDOR.md).
+
+**Probado con el juego** quiere decir que se comprobó con el cliente real. Las 90 pruebas automáticas cubren todo lo de esta lista.
+
+## 1. Cuentas y login
+
+- **Cuentas propias** con contraseña guardada con scrypt y sal, nunca en claro ni en los registros. `Crear_Cuenta.bat` pide el género (chico o chica).
+- **Login server y game server separados**, con IP pública configurable (modo `local` o `public`).
+- **Login capturado del juego real.** El lanzador pide un ticket de un solo uso y lo escribe como ID. *Probado con el juego.*
+- **Mensajes de error del login.** El juego muestra el motivo: contraseña, usuario, cuenta o IP bloqueada, o versión. *Probado con el juego.*
+- **Cuenta Eñeños.** El servidor comprueba un pase firmado (Ed25519) y lo cambia por un ticket. Nunca contacta con el portero.
+- **Protecciones:**
+  - límites de conexiones y de paquetes por segundo;
+  - plazos para autenticarse;
+  - bloqueo tras intentos fallidos;
+  - una sola conexión por cuenta;
+  - nombres de personaje únicos;
+  - se desconecta a quien deja de leer paquetes.
+- **Herramientas de administración:** suspender cuentas e IPs, dar oro o cash (`dar`) y cambiar el género (`genero`).
+
+## 2. Lanzador y cliente
+
+- **Parche del cliente** para conectarse al servidor (`--server-ip`).
+- **Alerta de XIGNCODE.** Se pulsa OK automáticamente.
+- **Resoluciones:**
+  - 16:9 de 1280×720 a 4K, además de 1366×768;
+  - 16:10 y 21:9;
+  - el lanzador solo ofrece las que caben en la pantalla.
+- **FPS** sin límite o sincronizados con el monitor.
+- **Pantalla panorámica centrada.** Funciona en:
+  - la barra de notas, la onda azul y la cuenta atrás;
+  - la pantalla de resultados;
+  - el texto de la tele;
+  - la pantalla de crear personaje.
+
+  *Probado con el juego.*
+- **Ventana correcta al arrancar:** ya no toma la de "Please Wait...".
+- **Arreglo de la ventana de propuesta de pareja.** El propio juego la borraba nada más crearla.
+- **Catálogo de la tienda** reconstruido desde las tablas del juego. Ahora salen 1.176 objetos que antes se perdían, entre ellos «Solicitar pareja». Se rehace solo al cambiar de versión.
+
+## 3. Lobby
+
+- **Un canal (Libre 1)** con su ocupación real. Se pueden configurar más.
+- **Chat del lobby** entre todos los jugadores, con antispam: más de 5 mensajes en 5 s silencian durante 30 s. *Probado con el juego.*
+- **Lista de salas** (91 → 95/96, con cambios y cierres en directo). *Probado con el juego.*
+- **Detalles de sala** al elegir una de la lista (196 → 197): quién está, canción, BPM y cuenta atrás. *Probado con el juego.*
+- **Comunidad > Canal** (171 → 172): todos los conectados, con su sala o el lobby. *Probado con el juego.*
+- **Ficha de otro jugador** por nombre (553 → 554). Sale bien con chicas y con cualquier número de cuenta.
+- **Respuestas del lobby:**
+  - ping (749 → 750);
+  - asistencia, colección y tutoriales;
+  - lista de Fam (470/15);
+  - avisos que no necesitan respuesta.
+- **Personajes:**
+  - crear personaje con el género de la cuenta;
+  - solo ropa básica de un mismo cuerpo;
+  - nombre válido.
+
+  *Probado con el juego.*
+
+## 4. Salas multijugador
+
+- **Crear sala, entrar y salir** (27 → 29, 35), con dueño y traspaso cuando el dueño sale. *Probado con el juego.*
+- **Hasta 6 jugadores** por sala.
+- **Puestos abiertos y cerrados:** del 1 al 6 abiertos, el 7 y el 8 cerrados. El dueño puede abrir y cerrar los vacíos (87/88). *Probado con el juego.*
+- **Nombrar master** desde el menú del jugador (175 → 86). *Probado con el juego.*
+- **Invitar a sala:**
+  - lista de quién está en el lobby (131 → 132);
+  - invitación, aceptar o rechazar (544–549);
+  - el invitado entra solo.
+
+  *Probado con el juego.*
+- **Chat de sala** con el bocadillo sobre quien escribe y antispam. *Probado con el juego.*
+- **Vestidor** (2009 → 2010). Sin él, la sala se quedaba bloqueada. *Probado con el juego.*
+- **Chicas y chicos** con su cuerpo y su cara en la sala, la ficha y el inventario. *Probado con el juego.*
+- **Partidas:**
+  - canción e inicio solo del dueño;
+  - puntuaciones visibles para todos;
+  - modos por equipos, y quien entra va al equipo con menos gente;
+  - no se puede cambiar de canción mientras alguien sigue tocando;
+  - los resultados esperan a quien sigue jugando;
+  - una partida abandonada no bloquea la sala.
+- **Experiencia y Beat por canción**, guardados en el personaje y con subida de nivel. *Probado con el juego.*
+
+## 5. Tienda e inventario
+
+- **Comprar objetos** (104 → 105) con cash, bonus, Beat, corazones o puntos, y los saldos correctos.
+- **Inventarios grandes:** con 249 objetos o más ya se puede entrar.
+- **Ponerse ropa y guardar conjuntos** (109, 228).
+- **Corazones:**
+  - saldo visible;
+  - enviar corazones a otro jugador con el efecto en la sala (226 → 227);
+  - paquetes de corazones que se usan desde el inventario (184).
+
+  *Enviar: probado con el juego.*
+- **Anillos:** se comprueba a quién se manda (237 → 238). La compra responde «no disponible» en vez de colgarse.
+
+## 6. Mensajero
+
+- **Lista de amigos** con grupos: Bloqueados, Enviadas, Solicitudes, Amigos y hasta 18 propios.
+- **Solicitudes, aceptar y borrar amigos**, y bloquear y desbloquear.
+- **Susurros y mensajes instantáneos**, con antispam.
+- **Perfil del diario:** descripción, cumpleaños y objetos propios.
+
+## 7. Parejas
+
+- **Proponer pareja** con el objeto «Solicitar pareja», aceptar o rechazar, y felicitación a los dos. *Probado con el juego.*
+- **Inventario de pareja** con joya, pose, fondo y skin básicos.
+- **Diario de pareja**: días de enamorados, nivel de amor, decoraciones y mensaje, sin cierres del juego. *Probado con el juego.*
+- **Nivel de amor** con la tabla del propio juego, que sube jugando juntos en la misma sala.
+- **Juego en pareja** (147 → 148) durante la partida.
+- **Ruptura de pareja.**
+- **Colgante del destino:** cuestionario de 30 preguntas, guardar y leer (269–271).
+
+## 8. Amigo secreto
+
+- Pareja asignada al azar entre personajes sin pareja (292/293).
+- Medidor con puntos por partida jugada en la misma sala, y premio. Ahora se paga en oro.
+
+## 9. Repositorio
+
+- **Carpetas ordenadas:** `servidor/`, `cliente/`, `herramientas/` y `pruebas/`.
+- **Manifiesto de versión y auditoría:** el paquete no incluye el juego, la música ni datos de jugadores.
+- **Comprobación en GitHub** sin conversión de finales de línea.
+- **90 pruebas automáticas** con varios clientes simulados a la vez.
