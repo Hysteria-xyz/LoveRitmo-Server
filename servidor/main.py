@@ -120,6 +120,7 @@ class LabServer:
         self.rings = RingStore(self.characters.connection)
         self.invites = invites.Invites()
         self.rooms.on_results = self.room_results
+        self.rooms.wallet = self
         self.layout = layout
         self.bkg_hosts = tuple(bkg_hosts)
         self.tutorial_ids = tuple(tutorial_ids)
@@ -129,6 +130,21 @@ class LabServer:
             raise ValueError("room_stage must be 'info' or 'full'")
         self.room_stage = room_stage
         self.room_theme = room_theme
+
+    def beat_of(self, account):
+        return self.characters.profile(account)["beat"] if self.characters.get(account) is not None else 0
+
+    def charge(self, account, beat=0, hearts=0):
+        """Cobra Beat y corazones de una vez (Derrota al monstruo). Devuelve el 136 o None si no alcanza."""
+        if self.characters.get(account) is None:
+            return None
+        profile = self.characters.profile(account)
+        if profile["beat"] < beat or profile["hearts"] < hearts:
+            return None
+        profile["beat"] -= beat
+        profile["hearts"] -= hearts
+        self.characters.update_profile(profile, account)
+        return 136, self.characters.economic(account)
 
     def add_beat(self, account, amount):
         """Suma oro (beat) al personaje y devuelve el paquete 136 con los saldos nuevos."""

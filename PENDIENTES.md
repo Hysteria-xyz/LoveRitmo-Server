@@ -15,7 +15,7 @@ Estado a 10 de diciembre de 2026.
 - [ ] **Modos de la primera tanda** (4, 13, 17, 18, 20, 21 y 22, y el arreglo de 2 y 7): ver que la puntuación sube durante la canción y llega a los resultados. En Batalla Fam, comprobar que pasa de ronda (el juego pide la siguiente canción y no sabemos con qué paquete).
 - [ ] **Segunda tanda de modos** (27, 25, 23, 14, 4, 5, 8 y 30): probarlos y ajustar las reglas propias (rival del torneo, estrellas, bomba, eliminación tras 10 Miss). En Fiesta de encuentros, ver cuándo enviaba el juego original las parejas (166).
 - [ ] **Tercera tanda de modos** (12, 16, 20, 21 y 30): probarlos y ajustar duración de duelos y peleas, vida del jefe y premios. En la escalera, comprobar el sentido de los carriles y si el resultado coincide con lo que dibuja el juego.
-- [ ] **Derrota al monstruo (30)**: ataques del jefe (bomba, notas, caos, congelar) y descontar el coste en Beat y corazones en el servidor.
+- [ ] **Derrota al monstruo (30)**: comprobar en el juego que los ataques se ven y se esquivan con WOW, y que el saldo de Beat y corazones no se descuenta dos veces (el juego también lo resta por su cuenta; el servidor manda el saldo final).
 - [ ] **Batalla Fam (22)**: entre rondas el juego pide los datos de la siguiente canción (157). Si no están en el catálogo del servidor, ese jugador se queda esperando: hay que tener todas las canciones del grupo.
 - [ ] **Tienda de pareja**: comprar una pose o un fondo en General → Pareja, ver que la ventana se cierra sin cierres del juego, que los dos lo tienen y ponerlo en el diario.
 

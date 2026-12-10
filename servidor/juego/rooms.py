@@ -16,7 +16,7 @@ from dataclasses import dataclass
 
 from servidor.comun.protocol import CREATE_ROOM_PASSWORD_SIZE, encode_room_info, encode_room_master, encode_room_player
 from servidor.juego.avatar_inventory import character_gender
-from servidor.juego.room_runtime import PAIR_FLUSH_S, encode_chat
+from servidor.juego.room_runtime import MONSTER_COST, PAIR_FLUSH_S, encode_chat
 
 CS_JOIN_ROOM = 27
 SC_JOIN_ROOM_RESULT = 29
@@ -117,6 +117,9 @@ class Room:
         self.on_results = None
         # Corrutina opcional on_change(room) cuando cambia lo que muestra la lista del lobby.
         self.on_change = None
+        # Monedero opcional del servidor: beat_of(cuenta) y charge(cuenta, beat, corazones) -> paquete
+        # 136 con los saldos nuevos, o None si no le alcanza. Sin el no se cobra nada.
+        self.wallet = None
         self.bot_task = asyncio.create_task(self._run_bots()) if session.bots else None
 
     # --- consulta -------------------------------------------------------------------------------
@@ -319,6 +322,16 @@ class Room:
         if identifier == 80 and not body:
             await self.finish_request(seat)
             return True
+        if (identifier == 42 and self.session.mode == 30 and self.wallet is not None and not self.session.started
+                and self.session.song_id is not None):
+            # Derrota al monstruo cuesta Beat a cada jugador (MonsterInfo.slk). Si a alguien no le alcanza,
+            # el 2025 sub 4 lo dice con sus nombres (BATTLETOURNAMENT_BEAT_ERROR) y no se empieza.
+            cost = MONSTER_COST[self.session.monster[1]]
+            poor = [slot for slot, human in sorted(self.session.humans.items()) if self.wallet.beat_of(human["account"]) < cost]
+            if poor:
+                await self.deliver(self.seats.values(), [(SC_ANS_MONSTERHUNT, bytes((4, len(poor), *poor)))])
+                await self.deliver([seat], [(43, b"\x02")])
+                return True
         if identifier == 47:
             await self.deliver(self.seats.values(), [(48, encode_chat(body, seat.name, seat.slot))])
             return True
@@ -389,7 +402,28 @@ class Room:
             self.finished.clear()
             self.activity.clear()
             self.cancel_finish_timer()
+            if self.session.started and self.session.mode == 30 and self.wallet is not None:
+                await self.charge_all(MONSTER_COST[self.session.monster[1]])
+        if self.session.heart_charges and self.wallet is not None:
+            charges, self.session.heart_charges = self.session.heart_charges, []
+            for slot, hearts in charges:
+                await self.charge(slot, 0, hearts)
         return True
+
+    async def charge(self, slot, beat, hearts):
+        human, target = self.session.humans.get(slot), self.seats.get(slot)
+        if human is None:
+            return
+        packet = self.wallet.charge(human["account"], beat, hearts)
+        if packet is None:
+            self.event("room_charge_failed", room_id=self.id, account_id=human["account"], beat=beat, hearts=hearts)
+        elif target is not None:
+            # Saldos absolutos: da igual si el cliente ya lo habia descontado por su cuenta.
+            await self.deliver([target], [packet])
+
+    async def charge_all(self, beat):
+        for slot in sorted(self.session.humans):
+            await self.charge(slot, beat, 0)
 
     async def _flush_pairs(self):
         while self.session.pending:
@@ -511,6 +545,7 @@ class Room:
 
 class RoomRegistry:
     on_results = None
+    wallet = None
 
     def __init__(self, event=None):
         self.rooms = {}
@@ -527,6 +562,7 @@ class RoomRegistry:
         room = Room(room_id, session, owner, self.event)
         room.on_results = self.on_results
         room.on_change = self.refresh
+        room.wallet = self.wallet
         self.rooms[room_id] = room
         return room
 
