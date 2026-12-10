@@ -166,6 +166,38 @@ class ConfigTests(unittest.TestCase):
                 server_config.validate({"mode": "public", "bind_address": "0.0.0.0", "public_address": "203.0.113.7", **bad})
 
 
+    def test_backup_options(self):
+        config = server_config.validate({})
+        self.assertEqual((config["backup_interval_s"], config["backup_keep"]), (3600, 48))
+        for bad in ({"backup_interval_s": 10}, {"backup_keep": 0}):
+            with self.assertRaises(ValueError):
+                server_config.validate(bad)
+
+
+class BackupTests(unittest.TestCase):
+    def test_backup_copies_the_live_database_and_keeps_the_newest(self):
+        import sqlite3
+        from servidor.comun import backups
+        with tempfile.TemporaryDirectory() as folder:
+            connection = sqlite3.connect(Path(folder) / "characters.sqlite")
+            connection.execute("CREATE TABLE t (v INTEGER)")
+            connection.execute("INSERT INTO t VALUES (7)")
+            connection.commit()
+            target = Path(folder) / "backups"
+            paths = [backups.backup(connection, target, "personajes", keep=2, now=1796900000 + 60 * i) for i in range(3)]
+            # Las copias del lanzador no se tocan al rotar.
+            (target / "launcher-cambio-perfil-1.sqlite").write_bytes(b"")
+            backups.backup(connection, target, "personajes", keep=2, now=1796900000 + 600)
+            names = sorted(p.name for p in target.iterdir())
+            self.assertEqual(len([n for n in names if n.startswith("servidor-personajes-")]), 2)
+            self.assertIn("launcher-cambio-perfil-1.sqlite", names)
+            self.assertFalse(paths[0].exists())
+            copy = sqlite3.connect(paths[2])
+            self.assertEqual(copy.execute("SELECT v FROM t").fetchone(), (7,))
+            copy.close()
+            connection.close()
+
+
 class ProtocolHelperTests(unittest.TestCase):
     def test_extract_credentials(self):
         self.assertEqual(extract_credentials(b"alice\0\0\0secret1\0\x05\0"), ("alice", "secret1"))
@@ -410,8 +442,8 @@ class LobbyTests(ServerTestCase):
         await drain(bob)
         for _ in range(12):
             await alice.send(536, name("Alicia") + b"" + name("Roberto") + bytes(4) + b"hi")
-        received = [identifier for identifier, _ in await drain(bob)]
-        answers = [body for identifier, body in await drain(alice) if identifier == 537]
+        received = [identifier for identifier, _ in await drain_until(bob, lambda p: [i for i, _ in p].count(538) >= 5)]
+        answers = [body for identifier, body in await drain_until(alice, lambda p: [i for i, _ in p].count(537) >= 12) if identifier == 537]
         self.assertEqual(received.count(538), 5)
         self.assertEqual(answers.count(b""), 7)
         alice.close()
@@ -663,6 +695,27 @@ async def drain(client, wait=0.3):
             packets.append(await asyncio.wait_for(read_packet(client.reader, client.codec), wait))
     except asyncio.TimeoutError:
         return packets
+
+
+async def drain_until(client, done, timeout=5.0):
+    """Lee hasta que done(paquetes) se cumple (o pasa timeout) y despues lo que llegue en 0,3 s.
+    drain solo deja de leer tras 0,3 s sin paquetes: con el PC cargado (juegos abiertos) el servidor
+    puede tardar mas y la prueba fallaba sin que nada estuviera mal."""
+    packets = []
+    deadline = time.monotonic() + timeout
+    while not done(packets) and time.monotonic() < deadline:
+        try:
+            packets.append(await asyncio.wait_for(read_packet(client.reader, client.codec), max(0.01, deadline - time.monotonic())))
+        except asyncio.TimeoutError:
+            break
+    return packets + await drain(client)
+
+
+async def wait_for_condition(condition, timeout=5.0):
+    deadline = time.monotonic() + timeout
+    while not condition() and time.monotonic() < deadline:
+        await asyncio.sleep(0.05)
+    return condition()
 
 
 class RoomTests(LobbyTests):
@@ -949,8 +1002,7 @@ class RoomTests(LobbyTests):
         await bob.send(42, b"")
         self.assertEqual([i for i, _ in await drain(bob)], [43, 44])
         bob.close()
-        await asyncio.sleep(0.3)
-        self.assertEqual(self.server.rooms.listing(), [])
+        self.assertTrue(await wait_for_condition(lambda: self.server.rooms.listing() == []))
         alice.close()
 
     async def test_join_refusals(self):

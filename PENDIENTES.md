@@ -84,11 +84,6 @@ El juego no las ha mandado en ninguna prueba. Se harán cuando se prueben esas p
 ## 6. Preparar la alfa
 
 - [ ] Probar la conexión desde otra PC: puertos, cortafuegos y `server.example.json`.
-- [ ] Copias de seguridad de la base de datos de jugadores.
 - [ ] Instrucciones para los testers: instalar, crear cuenta y conectar.
 - [ ] Icono del ejecutable (falta la imagen).
 - [ ] Guardar en el repositorio los scripts de prueba con Sandboxie para varios clientes.
-
-## 7. Pruebas automáticas
-
-- [ ] Algunas pruebas fallan a veces si los juegos están abiertos, por tiempos de espera: `test_master_leaves_and_ownership_moves` y `test_whisper_flood_is_muted`. Con los juegos cerrados pasan las 90.

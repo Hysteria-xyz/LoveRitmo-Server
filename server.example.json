@@ -28,5 +28,7 @@
   "enenos_portero_url": "",
   "canje_port": 16103,
   "ticket_ttl_s": 300,
-  "ticket_length": 10
+  "ticket_length": 10,
+  "backup_interval_s": 3600,
+  "backup_keep": 48
 }

@@ -5,6 +5,7 @@ import asyncio
 import json
 import os
 import secrets
+import sqlite3
 import struct
 import time
 import traceback
@@ -1259,6 +1260,27 @@ async def run(args):
     implementation = LabServer(args.registry, args.game_port, args.log, args.database, args.layout, bkg_hosts, TUTORIAL_CLEARED_IDS if args.tutorials == "skip" else (), music_catalog, room_stage=args.room_stage, room_theme=args.room_theme, tutorial_replay=args.tutorials == "replay", config=config, accounts=accounts)
     ports = {"both": (args.port, args.game_port), "login": (args.port,), "game": (args.game_port,)}[args.role]
     servers = []
+    from servidor.comun import backups
+    from servidor.comun.server_config import DEFAULTS as CONFIG_DEFAULTS
+    settings = config or CONFIG_DEFAULTS
+    backup_folder = Path(args.database).parent / "backups"
+    databases = [("personajes", implementation.characters.connection)] + ([("cuentas", accounts.connection)] if accounts is not None else [])
+
+    def make_backups(reason):
+        for name, connection in databases:
+            try:
+                path = backups.backup(connection, backup_folder, name, settings["backup_keep"])
+                implementation.event("backup", database=name, reason=reason, file=path.name)
+            except (sqlite3.Error, OSError, ValueError) as error:
+                implementation.event("backup_failed", database=name, reason=reason, detail=str(error))
+
+    async def periodic_backups():
+        while True:
+            await asyncio.sleep(settings["backup_interval_s"])
+            make_backups("periodica")
+
+    make_backups("arranque")
+    backup_task = asyncio.create_task(periodic_backups())
     try:
         if args.media_root and args.role != "login":
             bkg = BkgHttpServer(args.media_root, implementation.event)
@@ -1288,6 +1310,8 @@ async def run(args):
         for server in servers:
             server.close()
             await server.wait_closed()
+        backup_task.cancel()
+        make_backups("cierre")
         implementation.characters.close()
         implementation.tutorials.close()
         implementation.results.close()
