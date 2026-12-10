@@ -1218,7 +1218,7 @@ class RoomTests(LobbyTests):
             await alice.send(2034, b"".join(parts))
             return await drain(alice)
         opened = (await ask(struct.pack("<BI", 1, self.alice)))[0][1]
-        self.assertEqual(struct.unpack_from("<BBIBIIBB", opened), (1, 1, self.alice, 1, 0, 1, 0, 56))
+        self.assertEqual(struct.unpack_from("<BBIBIIBB", opened), (1, 1, self.alice, 1, 0, 1, garden.HELPS_PER_DAY, 56))
         self.assertEqual(len(opened), 17 + 56 * 60)
         self.give(self.alice, beat=100000)
         async def buy(sn):
@@ -1253,6 +1253,39 @@ class RoomTests(LobbyTests):
         self.assertEqual(await ask(struct.pack("<BI", 10, basic)), [(2035, bytes((1, 10)) + struct.pack("<I", basic))])
         self.assertEqual(await ask(bytes((8, 0)) + bytes(5)), [(2035, b"\x00")])  # ayudantes: sin hacer
         alice.close()
+
+    async def test_flower_garden_helpers(self):
+        # Roberto visita el jardin de Alicia y pide ayudar; Alicia acepta y al cosechar los dos ganan.
+        from servidor.juego import garden
+        alice = await self.enter("alice", "secret1", "Alicia")
+        bob = await self.enter("bob_2", "secret2", "Roberto")
+        self.give(self.alice, beat=100000)
+        pot, seed = (self.server.gardens.buy(self.alice, struct.pack("<BBIBBI", 2, 0x11, sn, 1, 0, 0))[1]["uid"] for sn in (6, 35))
+        for request in (struct.pack("<BI", 1, self.alice), struct.pack("<BBI", 2, 0, pot), struct.pack("<BBI", 4, 0, seed), bytes((6, 0))):
+            await alice.send(2034, request)
+            self.assertEqual((await alice.receive())[1][0], 1)
+        await bob.send(2034, struct.pack("<BI", 1, self.alice))
+        opened = (await bob.receive())[1]
+        self.assertEqual(opened[17 + 1], garden.GROWING)
+        await bob.send(2034, struct.pack("<BBIB", 8, 0, self.alice, 0))
+        self.assertEqual(await bob.receive(), (2035, struct.pack("<BBBI", 1, 8, 0, 0)))
+        await bob.receive()  # 136
+        name = lambda text: text.encode().ljust(20, b"\0")
+        self.assertEqual(await alice.receive(), (2035, struct.pack("<BBBIB20s", 1, 13, 0, self.bob, 1, name("Roberto"))))
+        await bob.send(2034, struct.pack("<BBIB", 8, 0, self.alice, 0))  # ya es ayudante
+        self.assertEqual(await drain(bob), [(2035, b"\x00")])
+        await alice.send(2034, bytes((9, 0, 0)))
+        self.assertEqual(await alice.receive(), (2035, bytes((1, 9, 0, 0))))
+        self.assertEqual(await bob.receive(), (2035, struct.pack("<BBBBIB20s", 1, 15, 0, 0, self.alice, 0, name("Alicia"))))
+        later = time.time() + 400
+        with mock.patch.object(garden, "clock", lambda: later):
+            await alice.send(2034, bytes((7, 0, 1)))
+            self.assertEqual([i for i, _ in await drain(alice)], [2035, 2035, 136])
+        self.assertEqual(await bob.receive(), (136, self.server.characters.economic(self.bob)))
+        self.assertEqual(self.server.characters.profile(self.bob)["beat"], 2)  # Reward_Helper_Gmoney de la semilla 35
+        self.assertEqual(self.server.gardens.garden(self.bob)["exp"], 2)
+        alice.close()
+        bob.close()
 
     async def test_ladder_of_destiny(self):
         # Escalera del destino (21): casillas al cargar, peldaños con WOW y resultado una vez por cliente.
@@ -2101,6 +2134,46 @@ class CreationAndShopTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             store.complete(b"\x01" + struct.pack("<I", 777777), 1)
         self.assertEqual(store.ids(1), (3,))
+
+
+class GardenStoreTests(unittest.TestCase):
+    def setUp(self):
+        from servidor.juego import garden
+        from servidor.juego.characters import CharacterStore
+        self.garden = garden
+        self.store = CharacterStore(":memory:")
+        for account, name in ((1, b"Alicia"), (2, b"Roberto")):
+            self.store.create(name.ljust(20, b"\0") + struct.pack("<5I", 1, 2, 3, 4, 5), account)
+        self.gardens = garden.GardenStore(self.store)
+        self.set(1, beat=100000)
+        self.pot, self.seed = (self.gardens.buy(1, struct.pack("<BBIBBI", 2, 0x11, sn, 1, 0, 0))[1]["uid"] for sn in (6, 35))
+        for request in (struct.pack("<BBI", 2, 0, self.pot), struct.pack("<BBI", 4, 0, self.seed), bytes((6, 0))):
+            self.assertEqual(self.gardens.request(1, request)[0][1][0], 1)
+
+    def set(self, account, **values):
+        profile = self.store.profile(account)
+        profile.update(values)
+        self.store.update_profile(profile, account)
+
+    def test_complete_now_costs_hearts(self):
+        self.gardens.request(1, struct.pack("<BI", 1, 1))
+        self.assertEqual(self.gardens.request(1, struct.pack("<BBIB", 8, 0, 2, 0)), [(2035, b"\xfb")])  # sin corazones
+        self.set(1, hearts=5)
+        reply = self.gardens.request(1, struct.pack("<BBIB", 8, 0, 2, 0))[0][1]
+        self.assertEqual(struct.unpack("<BBB4H4HI", reply)[:7] + struct.unpack("<BBB4H4HI", reply)[-1:], (1, 14, 0, 0, 0, 0, 0, 4))
+        self.assertEqual([i for i, _ in self.gardens.request(1, bytes((7, 0, 1)))], [2035, 2035, 136])
+
+    def test_helping_without_free_helps_costs_three_hearts(self):
+        self.gardens.request(2, struct.pack("<BI", 1, 1))
+        with mock.patch.object(self.garden, "HELPS_PER_DAY", 0):
+            self.assertEqual(self.gardens.request(2, struct.pack("<BBIB", 8, 0, 1, 0)), [(2035, bytes((0xFF, 0)))])
+            self.assertEqual(self.gardens.request(2, struct.pack("<BBIB", 8, 1, 1, 0)), [(2035, b"\xfb")])
+            self.set(2, hearts=4)
+            self.assertEqual(self.gardens.request(2, struct.pack("<BBIB", 8, 1, 1, 0))[0], (2035, struct.pack("<BBBI", 1, 8, 0, 1)))
+        self.assertEqual([target for target, *_ in self.gardens.pushes], [1])
+        # Rechazar al ayudante deja la maceta creciendo sin ayudante.
+        self.assertEqual(self.gardens.request(1, bytes((9, 1, 0))), [(2035, bytes((1, 9, 1, 0)))])
+        self.assertEqual(self.gardens.pots(1)[0]["helper"], 0)
 
 
 class CoupleStoreTests(unittest.TestCase):

@@ -25,6 +25,12 @@ BASIC_SKIN_UID = 0x7F000000   # + cuenta: fuera del rango de uids de la tienda (
 RELEASE = b"\x00"             # cualquier resultado distinto de 1, fc, fd, fb, ff: solo libera el candado
 IN_USE, FREE = 1, 2           # byte de estado del registro del 2033
 SELL_REFUND = 0.5             # venta: la mitad del precio en Beat (regla propia; lo de Cash no devuelve)
+# Ayudantes (reglas propias): ayudas gratis por dia; despues el juego ofrece pagar 3 corazones (0x0085308e).
+HELPS_PER_DAY = 3
+HELP_HEARTS = 3
+COMPLETE_HEARTS_PER_HOUR = 1  # "completar ya" en el jardin propio: 1 corazon por hora que falta (minimo 1)
+GROWING, ASKED, HELPED = 1, 2, 0   # byte 1 de la maceta: creciendo, ayuda pedida, ayudante aceptado
+HEART_SHORTAGE, ASK_HEARTS = b"\xfb", 0xFF
 
 _table = json.loads((Path(__file__).with_name("garden_table.json")).read_text(encoding="utf-8"))
 ITEMS = {int(sn): item for sn, item in _table["items"].items()}
@@ -60,12 +66,46 @@ class GardenStore:
                                     "pot_uid INTEGER NOT NULL, pot_sn INTEGER NOT NULL, seed_uid INTEGER NOT NULL DEFAULT 0, "
                                     "seed_sn INTEGER NOT NULL DEFAULT 0, grow_end REAL NOT NULL DEFAULT 0, spoil_end REAL NOT NULL DEFAULT 0, "
                                     "PRIMARY KEY (account, idx))")
+            for table, column, kind in (("gardens", "help_day", "TEXT NOT NULL DEFAULT ''"), ("gardens", "helps", "INTEGER NOT NULL DEFAULT 0"),
+                                        ("garden_pots", "helper", "INTEGER NOT NULL DEFAULT 0"),
+                                        ("garden_pots", "helper_state", "INTEGER NOT NULL DEFAULT 0")):
+                if column not in {row[1] for row in self.connection.execute(f"PRAGMA table_info({table})")}:
+                    self.connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+        # Ultimo jardin abierto en la sesion de cada cuenta: el 8 lleva el ultimo jardin VISITADO aunque
+        # se este en el propio (0x0085411f), asi que se distingue ayudar de "completar ya" con esto.
+        self.opened = {}
+        # Paquetes para otros jugadores conectados: (cuenta, id, cuerpo). Los envia main.py.
+        self.pushes = []
 
     # --- estado -----------------------------------------------------------------------------------
     def garden(self, account):
-        row = self.connection.execute("SELECT exp, skin_uid FROM gardens WHERE account = ?", (account,)).fetchone()
-        exp, skin_uid = row if row else (0, 0)
-        return {"exp": exp, "level": level_for(exp), "skin_uid": skin_uid or BASIC_SKIN_UID + account}
+        row = self.connection.execute("SELECT exp, skin_uid, help_day, helps FROM gardens WHERE account = ?", (account,)).fetchone()
+        exp, skin_uid, day, helps = row if row else (0, 0, "", 0)
+        left = HELPS_PER_DAY - (helps if day == self.today() else 0)
+        return {"exp": exp, "level": level_for(exp), "skin_uid": skin_uid or BASIC_SKIN_UID + account, "helps_left": max(0, left)}
+
+    @staticmethod
+    def today():
+        return datetime.fromtimestamp(clock()).strftime("%Y-%m-%d")
+
+    def use_help(self, account):
+        used = HELPS_PER_DAY - self.garden(account)["helps_left"] + 1
+        with self.connection:
+            self.connection.execute("INSERT INTO gardens (account, help_day, helps) VALUES (?, ?, ?) ON CONFLICT(account) DO UPDATE SET "
+                                    "help_day = excluded.help_day, helps = excluded.helps", (account, self.today(), used))
+
+    def spend_hearts(self, account, hearts):
+        profile = self.characters.profile(account)
+        if profile["hearts"] < hearts:
+            return False
+        profile["hearts"] -= hearts
+        self.characters.update_profile(profile, account)
+        return True
+
+    def helper_info(self, account):
+        """(nivel, nombre de 20 bytes) del personaje."""
+        creation = self.characters.get(account) or b""
+        return min(self.characters.level(account), 255), bytes(creation[:20]).ljust(20, b"\0")
 
     def items(self, account):
         """{uid: SN} del inventario del jardin, con la piel basica que todos tienen."""
@@ -76,9 +116,10 @@ class GardenStore:
         return owned
 
     def pots(self, account):
-        rows = self.connection.execute("SELECT idx, pot_uid, pot_sn, seed_uid, seed_sn, grow_end, spoil_end FROM garden_pots "
-                                       "WHERE account = ?", (account,))
-        return {row[0]: dict(zip(("pot_uid", "pot_sn", "seed_uid", "seed_sn", "grow_end", "spoil_end"), row[1:])) for row in rows}
+        rows = self.connection.execute("SELECT idx, pot_uid, pot_sn, seed_uid, seed_sn, grow_end, spoil_end, helper, helper_state "
+                                       "FROM garden_pots WHERE account = ?", (account,))
+        keys = ("pot_uid", "pot_sn", "seed_uid", "seed_sn", "grow_end", "spoil_end", "helper", "helper_state")
+        return {row[0]: dict(zip(keys, row[1:])) for row in rows}
 
     def in_use(self, account):
         used = {self.garden(account)["skin_uid"]}
@@ -106,9 +147,12 @@ class GardenStore:
         record[0] = index
         if pot:
             watered = bool(pot["seed_uid"] and pot["grow_end"])
-            record[1] = 1 if watered else 0
+            record[1] = (pot["helper_state"] if pot["helper"] else GROWING) if watered else 0
             record[2] = int(watered)
             struct.pack_into("<IIII", record, 3, pot["pot_sn"], pot["pot_uid"], pot["seed_sn"], pot["seed_uid"])
+            if watered and pot["helper"]:
+                level, name = self.helper_info(pot["helper"])
+                struct.pack_into("<IB20s", record, 19, pot["helper"], level, name)
             if watered:
                 struct.pack_into("<4H4H", record, 44, *split_time(pot["grow_end"] - now), *split_time(pot["spoil_end"] - now))
         return bytes(record)
@@ -118,7 +162,8 @@ class GardenStore:
         Siempre las 56: el cliente lee los huecos abiertos sin comprobar cuantos llegaron (0x006768c5)."""
         garden, pots, now = self.garden(owner), self.pots(owner), clock()
         skin = self.items(owner).get(garden["skin_uid"], BASIC_SKIN)
-        header = struct.pack("<BBIBIIBB", 1, 1, owner, min(garden["level"], 255), garden["exp"], skin, 0, POTS)
+        # d = GARDEN_HELPER_COUNT: aqui las ayudas que le quedan hoy al dueño (I).
+        header = struct.pack("<BBIBIIBB", 1, 1, owner, min(garden["level"], 255), garden["exp"], skin, garden["helps_left"], POTS)
         return header + b"".join(self.pot_record(i, pots.get(i), now) for i in range(POTS))
 
     def request(self, account, body):
@@ -126,6 +171,7 @@ class GardenStore:
         try:
             return self._request(account, body)
         except (ValueError, struct.error, KeyError):
+            self.pushes = []
             return [(SC_ANS_FLOWERGARDEN, RELEASE)]
 
     def _request(self, account, body):
@@ -134,7 +180,15 @@ class GardenStore:
             owner, = struct.unpack_from("<I", body, 1)
             if owner != account and self.characters.get(owner) is None:
                 return [(SC_ANS_FLOWERGARDEN, RELEASE)]
+            self.opened[account] = owner
             return [(SC_ANS_FLOWERGARDEN, self.open(owner))]
+        if sub == 8 and len(body) == 7:
+            flag, owner, index = struct.unpack_from("<BIB", body, 1)
+            if self.opened.get(account, account) == account:
+                return self.complete_now(account, index)
+            return self.help(account, owner, index, flag)
+        if sub == 9 and len(body) == 3:
+            return self.answer_helper(account, body[1], body[2])
         garden, pots, items = self.garden(account), self.pots(account), self.items(account)
         reply = lambda payload: [(SC_ANS_FLOWERGARDEN, bytes((1, sub)) + payload)]
         if sub in (2, 4) and len(body) == 6:
@@ -186,13 +240,80 @@ class GardenStore:
                 self.connection.execute("INSERT INTO gardens (account, skin_uid) VALUES (?, ?) ON CONFLICT(account) DO UPDATE SET "
                                         "skin_uid = excluded.skin_uid", (account, uid))
             return reply(body[1:5])
-        # 8 (ayudante / completar ya con corazones) y 9 (responder a un ayudante): sin sistema de ayudantes.
         return [(SC_ANS_FLOWERGARDEN, RELEASE)]
+
+    # --- ayudantes --------------------------------------------------------------------------------
+    def complete_now(self, account, index):
+        """8 en el jardin propio: terminar de crecer ya pagando corazones -> sub 14
+        u8 maceta | u16x4 crecer | u16x4 pudrir | u32 corazones (0x00851fdd)."""
+        pot, now = self.pots(account).get(index), clock()
+        if pot is None or not pot["grow_end"] or pot["grow_end"] <= now:
+            raise ValueError("no esta creciendo")
+        hearts = max(1, -(-int(pot["grow_end"] - now) // 3600)) * COMPLETE_HEARTS_PER_HOUR
+        if not self.spend_hearts(account, hearts):
+            return [(SC_ANS_FLOWERGARDEN, HEART_SHORTAGE)]
+        spoil_end = max(pot["spoil_end"], now + 60)
+        with self.connection:
+            self.connection.execute("UPDATE garden_pots SET grow_end = ?, spoil_end = ? WHERE account = ? AND idx = ?",
+                                    (now, spoil_end, account, index))
+        payload = struct.pack("<BB4H4HI", 14, index, *split_time(0), *split_time(spoil_end - now), self.characters.profile(account)["hearts"])
+        return [(SC_ANS_FLOWERGARDEN, b"\x01" + payload), self.balances(account)]
+
+    def help(self, account, owner, index, flag):
+        """8 en un jardin ajeno: pedir ser ayudante de una maceta que crece. Al ayudante sub 8 (u8 maceta,
+        u32 corazones); al dueño, si esta conectado, sub 13 (u8 maceta, u32 cuenta, u8 nivel, char[20])."""
+        pots, now = self.pots(owner), clock()
+        pot = pots.get(index)
+        if (owner == account or pot is None or not pot["grow_end"] or pot["grow_end"] <= now or pot["helper"]
+                or any(other["helper"] == account for other in pots.values())):
+            raise ValueError("no se puede ayudar en esa maceta")
+        if self.garden(account)["helps_left"] > 0:
+            self.use_help(account)
+        elif not flag:
+            # Sin ayudas: el cliente pregunta si usar 3 corazones y repite el 8 con flag 1.
+            return [(SC_ANS_FLOWERGARDEN, bytes((ASK_HEARTS, index)))]
+        elif not self.spend_hearts(account, HELP_HEARTS):
+            return [(SC_ANS_FLOWERGARDEN, HEART_SHORTAGE)]
+        with self.connection:
+            self.connection.execute("UPDATE garden_pots SET helper = ?, helper_state = ? WHERE account = ? AND idx = ?",
+                                    (account, ASKED, owner, index))
+        level, name = self.helper_info(account)
+        self.pushes.append((owner, SC_ANS_FLOWERGARDEN, struct.pack("<BBBIB20s", 1, 13, index, account, level, name)))
+        return [(SC_ANS_FLOWERGARDEN, struct.pack("<BBBI", 1, 8, index, self.characters.profile(account)["hearts"])), self.balances(account)]
+
+    def answer_helper(self, account, decision, index):
+        """9 del dueño: aceptar (0) o rechazar (1) al ayudante -> sub 9 al dueño y sub 15 al ayudante
+        (u8 decision, u8 maceta, u32 dueño, 1 byte, char[20] nombre del dueño)."""
+        pot = self.pots(account).get(index)
+        if decision not in (0, 1) or pot is None or not pot["helper"] or pot["helper_state"] != ASKED:
+            raise ValueError("no hay ayuda pendiente")
+        helper = pot["helper"]
+        with self.connection:
+            self.connection.execute("UPDATE garden_pots SET helper = ?, helper_state = ? WHERE account = ? AND idx = ?",
+                                    (helper if decision == 0 else 0, HELPED if decision == 0 else 0, account, index))
+        _, name = self.helper_info(account)
+        self.pushes.append((helper, SC_ANS_FLOWERGARDEN, struct.pack("<BBBBIB20s", 1, 15, decision, index, account, 0, name)))
+        return [(SC_ANS_FLOWERGARDEN, bytes((1, 9, decision, index)))]
+
+    def reward_helper(self, helper, seed, pot):
+        """Recompensa del ayudante aceptado al cosechar: columnas Reward_Helper_* de la semilla."""
+        if self.characters.get(helper) is None:
+            return
+        character_exp, garden_gain, beat = seed["helper_reward"]
+        profile = self.characters.profile(helper)
+        profile["experience"] = min(2147483647, profile["experience"] + character_exp)
+        profile["beat"] = min(2147483647, profile["beat"] + beat)
+        self.characters.update_profile(profile, helper)
+        exp = min(LEVEL_EXP[-1], self.garden(helper)["exp"] + garden_gain)
+        with self.connection:
+            self.connection.execute("INSERT INTO gardens (account, exp) VALUES (?, ?) ON CONFLICT(account) DO UPDATE SET exp = excluded.exp",
+                                    (helper, exp))
+        self.pushes.append((helper, *self.balances(helper)))
 
     def drop_seed(self, account, index, seed_uid):
         with self.connection:
-            self.connection.execute("UPDATE garden_pots SET seed_uid = 0, seed_sn = 0, grow_end = 0, spoil_end = 0 "
-                                    "WHERE account = ? AND idx = ?", (account, index))
+            self.connection.execute("UPDATE garden_pots SET seed_uid = 0, seed_sn = 0, grow_end = 0, spoil_end = 0, helper = 0, "
+                                    "helper_state = 0 WHERE account = ? AND idx = ?", (account, index))
             self.connection.execute("DELETE FROM character_shop_items WHERE uid = ? AND account = ? AND item_type = ?",
                                     (seed_uid, account, GARDEN_ITEM))
 
@@ -209,8 +330,11 @@ class GardenStore:
         profile = self.characters.profile(account)
         garden = self.garden(account)
         garden_exp = garden["exp"]
+        helped = pot["helper"] and pot["helper_state"] == HELPED
+        if harvested and helped:
+            self.reward_helper(pot["helper"], seed, pot)
         if harvested:
-            bonus = 1 + ITEMS[pot["pot_sn"]]["bonus"] / 100
+            bonus = 1 + (ITEMS[pot["pot_sn"]]["bonus"] + (ITEMS[pot["pot_sn"]]["helper_bonus"] if helped else 0)) / 100
             character_exp, garden_gain, beat = (int(value * bonus) for value in seed["reward"][:3])
             from servidor.juego.rewards import level_for_experience
             profile["experience"] = min(2147483647, profile["experience"] + character_exp)

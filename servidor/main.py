@@ -1099,6 +1099,10 @@ class LabServer:
                     # El jardin de flores (y su tienda) se bloquea hasta recibir cualquier 2035 (0x005d566a).
                     for packet in self.gardens.request(account, body):
                         await send(*packet)
+                    # Avisos a otros jugadores conectados (ayudantes: sub 13 al dueño, sub 15 al ayudante).
+                    pushes, self.gardens.pushes = self.gardens.pushes, []
+                    for target, *packet in pushes:
+                        await self.push(target, *packet)
                     event("flower_garden", subcommand=body[0])
                 elif identifier == garden.CS_ITEM_SELL and logged_in and len(body) == 5 and body[0] == garden.GARDEN_ITEM:
                     for packet in self.gardens.sell(account, body):

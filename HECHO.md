@@ -2,7 +2,7 @@
 
 Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENTES.md) y los detalles técnicos en [SERVIDOR.md](SERVIDOR.md).
 
-**Probado con el juego** quiere decir que se comprobó con el cliente real. Las 116 pruebas automáticas cubren todo lo de esta lista.
+**Probado con el juego** quiere decir que se comprobó con el cliente real. Las 119 pruebas automáticas cubren todo lo de esta lista.
 
 ## 1. Cuentas y login
 
@@ -121,6 +121,7 @@ Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENT
 - **Derrota al monstruo (30) completo**: ataques del jefe según su vida, racha de WOW de la sala, coste en Beat al empezar y corazones por la segunda carta.
 - **Sin paquetes sin respuesta en los registros**: montar juntos e ir de la mano (2011, 2038), texto de las emociones en el chat (98) y desbloqueo del jardín de flores (2034).
 - **Jardín de flores**: jardín guardado por personaje con nivel y piel, tienda del jardín, macetas, plantar, regar, cosechar con recompensas de la tabla y visitar el de otro.
+- **Ayudantes del jardín**: pedir ayuda en el jardín de otro (gratis 3 veces al día, luego 3 corazones), aceptarla o rechazarla, recompensa para el ayudante y «completar ya» con corazones.
 - **Ruptura de pareja.**
 - **Anillos de la pestaña Corazón** (237–246): se compran para la pareja, cada uno recibe su anillo al momento y se activa; la lista vuelve al entrar en el juego.
 - **Bodas** con «Boda feliz» (pide nivel de amor 15) o «Gran boda»: pedirla, aceptar o rechazar, ceremonia en la sala y casados en el diario.
@@ -137,5 +138,5 @@ Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENT
 - **Carpetas ordenadas:** `servidor/`, `cliente/`, `herramientas/` y `pruebas/`.
 - **Manifiesto de versión y auditoría:** el paquete no incluye el juego, la música ni datos de jugadores.
 - **Comprobación en GitHub** sin conversión de finales de línea.
-- **116 pruebas automáticas** con varios clientes simulados a la vez. Ya no fallan con el PC cargado: esperan a que llegue cada respuesta en vez de un tiempo fijo.
+- **119 pruebas automáticas** con varios clientes simulados a la vez. Ya no fallan con el PC cargado: esperan a que llegue cada respuesta en vez de un tiempo fijo.
 - **Copias de seguridad** de las bases de personajes y cuentas al arrancar, cada hora y al cerrar el servidor, con las 48 últimas.

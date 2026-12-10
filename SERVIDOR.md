@@ -186,8 +186,10 @@ Hecho:
   - Tienda (104 y 198 de tipo 0x11): pieles por día, semana, mes o para siempre; macetas y semillas con precio único y nivel de jardín mínimo. Al vender lo guardado se devuelve la mitad de lo pagado en Beat; lo de Cash no devuelve nada.
   - Acciones: poner y guardar maceta, plantar, regar, quitar la semilla, cosechar o limpiar, y cambiar la piel. Se puede visitar el jardín de otro.
   - Reglas propias: la flor crece desde que se riega, con los minutos de la tabla. Al cosecharla da la experiencia de personaje, la del jardín y el Beat de la tabla, más el bonus de la maceta. Si se pudre, solo se limpia.
+  - Ayudantes (reglas propias): quien visita un jardín puede pedir ayudar en una maceta que está creciendo (3 ayudas gratis al día; después cuesta 3 corazones). El dueño recibe la petición al momento y la acepta o la rechaza. Con el ayudante aceptado, la cosecha suma el extra de ayudante de la maceta y el ayudante gana la experiencia y el Beat de ayudante de la semilla.
+  - «Completar ya» en el jardín propio: la flor termina de crecer al momento por 1 corazón por hora que falta (mínimo 1).
   - Toda petición tiene respuesta: lo no válido solo desbloquea el jardín, sin mensaje. Sin respuesta, el jardín y su tienda dejaban de responder toda la sesión.
-- 116 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
+- 119 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
 
 **Pendiente de confirmar con el juego instalado:**
 - Mensajero, parejas y juego en pareja entre dos jugadores reales: probado con un cliente real (entra al lobby con la lista, el diario de pareja y los bloqueados) y con clientes simulados, no con dos juegos a la vez. El significado del icono de cada amigo (se envía 0) y de la primera lista del 148 (se envía vacía) no se ha descifrado.
