@@ -21,7 +21,8 @@ Estado a 10 de diciembre de 2026.
 
 ## 2. Parejas
 
-- [ ] **Extras de boda:** «Recuerdo infinito» (357), historia de amor (0x97, 0x98), árbol y agua del amor (0xa1–0xa5), historia de boda (0xaa, 0xab), nivel de boda y mejorar el anillo de boda (ahora siempre el 1).
+- [ ] **Extras de boda, horóscopo y emoción especial**: probarlos en el juego. El nivel de boda solo se ve en el anillo; los bytes 34/35 del diario siguen con el nivel de pareja.
+- [ ] **Árbol del amor**: hace falta decidir cómo se consigue el agua del amor (60 aguas en la tabla, 10.000 Beat cada una) para poder jugarlo.
 - [ ] *(Opcional)* Consumir el objeto 124 «Solicitar pareja» al proponer.
 
 ## 3. Paquetes que el juego manda y siguen sin respuesta
@@ -55,12 +56,10 @@ El juego no las ha mandado en ninguna prueba. Se harán cuando se prueben esas p
   - cita: 161–165;
   - partida rápida: 2040;
   - instancias: 2051.
-- **Eventos:**
-  - palabras y cupones: 211–223;
-  - horóscopo: 298;
-  - caja aleatoria por SN: 1504;
-  - combinación: 2015;
-  - historia de Fam: 2083.
+- **Eventos (hace falta decidir qué dan, el juego no lo trae):**
+  - caja aleatoria: 184 → 185 con la lista de premios (394 cajas, sin probabilidades);
+  - combinación «Lala Jackpot»: 2015 → 2016;
+  - eventos de sellos y de palabras: 208/210/220 para activarlos.
 - **Sala:** caja de la suerte (2004/2005, solo si el servidor la hace aparecer).
 - **Otros:**
   - XIGNCODE y GameGuard: 167 y 267;

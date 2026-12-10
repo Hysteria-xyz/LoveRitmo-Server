@@ -2,7 +2,7 @@
 
 Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENTES.md) y los detalles técnicos en [SERVIDOR.md](SERVIDOR.md).
 
-**Probado con el juego** quiere decir que se comprobó con el cliente real. Las 139 pruebas automáticas cubren todo lo de esta lista.
+**Probado con el juego** quiere decir que se comprobó con el cliente real. Las 143 pruebas automáticas cubren todo lo de esta lista.
 
 ## 1. Cuentas y login
 
@@ -139,6 +139,8 @@ Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENT
 
 - Pareja asignada al azar entre personajes sin pareja (292/293).
 - Medidor con puntos por partida jugada en la misma sala, y premio por correo: oro en los niveles 1 a 4 y, en el 5, el accesorio FootHold elegido (chico o chica), por un mes.
+- **Extras de boda** (solo casados): historia de amor e historia de boda con sus recompensas (EXP de boda y objetos por correo), nivel de boda que mejora el anillo (1 a 12) y «Recuerdo infinito» (un objeto deja de caducar). El árbol del amor contesta, pero no se puede jugar: no hay agua del amor.
+- **Horóscopo** del diario (298 → 299) por 1 corazón, **emoción especial** en la sala de espera (1504 → 1505) y la tienda de eventos contesta sin colgarse (211 → 212).
 - **Ranking** (231–236, 285/286): nivel, popular (por amigos), pareja y boda, con páginas y búsqueda por nombre. Fam vacío (no hay Fam).
 
 ## 9. Repositorio
@@ -146,5 +148,5 @@ Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENT
 - **Carpetas ordenadas:** `servidor/`, `cliente/`, `herramientas/` y `pruebas/`.
 - **Manifiesto de versión y auditoría:** el paquete no incluye el juego, la música ni datos de jugadores.
 - **Comprobación en GitHub** sin conversión de finales de línea.
-- **139 pruebas automáticas** con varios clientes simulados a la vez. Ya no fallan con el PC cargado: esperan a que llegue cada respuesta en vez de un tiempo fijo.
+- **143 pruebas automáticas** con varios clientes simulados a la vez. Ya no fallan con el PC cargado: esperan a que llegue cada respuesta en vez de un tiempo fijo.
 - **Copias de seguridad** de las bases de personajes y cuentas al arrancar, cada hora y al cerrar el servidor, con las 48 últimas.

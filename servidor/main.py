@@ -37,6 +37,11 @@ from servidor.juego import garden
 from servidor.juego import mail
 from servidor.juego import ranking
 from servidor.juego import shout
+from servidor.juego import wedding
+CS_HOROSCOPE, SC_HOROSCOPE, HOROSCOPE_HEARTS = 298, 299, 1
+CS_SN_EMOTION, SC_SN_EMOTION = 1504, 1505
+CS_EVENT_REWARD, SC_EVENT_REWARD = 211, 212
+CS_FAM_STORY = 2083
 CS_VISIT_FRIEND, SC_VISIT_FRIEND, VISIT_NO_ROOM = 562, 563, 303
 from servidor.juego.couple import CoupleStore
 from servidor.juego import rings
@@ -130,6 +135,7 @@ class LabServer:
         self.gardens.mail = self.mail
         self.rankings = ranking.Rankings(self.characters, self.messenger)
         self.shouts = shout.Shouts(self.characters, self.item_prices)
+        self.wedding = wedding.WeddingExtras(self.couples, self.characters, self.mail, gender=self.gender_name)
         self.invites = invites.Invites()
         self.rooms.on_results = self.room_results
         self.rooms.wallet = self
@@ -318,7 +324,7 @@ class LabServer:
         members = [(m, names(m), self.characters.current_appearance(m)) for m in (info["a"], info["b"])]
         owned = {item[1] for item in self.couples.inventory(info["a"]) or ()}
         for member in (info["a"], info["b"]):
-            await self.push(member, couple.SC_SEND_NEWCOUPLE, couple.encode_info(info, members, owned))
+            await self.push(member, couple.SC_SEND_NEWCOUPLE, self.wedding.apply_info(couple.encode_info(info, members, owned), info["a"]))
 
     def take_item(self, account, sn):
         """Gasta el objeto general sn mas antiguo; devuelve su uid o None."""
@@ -414,7 +420,7 @@ class LabServer:
             else:
                 members = [(m, names(m), self.characters.current_appearance(m)) for m in (info["a"], info["b"])]
                 owned = {item[1] for item in c.inventory(target)}
-                await send(couple.SC_SEND_NEWCOUPLE, couple.encode_info(info, members, owned))
+                await send(couple.SC_SEND_NEWCOUPLE, self.wedding.apply_info(couple.encode_info(info, members, owned), info["a"]))
         elif body[0] == couple.SEL_MODIFY and len(body) == couple.MODIFY_SIZE:
             await send(couple.SC_SEND_NEWCOUPLE, bytes((couple.SEL_MODIFY, int(c.modify(account, body)))))
         elif body[0] == couple.SEL_INVENTORY and len(body) == 1:
@@ -434,6 +440,19 @@ class LabServer:
                     await self.push(member, couple.SC_ANS_COUPLELEVELINFO, b"\0")
         elif body[0] == couple.SEL_BREAKUP_ACK and len(body) == 1:
             await send(couple.SC_SEND_NEWCOUPLE, bytes((couple.SEL_BREAKUP_ACK, 1)))
+        elif body[0] in wedding.SELECTORS:
+            # Historias de amor y de boda, arbol del amor y recuerdo infinito (servidor/juego/wedding.py).
+            reply, notices, detail = self.wedding.request(account, body)
+            event("wedding_extra", selector=body[0], **detail)
+            if reply is None:
+                return False
+            await send(couple.SC_SEND_NEWCOUPLE, reply)
+            for member, packets in notices:
+                for packet in packets:
+                    if member == account:
+                        await send(*packet)
+                    else:
+                        await self.push(member, *packet)
         elif body[0] >= couple.SEL_WEDDING_PROPOSE:
             return await self.wedding_packet(account, body, send, event, names)
         else:
@@ -696,6 +715,13 @@ class LabServer:
         else:
             notice = self.mail.system_mail(account, title, b"", mail.BEAT, beat, 0)
         return notice
+
+    def gender_name(self, account):
+        from servidor.juego.avatar_inventory import character_gender
+        try:
+            return character_gender(self.characters.current_appearance(account))
+        except (OSError, ValueError, KeyError):
+            return "Male"
 
     def account_gender(self, account):
         from servidor.juego.avatar_inventory import avatar_body
@@ -1254,6 +1280,35 @@ class LabServer:
                             event("chat_rejected", detail="antispam")
                 elif identifier == 278 and logged_in:
                     await send(277, b"\0" * 29)
+                elif identifier == CS_HOROSCOPE and logged_in and len(body) == 2:
+                    # Horoscopo del diario: 299 [1][sangre][signo][u32 corazones] (el texto lo elige el cliente).
+                    # Precio: regla propia (el cliente no lo trae).
+                    ok = body[0] <= 3 and body[1] <= 11 and self.characters.connection.execute(
+                        "UPDATE character_settings SET hearts = hearts - ? WHERE account = ? AND hearts >= ?",
+                        (HOROSCOPE_HEARTS, account, HOROSCOPE_HEARTS)).rowcount == 1
+                    self.characters.connection.commit()
+                    event("horoscope", ok=ok)
+                    await send(SC_HOROSCOPE, bytes((1, body[0], body[1])) + struct.pack("<I", self.characters.profile(account)["hearts"]) if ok else b"\x00")
+                elif identifier == CS_SN_EMOTION and logged_in and len(body) == 4:
+                    # Emocion especial de la sala de espera: gasta el objeto (tipo 8) y la sala ve el efecto.
+                    sn = struct.unpack("<I", body)[0]
+                    connection = self.characters.connection
+                    with connection:
+                        row = connection.execute("SELECT uid FROM character_shop_items WHERE account = ? AND item_type = 8 AND item_sn = ? "
+                                                 "AND (expires = 0 OR expires > ?) ORDER BY uid LIMIT 1", (account, sn, int(time.time()))).fetchone()
+                        if row is not None and room is not None and seat is not None:
+                            connection.execute("DELETE FROM character_shop_items WHERE uid = ? AND account = ?", (row[0], account))
+                    event("sn_emotion", item_sn=sn, ok=row is not None and room is not None)
+                    if row is None or room is None or seat is None:
+                        await send(SC_SN_EMOTION, b"\x00")
+                    else:
+                        await send(128, struct.pack("<BBBI", 1, 1, 8, row[0]))
+                        await room.deliver(room.members(), [(SC_SN_EMOTION, struct.pack("<BIII", 1, account, sn, 0))])
+                elif identifier == CS_EVENT_REWARD and logged_in and len(body) == 5:
+                    # Tienda de evento: no hay eventos activos (nunca se envia 208), asi que falta cantidad (texto 244).
+                    await send(SC_EVENT_REWARD, b"\x01")
+                elif identifier == CS_FAM_STORY and logged_in:
+                    pass    # historia Fam: el cliente no espera respuesta y no hay Fam
                 elif identifier == 2018 and logged_in and len(body) == 6:
                     # Barra de tiempo de un evento: el boton espera el 2019. 3 = "No es tiempo del evento".
                     await send(2019, bytes((body[5], 3)))

@@ -2104,6 +2104,29 @@ class RoomTests(LobbyTests):
         alice.close()
         bob.close()
 
+    async def test_horoscope_event_shop_and_special_emotion(self):
+        alice = await self.enter("alice", "secret1", "Alicia")
+        await drain(alice)
+        await alice.send(298, bytes((2, 7)))
+        self.assertEqual(await alice.receive(), (299, b"\x00"))          # sin corazones
+        profile = self.server.characters.profile(self.alice)
+        profile.update(hearts=5)
+        self.server.characters.update_profile(profile, self.alice)
+        await alice.send(298, bytes((2, 7)))
+        self.assertEqual(await alice.receive(), (299, bytes((1, 2, 7)) + struct.pack("<I", 4)))
+        await alice.send(211, bytes((1,)) + struct.pack("<I", 1))
+        self.assertEqual(await alice.receive(), (212, b"\x01"))
+        # Emocion especial: sin sala u objeto, 1505 = 0; en la sala, gasta el objeto y la sala ve el efecto.
+        await alice.send(1504, struct.pack("<I", 77))
+        self.assertEqual(await alice.receive(), (1505, b"\x00"))
+        await alice.send(25, create_room_body())
+        await drain(alice)
+        self.server.characters.connection.execute("INSERT INTO character_shop_items VALUES (3000050, ?, 8, 77, 4, 0, 0, 0, 'cash', 1)", (self.alice,))
+        await alice.send(1504, struct.pack("<I", 77))
+        self.assertEqual(await drain_until(alice, lambda p: len(p) >= 2),
+                         [(128, struct.pack("<BBBI", 1, 1, 8, 3000050)), (1505, struct.pack("<BIII", 1, self.alice, 77, 0))])
+        alice.close()
+
     async def test_shout_megaphone_and_visit_friend(self):
         alice = await self.enter("alice", "secret1", "Alicia")
         bob = await self.enter("bob_2", "secret2", "Roberto")
@@ -2379,6 +2402,61 @@ class ChangeEquipTests(unittest.TestCase):
         self.assertEqual(len(body), 58)
         self.assertEqual(struct.unpack_from("<8I", body), (7, 2, 11, 12, 13, 14, 15, 0xFFFFFFFF))
         self.assertEqual((body[37:40], body[57]), (b"Eva", 0))
+
+
+class WeddingExtrasTests(unittest.TestCase):
+    def setUp(self):
+        from servidor.juego import wedding
+        from servidor.juego.characters import CharacterStore
+        from servidor.juego.couple import CoupleStore
+        self.wedding = wedding
+        self.store = CharacterStore(":memory:")
+        for account, name in ((1, b"Alicia"), (2, b"Roberto")):
+            self.store.create(name.ljust(20, b"\0") + struct.pack("<5I", 1, 2, 3, 4, 5), account)
+        self.couples = CoupleStore(self.store.connection)
+        self.couples.propose(1, 2)
+        self.couples.answer(2, 1, True)
+        self.mailed = []
+        mail = mock.Mock()
+        mail.system_mail.side_effect = lambda owner, title, text, kind, sn, duration: self.mailed.append((owner, kind, sn)) or (526, b"m")
+        self.extras = wedding.WeddingExtras(self.couples, self.store, mail, gender=lambda a: "Female" if a == 1 else "Male", clock=lambda: 1000)
+
+    def test_single_couples_get_no_wedding_extras(self):
+        self.assertEqual(self.extras.request(1, bytes((0x98,)))[0], bytes((0x98, 0)))
+        self.assertEqual(self.extras.request(1, bytes((0xA1,)))[0], bytes((0xA1, 1, 0)))
+        self.assertEqual(self.extras.request(1, bytes((0xA4,)))[0], bytes((0xA4, 3)))
+
+    def test_love_story_wedding_story_and_ring(self):
+        self.couples.marry(1, 1)
+        love = lambda *values: struct.pack("<BII", 0x97, *values)
+        self.assertEqual(self.extras.request(1, love(1, 4))[0], love(1, 4))
+        self.assertEqual(self.extras.request(1, bytes((0x98,)))[0], bytes((0x98, 0)))     # faltan 6 de 10
+        self.assertEqual(self.extras.request(2, love(1, 50))[0], love(1, 10))              # la cuenta es de la pareja
+        self.assertEqual(self.extras.request(1, bytes((0x98,)))[0], struct.pack("<BBIIB", 0x98, 1, 2, 0, 1))
+        self.assertEqual(self.extras.request(1, love(1, 5))[0], love(2, 0))                # historia ya cobrada
+        # Historia de boda 1 (objetivo 2, 800 EXP) y despues la 2.
+        self.assertEqual(self.extras.request(1, struct.pack("<BII", 0xAA, 1, 2))[0], struct.pack("<BBII", 0xAA, 1, 1, 2))
+        self.assertEqual(self.extras.request(2, struct.pack("<BI", 0xAB, 1))[0], struct.pack("<BBII", 0xAB, 1, 2, 0))
+        self.assertEqual(self.extras.request(2, struct.pack("<BI", 0xAB, 2))[0], bytes((0xAB, 0)))
+        state = self.extras.state(1)
+        self.assertEqual((state["wedding_exp"], self.wedding.wedding_level(state["wedding_exp"]), self.wedding.ring(state["wedding_exp"])), (3800, 2, 1))
+        self.assertEqual(self.wedding.ring(28127807), 12)
+        payload = self.extras.apply_info(bytes(375), 1)
+        self.assertEqual((payload[40], struct.unpack_from("<II", payload, 41), struct.unpack_from("<I", payload, 49)[0]), (1, (2, 0), 2))
+        # La recompensa especial (accesorio) llega por correo a cada uno con el SN de su genero.
+        self.couples.connection.execute("UPDATE couples SET story_idx = 210, story_progress = 50000")
+        self.extras.request(1, struct.pack("<BI", 0xAB, 210))
+        self.assertEqual(self.mailed, [(1, 7, 3377), (2, 7, 3376)])
+
+    def test_infinite_memory_removes_expiry(self):
+        self.couples.marry(1, 1)
+        connection = self.store.connection
+        connection.execute("INSERT INTO character_shop_items VALUES (3000001, 1, 8, 357, 4, 0, 0, 0, 'cash', 1)")
+        connection.execute("INSERT INTO character_shop_items VALUES (3000002, 1, 1, 60, 2, 999999, 0, 0, 'beat', 1)")
+        reply, notices, _ = self.extras.request(1, struct.pack("<BI", 0xA5, 3000002))
+        self.assertEqual((reply, notices), (struct.pack("<BBI", 0xA5, 1, 3000002), [(1, [(128, struct.pack("<BBBI", 1, 1, 8, 3000001))])]))
+        self.assertEqual(connection.execute("SELECT expires FROM character_shop_items WHERE uid = 3000002").fetchone(), (0,))
+        self.assertEqual(self.extras.request(1, struct.pack("<BI", 0xA5, 3000002))[0], bytes((0xA5, 0)))   # ya no hay 357
 
 
 class ShoutTests(unittest.TestCase):
