@@ -10,11 +10,11 @@ Estado a 10 de diciembre de 2026.
 - [ ] **Guardar el diario de pareja**: mensaje y decoraciones (272/6).
 - [ ] **Anillos de la pestaña Corazón**: comprar uno para la pareja y ver que a los dos les llega y se activa. La duración (byte 80 del 239: día, semana, mes o permanente) sale del análisis, no de una prueba.
 - [ ] **Bodas**: pedirla con «Gran boda», aceptar, ver la ceremonia en la sala y el diario de casados. Y el divorcio, pedido e inmediato.
+- [ ] **Tienda de pareja**: comprar una pose o un fondo en General → Pareja, ver que la ventana se cierra sin cierres del juego, que los dos lo tienen y ponerlo en el diario.
 
 ## 2. Parejas
 
 - [ ] **Extras de boda:** «Recuerdo infinito» (357), historia de amor (0x97, 0x98), árbol y agua del amor (0xa1–0xa5), historia de boda (0xaa, 0xab), nivel de boda y mejorar el anillo de boda (ahora siempre el 1).
-- [ ] **Tienda de pareja.** Comprar poses, fondos, skins y joyas, y añadirlos al inventario de pareja (273/7).
 - [ ] *(Opcional)* Consumir el objeto 124 «Solicitar pareja» al proponer.
 - [ ] 550 `CS_MSN_COUPLE`.
 

@@ -287,8 +287,9 @@ class LabServer:
             return
         names = lambda a: self.messenger.name_of(a) or b""
         members = [(m, names(m), self.characters.current_appearance(m)) for m in (info["a"], info["b"])]
+        owned = {item[1] for item in self.couples.inventory(info["a"]) or ()}
         for member in (info["a"], info["b"]):
-            await self.push(member, couple.SC_SEND_NEWCOUPLE, couple.encode_info(info, members))
+            await self.push(member, couple.SC_SEND_NEWCOUPLE, couple.encode_info(info, members, owned))
 
     def take_item(self, account, sn):
         """Gasta el objeto general sn mas antiguo; devuelve su uid o None."""
@@ -299,6 +300,49 @@ class LabServer:
             if row is not None:
                 connection.execute("DELETE FROM character_shop_items WHERE uid = ? AND account = ?", (row[0], account))
         return row[0] if row else None
+
+    def couple_item_buy(self, account, body):
+        """104 de tipo 11: objeto de pareja (General > Pareja). Se guarda en la pareja; el cliente
+        vuelve a pedir el inventario de pareja (272/7) el solo al recibir el 105 (0x005ee1a4)."""
+        request = shop.parse_request(body)
+        sn, duration, now = request["item_sn"], request["duration"], int(time.time())
+        def fail(reason, code=shop.NOBUY):
+            return shop.encode_reply(code), dict(request, result=reason)
+        entry = self.item_prices.get(f"{shop.COUPLE_ITEM}:{sn}")
+        if not entry or not entry["sell"] or entry["condition"] in ("Basic", "SoldOut"):
+            return fail("no_en_venta")
+        if request["coupon"] or request["coupon_uid"]:
+            return fail("cupon_pendiente")
+        if duration not in shop.buy_durations(entry["dates"]):
+            return fail("duracion_invalida")
+        field = {2: "beat", 3: "cash"}.get(request["payment"])
+        if field is None or {"GMoney": "beat", "Cash": "cash"}.get(entry["currency"]) != field:
+            return fail("moneda_incompatible")
+        price = entry["prices"][duration - 1]
+        if price <= 0:
+            return fail("precio_no_disponible")
+        info = self.couples.couple_of(account)
+        if info is None:
+            return fail("sin_pareja", shop.SALE_FOR_COUPLE)
+        if entry.get("wedding") and not info["married"]:
+            return fail("solo_casados", shop.WRONG_CONDITION)
+        days = shop.DAYS[duration]
+        expires = now + days * 86400 if days else 0
+        connection = self.characters.connection
+        def pay():
+            connection.execute("INSERT OR IGNORE INTO character_settings(account) VALUES (?)", (account,))
+            return bool(connection.execute(f"UPDATE character_settings SET {field} = {field} - ? WHERE account = ? AND {field} >= ?",
+                                           (price, account, price)).rowcount)
+        result, uid = self.couples.buy_item(account, sn, duration, expires, pay)
+        if uid is None:
+            code = {"saldo_insuficiente": shop.NOCASH if field == "cash" else shop.NOMONEY}.get(result, shop.NOBUY)
+            return fail(result, code)
+        profile = self.characters.profile(account)
+        balances = tuple(profile[k] for k in ("beat", "cash", "bonus_cash", "hearts", "points"))
+        reply = shop.encode_reply(shop.OK, uid, sn, balances, kind=shop.COUPLE_ITEM, duration=duration, expires=expires,
+                                  purchased=now, table_sn=sn)
+        return reply, dict(request, result="comprado", uid=uid, name=entry["name"], price=price, currency=field,
+                           expires=expires, balance=profile[field], couple=info["idx"])
 
     async def couple_packet(self, account, identifier, body, send, event):
         """Parejas y colgante del destino; devuelve False si el paquete no tiene la forma esperada."""
@@ -331,7 +375,7 @@ class LabServer:
                 if created:
                     await self.push(member, couple.SC_SEND_NEWCOUPLE, couple.encode_created(couple.SEL_CREATED, created))
                     await self.push(member, couple.SC_ANS_COUPLELEVELINFO, bytes((created["level"],)))
-                    for packet in couple.encode_inventory(True):
+                    for packet in couple.encode_inventory(c.inventory(member)):
                         await self.push(member, couple.SC_SEND_NEWCOUPLE, packet)
         elif body[0] == couple.SEL_INFO and len(body) == 21:
             target = self.characters.account_by_name(body[1:21])
@@ -340,11 +384,12 @@ class LabServer:
                 await send(couple.SC_SEND_NEWCOUPLE, bytes((couple.SEL_INFO, 0)))
             else:
                 members = [(m, names(m), self.characters.current_appearance(m)) for m in (info["a"], info["b"])]
-                await send(couple.SC_SEND_NEWCOUPLE, couple.encode_info(info, members))
+                owned = {item[1] for item in c.inventory(target)}
+                await send(couple.SC_SEND_NEWCOUPLE, couple.encode_info(info, members, owned))
         elif body[0] == couple.SEL_MODIFY and len(body) == couple.MODIFY_SIZE:
             await send(couple.SC_SEND_NEWCOUPLE, bytes((couple.SEL_MODIFY, int(c.modify(account, body)))))
         elif body[0] == couple.SEL_INVENTORY and len(body) == 1:
-            for packet in couple.encode_inventory(c.couple_of(account) is not None):
+            for packet in couple.encode_inventory(c.inventory(account)):
                 await send(couple.SC_SEND_NEWCOUPLE, packet)
         elif body[0] in (couple.SEL_BREAKUP, couple.SEL_BREAKUP_NOW) and len(body) == 1:
             broken = c.break_up(account)
@@ -1113,6 +1158,12 @@ class LabServer:
                     await send(0x386, b"")
                 elif identifier == 0x387:
                     break
+                elif identifier == shop.CS_ITEM_BUY and logged_in and len(body) == shop.ITEM_BUY_REQUEST_SIZE and body[1] == shop.COUPLE_ITEM:
+                    reply, detail = self.couple_item_buy(account, body)
+                    event("item_buy", **detail)
+                    if self.log:
+                        shop.append_log(self.log.parent / "compras.log", detail)
+                    await send(shop.SC_ITEM_BUY, reply)
                 elif identifier == shop.CS_ITEM_BUY and logged_in:
                     starter_uids = {uid for uid, _ in body_starter_items(self.characters, account)}
                     reply, detail = shop.buy(self.characters, self.item_prices, body, account)

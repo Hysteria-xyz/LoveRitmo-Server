@@ -75,11 +75,16 @@ DEFAULT_DECO = (2, 3, 4, 1)                    # pose, fondo, skin y joya basico
 POSE_SNS = {2, 22, 23, 31, 44, 47, 48, 53, 77}  # SN de NewCouplePosTable.slk
 
 
-def encode_inventory(has_couple):
+def encode_inventory(items):
+    """273/7: items = [(uid, sn, duracion, caducidad)] o None sin pareja. Los basicos usan uid = sn."""
     packets = []
-    if has_couple:
-        records = b"".join(INVENTORY_ITEM.pack(sn, sn, 0, 2, 4, 1, 0, 0, 0, 0, 0, 0) for sn in BASIC_ITEMS)
-        packets.append(bytes((SEL_INVENTORY, 1, len(BASIC_ITEMS))) + records)
+    if items:
+        records = []
+        for uid, sn, duration, expires in items:
+            date = datetime.datetime.fromtimestamp(expires).timetuple()[:6] if expires else (0,) * 6
+            records.append(INVENTORY_ITEM.pack(uid, sn, 0, 2, duration, 1, *date))
+        for i in range(0, len(records), 200):
+            packets.append(bytes((SEL_INVENTORY, 1, len(records[i:i + 200]))) + b"".join(records[i:i + 200]))
     packets.append(bytes((SEL_INVENTORY, 1, 0)))
     return packets
 
@@ -124,6 +129,12 @@ class CoupleStore:
             for column in ("married", "wedding_type", "wedding_date", "divorce_by"):
                 if column not in columns:
                     self.connection.execute(f"ALTER TABLE couples ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")
+            # Objetos de pareja comprados en la tienda (tipo 11): son de la pareja, no de cada uno.
+            self.connection.execute("""CREATE TABLE IF NOT EXISTS couple_items (
+                uid INTEGER PRIMARY KEY AUTOINCREMENT, couple INTEGER NOT NULL, sn INTEGER NOT NULL,
+                duration INTEGER NOT NULL, expires INTEGER NOT NULL, purchased INTEGER NOT NULL)""")
+            self.connection.execute("INSERT OR IGNORE INTO sqlite_sequence (name, seq) SELECT 'couple_items', 1000 "
+                                    "WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'couple_items')")
         self.weddings = {}     # destino -> (quien propone, tipo, hora)
 
     # --- parejas -------------------------------------------------------------------------------
@@ -177,7 +188,35 @@ class CoupleStore:
             return None
         with self.connection:
             self.connection.execute("DELETE FROM couples WHERE idx = ?", (couple["idx"],))
+            self.connection.execute("DELETE FROM couple_items WHERE couple = ?", (couple["idx"],))
         return couple
+
+    # --- objetos de pareja -------------------------------------------------------------------------
+    def inventory(self, account):
+        """[(uid, sn, duracion, caducidad)] con los cuatro basicos y lo comprado vigente; None sin pareja."""
+        couple = self.couple_of(account)
+        if couple is None:
+            return None
+        bought = self.connection.execute(
+            "SELECT uid, sn, duration, expires FROM couple_items WHERE couple = ? AND (expires = 0 OR expires > ?) ORDER BY uid",
+            (couple["idx"], int(self.clock()))).fetchall()
+        return [(sn, sn, 4, 0) for sn in BASIC_ITEMS] + [tuple(row) for row in bought]
+
+    def buy_item(self, account, sn, duration, expires, pay):
+        """Compra el objeto de pareja sn. pay() cobra dentro de la misma transaccion y devuelve True
+        si alcanza. Devuelve (resultado, uid): 'comprado', 'sin_pareja', 'ya_lo_tienen' o 'saldo_insuficiente'."""
+        couple = self.couple_of(account)
+        if couple is None:
+            return "sin_pareja", None
+        if sn in {item[1] for item in self.inventory(account)}:
+            return "ya_lo_tienen", None
+        with self.connection:
+            if not pay():
+                return "saldo_insuficiente", None
+            uid = self.connection.execute(
+                "INSERT INTO couple_items (couple, sn, duration, expires, purchased) VALUES (?, ?, ?, ?, ?)",
+                (couple["idx"], sn, duration, expires, int(self.clock()))).lastrowid
+        return "comprado", uid
 
     def modify(self, account, body):
         """272/6: decoraciones (4 x (sn, uid)), titulo, bandera de titulo y mensaje."""
@@ -339,14 +378,15 @@ def encode_member(account, name, appearance):
             + struct.pack("<I", 0) + b"\x01\x00")
 
 
-def encode_info(couple, members):
-    """273/5 con exito. members: [(cuenta, nombre, apariencia)] de a y b."""
+def encode_info(couple, members, owned=None):
+    """273/5 con exito. members: [(cuenta, nombre, apariencia)] de a y b; owned: SN del inventario de
+    pareja (una decoracion que ya no se tiene, p. ej. caducada, vuelve a la basica)."""
     body = bytearray(375)
     body[0:2] = bytes((SEL_INFO, 1))
     struct.pack_into("<I", body, 2, couple["idx"])
     # Las cuatro decoraciones elegidas: pose, fondo, skin y joya. El cliente busca cada una en el
     # inventario de pareja; con 0 no la encuentra y se cierra (0x0063db85). Por defecto, las basicas.
-    chosen = [sn or default for sn, default in zip(struct.unpack("<4I", couple["deco"].ljust(16, b"\0")[:16]), DEFAULT_DECO)]
+    chosen = [sn if sn and (owned is None or sn in owned) else default for sn, default in zip(struct.unpack("<4I", couple["deco"].ljust(16, b"\0")[:16]), DEFAULT_DECO)]
     if chosen[0] not in POSE_SNS:
         # La pose se busca en NewCouplePosTable sin comprobar (0x008301a1): otra cierra a los dos.
         chosen[0] = DEFAULT_DECO[0]

@@ -2,7 +2,7 @@
 
 Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENTES.md) y los detalles técnicos en [SERVIDOR.md](SERVIDOR.md).
 
-**Probado con el juego** quiere decir que se comprobó con el cliente real. Las 92 pruebas automáticas cubren todo lo de esta lista.
+**Probado con el juego** quiere decir que se comprobó con el cliente real. Las 93 pruebas automáticas cubren todo lo de esta lista.
 
 ## 1. Cuentas y login
 
@@ -109,6 +109,7 @@ Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENT
 
 - **Proponer pareja** con el objeto «Solicitar pareja», aceptar o rechazar, y felicitación a los dos. *Probado con el juego.*
 - **Inventario de pareja** con joya, pose, fondo y skin básicos.
+- **Tienda de pareja** (General → Pareja): poses, fondos, skins y joyas para los dos, y las de boda solo casados.
 - **Diario de pareja**: días de enamorados, nivel de amor, decoraciones y mensaje, sin cierres del juego. *Probado con el juego.*
 - **Nivel de amor** con la tabla del propio juego, que sube jugando juntos en la misma sala.
 - **Juego en pareja** (147 → 148) durante la partida.
@@ -128,4 +129,4 @@ Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENT
 - **Carpetas ordenadas:** `servidor/`, `cliente/`, `herramientas/` y `pruebas/`.
 - **Manifiesto de versión y auditoría:** el paquete no incluye el juego, la música ni datos de jugadores.
 - **Comprobación en GitHub** sin conversión de finales de línea.
-- **92 pruebas automáticas** con varios clientes simulados a la vez.
+- **93 pruebas automáticas** con varios clientes simulados a la vez.

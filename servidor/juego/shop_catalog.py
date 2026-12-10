@@ -11,10 +11,12 @@ import re
 from servidor.comun.sylk import rows
 
 BASE = Path(__file__).resolve().parents[2]
-TABLES = {1: 'itemtable', 7: 'itemtable_acc', 8: 'generalitemtable', 9: 'itemtable_set'}
+# 11: objetos de pareja (pose, fondo, skin y joya), pestana General > Pareja de la tienda (0x005dbf97).
+TABLES = {1: 'itemtable', 7: 'itemtable_acc', 8: 'generalitemtable', 9: 'itemtable_set', 11: 'newcoupleiteminfotable'}
 # Sube cuando cambia como se genera el catalogo: el lanzador lo rehace solo (2: el lector SYLK
-# respeta la posicion de los registros F y ya no pierde filas, como el objeto 124 "Solicitar pareja").
-VERSION = 2
+# respeta la posicion de los registros F y ya no pierde filas, como el objeto 124 "Solicitar pareja";
+# 3: objetos de pareja).
+VERSION = 3
 VERSION_FILE = BASE/'data/shop-items.version'
 
 
@@ -54,7 +56,7 @@ def build(game):
             if not item.get('iItemSN', '').isdecimal():
                 continue
             sn = int(item['iItemSN'])
-            columns = ('iPrice','iPrice_Week','iPrice_Month','iPrice_infinite') if kind == 8 else ('iPrice_Day','iPrice_Week','iPrice_Month','iPrice_Indefinite')
+            columns = ('iPrice','iPrice_Week','iPrice_Month','iPrice_infinite') if kind in (8, 11) else ('iPrice_Day','iPrice_Week','iPrice_Month','iPrice_Indefinite')
             record = dict(kind=kind, sn=sn, name=item.get('strItemName',''),
                           gender=item.get('eGender',''), avatar_class=item.get('byClass',''),
                           part=item.get('ePart',''), file=item.get('strFileName',''),
@@ -65,6 +67,8 @@ def build(game):
                           server_sn=int(item.get('ServerSendSN','0') or '0') or sn,
                           max_quantity=int(item.get('limit_total_quantity','0') or '0'),
                           minimum_level=int(item.get('limit_level','0') or '0'))
+            if kind == 11:
+                record.update(couple_type=item.get('CoupleItemType',''), wedding=item.get('Wedding') == '1')
             # Numeric eGender in GeneralItemTable is a different enum. Use the
             # explicit body class for wearable geometry, never infer from SN.
             if record['avatar_class'].endswith(('_Male','_Female')):

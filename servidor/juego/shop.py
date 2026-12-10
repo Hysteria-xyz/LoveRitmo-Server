@@ -14,6 +14,14 @@ REQUEST=struct.Struct('<BBIBBI')
 RESPONSE=struct.Struct('<BBIIIBBQQH5BI5I')
 ITEM_BUY_REQUEST_SIZE,ITEM_BUY_REPLY_SIZE=REQUEST.size,RESPONSE.size
 OK,NOBUY,NOMONEY,NOCASH=1,2,4,5
+SALE_FOR_COUPLE,WRONG_CONDITION=10,20
+COUPLE_ITEM=11   # objetos de pareja (newcoupleiteminfotable)
+DAYS={1:1,2:7,3:30,4:0}
+
+def buy_durations(dates):
+    """Duraciones que ofrece la tienda segun strBuyDate: ALL o letras A..D = dia, semana, mes, permanente."""
+    if dates=='ALL':return {1,2,3,4}
+    return {'ABCD'.index(part)+1 for part in dates.split('|') if part in ('A','B','C','D')}
 
 def load_prices(path=None):
     return json.loads(Path(path).read_text(encoding='utf-8')) if path else catalog()
@@ -23,10 +31,12 @@ def parse_request(body):
     payment,kind,sn,duration,coupon,coupon_uid=REQUEST.unpack(body)
     return dict(payment=payment,item_type=kind,item_sn=sn,duration=duration,coupon=coupon,coupon_uid=coupon_uid)
 
-def encode_reply(result,uid=0,item_sn=0,balances=(0,0,0,0,0),quantity=1,kind=1,duration=4,expires=0,purchased=0):
+def encode_reply(result,uid=0,item_sn=0,balances=(0,0,0,0,0),quantity=1,kind=1,duration=4,expires=0,purchased=0,table_sn=0):
+    # table_sn (tercer u32): con objetos de pareja (tipo 11) el cliente lo busca en su tabla al
+    # terminar (0x0046a623) y con un SN que no existe se cierra; en los demas tipos va 0.
     expiry=datetime.fromtimestamp(expires) if expires else None
     date=(expiry.year,expiry.month,expiry.day,expiry.hour,expiry.minute,expiry.second) if expiry else (0,)*6
-    return RESPONSE.pack(result,kind if result==OK else 0,uid,item_sn,0,0,duration if result==OK else 0,expires,purchased,*date,quantity if result==OK else 0,*balances)
+    return RESPONSE.pack(result,kind if result==OK else 0,uid,item_sn,table_sn,0,duration if result==OK else 0,expires,purchased,*date,quantity if result==OK else 0,*balances)
 
 def owned_items(store,kind,account=1,now=None):
     now=int(time.time() if now is None else now)

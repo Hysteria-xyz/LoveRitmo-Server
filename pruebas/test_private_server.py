@@ -1268,6 +1268,65 @@ class RoomTests(LobbyTests):
         alice.close()
         bob.close()
 
+    async def test_couple_shop_items(self):
+        name = lambda text: text.encode().ljust(20, b"\0")
+        alice = await self.enter("alice", "secret1", "Alicia")
+        bob = await self.enter("bob_2", "secret2", "Roberto")
+        couples = self.server.couples
+        item = lambda sn, kind, **extra: dict(dict(kind=11, sn=sn, name="Objeto", sell=True, condition="Default", currency="Cash",
+                                                   dates="ALL", prices=[100, 200, 400, 1200], server_sn=sn, avatar_class="Common",
+                                                   gender="1", max_quantity=1, minimum_level=0, couple_type=kind, wedding=False), **extra)
+        self.server.item_prices = {"11:22": item(22, "NEW_COUPLE_ITEM_POS"), "11:5": item(5, "NEW_COUPLE_ITEM_JEWEL", dates="A|B|C"),
+                                   "11:37": item(37, "NEW_COUPLE_ITEM_JEWEL", wedding=True), "11:1": item(1, "NEW_COUPLE_ITEM_JEWEL", condition="Basic")}
+        profile = self.server.characters.profile(self.alice)
+        profile["cash"] = 1000
+        self.server.characters.update_profile(profile, self.alice)
+        buy = lambda sn, duration=4: struct.pack("<BBIBBI", 3, 11, sn, duration, 0, 0)
+        # Sin pareja: SHOP_SALE_FOR_COUPLE (10).
+        await alice.send(104, buy(22))
+        self.assertEqual((await drain(alice))[0][1][0], 10)
+        couples.propose(self.alice, self.bob)
+        couples.answer(self.bob, self.alice, True)
+        # Compra de la pose 22 por un dia: el 105 lleva el SN tambien en el tercer u32 (con otro el cliente se cierra).
+        await alice.send(104, buy(22, 1))
+        reply = (await drain(alice))[0]
+        self.assertEqual(reply[0], 105)
+        result, kind, uid, sn, table_sn = struct.unpack_from("<BBIII", reply[1])
+        self.assertEqual((result, kind, sn, table_sn), (1, 11, 22, 22))
+        self.assertGreater(uid, 1000)
+        self.assertEqual(self.server.characters.profile(self.alice)["cash"], 900)
+        # Los dos ven el objeto en el inventario de pareja (272/7): los cuatro basicos y la pose.
+        await bob.send(272, b"\x07")
+        pages = await drain(bob)
+        self.assertEqual([body[:3] for _, body in pages], [b"\x07\x01\x05", b"\x07\x01\x00"])
+        self.assertEqual(struct.unpack_from("<II", pages[0][1], 3 + 4 * 29), (uid, 22))
+        # Repetida, de boda sin estar casados, basica, o con una duracion que no se vende: no.
+        for sn, duration, code in ((22, 4, 2), (37, 4, 20), (1, 4, 2), (5, 4, 2)):
+            await alice.send(104, buy(sn, duration))
+            self.assertEqual((await drain(alice))[0][1][0], code, sn)
+        await alice.send(104, buy(5, 3))
+        self.assertEqual((await drain(alice))[0][1][0], 1)
+        self.assertEqual(self.server.characters.profile(self.alice)["cash"], 500)
+        # Casados ya pueden comprar la joya de boda, pero no les alcanza: NOCASH (5).
+        couples.marry(self.alice, 2)
+        await alice.send(104, buy(37, 4))
+        self.assertEqual((await drain(alice))[0][1][0], 5)
+        # El diario usa la pose comprada; cuando la pareja ya no la tiene vuelve a la basica.
+        message = b"Juntos".ljust(250, b"\0")
+        await alice.send(272, b"\x06" + struct.pack("<8I", 22, uid, 3, 3, 4, 4, 1, 1) + struct.pack("<IB", 0, 0) + message)
+        self.assertEqual(await drain(alice), [(273, b"\x06\x01")])
+        await bob.send(272, b"\x05" + name("Alicia"))
+        self.assertEqual(struct.unpack_from("<4I", (await drain(bob))[0][1], 6), (22, 3, 4, 1))
+        with couples.connection:
+            couples.connection.execute("UPDATE couple_items SET expires = 1 WHERE uid = ?", (uid,))
+        await bob.send(272, b"\x05" + name("Alicia"))
+        self.assertEqual(struct.unpack_from("<4I", (await drain(bob))[0][1], 6), (2, 3, 4, 1))
+        # Al romper la pareja se pierden sus objetos.
+        couples.break_up(self.alice)
+        self.assertEqual(couples.connection.execute("SELECT COUNT(*) FROM couple_items").fetchone()[0], 0)
+        alice.close()
+        bob.close()
+
     async def test_dressing_room_toggle_is_answered(self):
         # Sin la respuesta 2010 la sala se queda bloqueada y no se puede ni salir.
         alice = await self.enter("alice", "secret1", "Alicia")
