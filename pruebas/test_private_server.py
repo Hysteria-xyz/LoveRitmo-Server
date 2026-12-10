@@ -449,6 +449,36 @@ class LobbyTests(ServerTestCase):
         alice.close()
         bob.close()
 
+    async def test_mail_letter_and_inbox_at_login(self):
+        name = lambda text: text.encode().ljust(20, b"\0")
+        alice = await self.enter("alice", "secret1", "Alicia")
+        bob = await self.enter("bob_2", "secret2", "Roberto")
+        letter = lambda to, text: (bytes((1,)) + name("Alicia") + name(to) + bytes(40) + struct.pack("<H", len(text)) + text
+                                   + b"\x00" + bytes(5))
+        # Carta a Roberto conectado: 528 = 1 a quien envia y el 526 en caliente (es el aviso) a quien recibe.
+        await alice.send(527, letter("roberto", b"Hola!"))
+        self.assertEqual(await alice.receive(), (528, b"\x01"))
+        identifier, body = await bob.receive()
+        self.assertEqual(identifier, 526)
+        mail_id, kind, sender, receiver, state = struct.unpack_from("<QB20s20sB", body)
+        self.assertEqual((kind, sender.rstrip(b"\0"), receiver.rstrip(b"\0"), state), (1, b"Alicia", b"Roberto", 2))
+        self.assertEqual(body[50 + 14 + 40:], struct.pack("<H", 5) + b"Hola!" + bytes(8))
+        await alice.send(527, letter("Nadie", b"?"))
+        self.assertEqual(await alice.receive(), (528, b"\x02"))
+        # Leido (530) y despues, al entrar en el mensajero, el buzon llega con el estado 1.
+        await bob.send(530, struct.pack("<Q", mail_id))
+        await bob.send(500, b"\x01")
+        packets = await drain(bob)
+        mails = [body for identifier, body in packets if identifier == 526]
+        self.assertEqual([(struct.unpack_from("<Q", m)[0], m[49]) for m in mails], [(mail_id, 1)])
+        # 529 lo borra y 531 sobre un correo que no existe responde igual (el cliente espera el 532).
+        await bob.send(529, struct.pack("<Q", mail_id))
+        await bob.send(531, struct.pack("<Q", mail_id))
+        self.assertEqual(await bob.receive(), (532, struct.pack("<BIBIBQB", 0, 0, 0xFF, 0, 0, 0, 1)))
+        self.assertEqual(self.server.mail.inbox(self.bob), [])
+        alice.close()
+        bob.close()
+
     async def test_messenger_friends_whisper_profile_and_block(self):
         name = lambda text: text.encode().ljust(20, b"\0")
         alice = await self.enter("alice", "secret1", "Alicia")
@@ -1237,10 +1267,12 @@ class RoomTests(LobbyTests):
         later = time.time() + 400
         with mock.patch.object(garden, "clock", lambda: later):
             packets = await ask(bytes((7, 0, 1)))
-        self.assertEqual([i for i, _ in packets], [2035, 2035, 136])
+        self.assertEqual([i for i, _ in packets], [2035, 199, 2035, 136])
         harvested = struct.unpack_from("<BBBIIIIIBIB", packets[0][1])
         self.assertEqual(harvested[:9], (1, 7, 1, 2, 100000 - 1300 - 5000 + 4, 3, 1, 0, 0))
-        self.assertEqual(packets[1], (2035, bytes((1, 11))))
+        # El 199 de tipo 0x11 quita la semilla cosechada del almacen del cliente.
+        self.assertEqual(packets[1], (199, struct.pack("<BBII", 1, 0x11, seed, 100000 - 1300 - 5000 + 4)))
+        self.assertEqual(packets[2], (2035, bytes((1, 11))))
         opened = (await ask(struct.pack("<BI", 1, self.alice)))[0][1]
         self.assertEqual(struct.unpack_from("<IIII", opened, 17 + 3), (6, pot, 0, 0))
         # Vender: no lo que esta en uso; la maceta guardada devuelve la mitad.
@@ -1280,7 +1312,7 @@ class RoomTests(LobbyTests):
         later = time.time() + 400
         with mock.patch.object(garden, "clock", lambda: later):
             await alice.send(2034, bytes((7, 0, 1)))
-            self.assertEqual([i for i, _ in await drain(alice)], [2035, 2035, 136])
+            self.assertEqual([i for i, _ in await drain(alice)], [2035, 199, 2035, 136])
         self.assertEqual(await bob.receive(), (136, self.server.characters.economic(self.bob)))
         self.assertEqual(self.server.characters.profile(self.bob)["beat"], 2)  # Reward_Helper_Gmoney de la semilla 35
         self.assertEqual(self.server.gardens.garden(self.bob)["exp"], 2)
@@ -2215,6 +2247,97 @@ class CreationAndShopTests(unittest.TestCase):
         self.assertEqual(store.ids(1), (3,))
 
 
+class MailStoreTests(unittest.TestCase):
+    def setUp(self):
+        from servidor.juego import mail, shop
+        from servidor.juego.characters import CharacterStore
+        from servidor.juego.messenger import MessengerStore
+        self.mail_module, self.shop = mail, shop
+        self.store = CharacterStore(":memory:")
+        for account, name in ((1, b"Alicia"), (2, b"Roberto")):
+            self.store.create(name.ljust(20, b"\0") + struct.pack("<5I", 1, 2, 3, 4, 5), account)
+        self.messenger = MessengerStore(self.store.connection)
+        # Catalogo minimo: el de verdad (data/shop-items.json) sale de la instalacion del juego.
+        general = lambda sn, name, price, server_sn: dict(kind=8, sn=sn, name=name, sell=True, condition="Default", currency="Cash",
+                                                          dates="NoneDateType", prices=[price, 0, 0, 0], server_sn=server_sn,
+                                                          avatar_class="Common", gender="1", max_quantity=0, minimum_level=0)
+        prices = {"8:9": general(9, "Dobla tu EXP", 1200, 9), "8:34": general(34, "Corazon x10", 800, 37)}
+        self.mail = mail.MailStore(self.store, self.messenger, prices)
+
+    def set(self, account, **values):
+        profile = self.store.profile(account)
+        profile.update(values)
+        self.store.update_profile(profile, account)
+
+    @staticmethod
+    def gift(kind, sn, duration=1, payment=3, to=b"Roberto", mail_type=3):
+        return (bytes((mail_type,)) + b"Alicia".ljust(20, b"\0") + to.ljust(20, b"\0") + bytes(40) + struct.pack("<H", 0)
+                + struct.pack("<BBIBB", 1, kind, sn, duration, payment) + bytes(5))
+
+    def test_shop_gift_charges_sender_and_goes_to_inventory(self):
+        self.set(1, cash=5000)
+        packets, target, notice = self.mail.add(1, self.gift(8, 9))   # "Dobla tu EXP", 1200 Cash
+        self.assertEqual((packets[0], [i for i, _ in packets], target), ((528, b"\x01"), [528, 136], 2))
+        self.assertEqual(self.store.profile(1)["cash"], 3800)
+        mail_id = struct.unpack_from("<Q", notice[1])[0]
+        self.assertEqual(struct.unpack_from("<II", notice[1], len(notice[1]) - 8), (8, 9))
+        self.assertEqual(self.mail.item_info(2, struct.pack("<Q", mail_id)),
+                         [(532, struct.pack("<BIBIBQB", 0, mail_id, 8, 9, 1, 0, 2))])
+        # Recoger: 139 con el registro largo de 37 bytes; el objeto ya es de Roberto. Una segunda vez falla.
+        [(identifier, body)] = self.mail.take(2, struct.pack("<QI", mail_id, 0))
+        self.assertEqual((identifier, body[:2], len(body)), (139, bytes((1, 8)), 2 + 37))
+        uid, sn = struct.unpack_from("<II", body, 2)
+        self.assertEqual([row[:2] for row in self.shop.owned_items(self.store, 8, 2)], [(uid, 9)])
+        self.assertEqual(self.mail.take(2, struct.pack("<QI", mail_id, mail_id)), [(139, b"\x08")])
+        # Sin saldo o con un objeto que no se vende: MAIL_ITEMFAIL y no se cobra nada.
+        self.set(1, cash=1000)
+        self.assertEqual(self.mail.add(1, self.gift(8, 9))[0], [(528, b"\x05")])
+        self.assertEqual(self.mail.add(1, self.gift(8, 999999))[0], [(528, b"\x05")])
+        self.assertEqual(self.store.profile(1)["cash"], 1000)
+
+    def test_sending_hearts_and_wishes(self):
+        self.set(1, hearts=10)
+        self.set(2, hearts=1)
+        packets, target, notice = self.mail.add(1, self.gift(10, 4, payment=4))
+        self.assertEqual(self.store.profile(1)["hearts"], 6)
+        mail_id = struct.unpack_from("<Q", notice[1])[0]
+        # Formato corto: el valor es el total nuevo.
+        self.assertEqual(self.mail.take(2, struct.pack("<QI", mail_id, 0))[0], (139, struct.pack("<BBII", 1, 10, 4, 5)))
+        self.assertEqual(self.mail.add(1, self.gift(10, 7, payment=4))[0], [(528, b"\x05")])   # no le alcanza
+        # Un deseo muestra el objeto pero no cobra ni se puede recoger.
+        packets, target, notice = self.mail.add(1, self.gift(8, 9, mail_type=4))
+        self.assertEqual(packets, [(528, b"\x01")])
+        self.assertEqual(self.mail.take(2, struct.pack("<QI", struct.unpack_from("<Q", notice[1])[0], 0)), [(139, b"\x08")])
+
+    def test_blocked_and_full_inbox(self):
+        letter = lambda: (b"\x01" + bytes(20) + b"Roberto".ljust(20, b"\0") + bytes(40) + struct.pack("<H", 2) + b"hi" + bytes(6))
+        self.messenger.block(2, b"Alicia")
+        self.assertEqual(self.mail.add(1, letter())[0], [(528, b"\x03")])
+        self.messenger.connection.execute("DELETE FROM msn_blocks")
+        for _ in range(self.mail_module.INBOX_MAX):
+            self.assertEqual(self.mail.add(1, letter())[0], [(528, b"\x01")])
+        self.assertEqual(self.mail.add(1, letter())[0], [(528, b"\x04")])
+        # El texto de 526 nunca pasa de 200 bytes (con mas de 500 el cliente se cierra al leerlo).
+        mail = self.mail.inbox(2)[0]
+        mail["text"] = b"x" * 900
+        self.assertLessEqual(len(self.mail.encode(mail)), 50 + 14 + 40 + 2 + 200 + 8)
+
+    def test_garden_seed_prize_by_mail(self):
+        from servidor.juego import garden
+        gardens = garden.GardenStore(self.store)
+        gardens.mail = self.mail
+        seed, pot = garden.ITEMS[61], garden.ITEMS[6]   # Magnolia: 1 % de "Corazon x10" (SN 34)
+        with mock.patch.object(garden, "chance", lambda: 0.5):
+            self.assertIsNone(gardens.prize(1, seed, pot))
+        with mock.patch.object(garden, "chance", lambda: 0.0):
+            identifier, body = gardens.prize(1, seed, pot)
+        self.assertEqual((identifier, struct.unpack_from("<II", body, len(body) - 8)), (526, (8, 34)))
+        self.assertEqual(struct.unpack_from("<20s", body, 9)[0].rstrip(b"\0"), b"LoveRitmo")
+        mail_id = struct.unpack_from("<Q", body)[0]
+        self.assertEqual(self.mail.take(1, struct.pack("<QI", mail_id, 0))[0][1][:2], bytes((1, 8)))
+        self.assertIsNone(gardens.prize(1, garden.ITEMS[35], pot))   # semilla sin premio
+
+
 class GardenStoreTests(unittest.TestCase):
     def setUp(self):
         from servidor.juego import garden
@@ -2240,7 +2363,7 @@ class GardenStoreTests(unittest.TestCase):
         self.set(1, hearts=5)
         reply = self.gardens.request(1, struct.pack("<BBIB", 8, 0, 2, 0))[0][1]
         self.assertEqual(struct.unpack("<BBB4H4HI", reply)[:7] + struct.unpack("<BBB4H4HI", reply)[-1:], (1, 14, 0, 0, 0, 0, 0, 4))
-        self.assertEqual([i for i, _ in self.gardens.request(1, bytes((7, 0, 1)))], [2035, 2035, 136])
+        self.assertEqual([i for i, _ in self.gardens.request(1, bytes((7, 0, 1)))], [2035, 199, 2035, 136])
 
     def test_couple_seed_gives_love_experience(self):
         from servidor.juego.couple import CoupleStore
@@ -2260,6 +2383,14 @@ class GardenStoreTests(unittest.TestCase):
             reply = gardens.request(1, bytes((7, 1, 1)))[0][1]
         self.assertEqual(couples.couple_of(1)["exp"], 384)  # Reward_Couple_exp de la semilla 82
         self.assertEqual(struct.unpack_from("<I", reply, 2 + 1 + 16)[0], 384)
+
+    def test_keeping_a_seed_returns_it_to_storage(self):
+        # Sub 5 = "Conservar semillas": la maceta se vacia y la semilla sigue siendo del jugador.
+        reply = self.gardens.request(1, bytes((5, 0)))
+        self.assertEqual(reply[0][1][:3], bytes((1, 5, 0)))
+        self.assertIn(self.seed, self.gardens.items(1))
+        self.assertNotIn(self.seed, self.gardens.in_use(1))
+        self.assertEqual(self.gardens.pots(1)[0]["seed_uid"], 0)
 
     def test_helping_without_free_helps_costs_three_hearts(self):
         self.gardens.request(2, struct.pack("<BI", 1, 1))

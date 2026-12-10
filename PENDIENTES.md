@@ -31,13 +31,14 @@ Ya no queda ninguno de los que salían como `unimplemented` en los registros. Lo
 
 - [ ] **Jardín de flores**: probarlo en el juego (comprar, plantar, regar, cosechar, visitar). Falta:
   - Ayudantes y «completar ya»: probarlos con dos jugadores y ajustar las ayudas diarias y el precio en corazones.
-  - Premio aleatorio por correo de algunas semillas de Cash (no hay correo todavía) y la experiencia de Fam de la tabla (no hay Fam).
-  - Una semilla cosechada sigue apareciendo en el almacén del juego hasta volver a entrar, aunque el servidor ya no la tiene.
+  - Premio aleatorio por correo: comprobar que llega y se recoge, y ajustar la probabilidad (ahora el valor de la tabla como %). Los premios de cupón faltan (no hay cupones). La experiencia de Fam tampoco (no hay Fam).
+  - Comprobar que la semilla cosechada desaparece del almacén al momento y que «Conservar semillas» la devuelve.
 - [ ] Probar en el juego montar juntos o ir de la mano (2011 y 2038) y que las emociones salgan escritas en el chat de los demás (98).
 
 ## 4. Otras cosas del juego
 
 - [ ] **Salas de 8 plazas**: probar en el juego una sala con 7 u 8 jugadores (antes eran 6) y una Fiesta de parejas con 4 parejas.
+- [ ] **Correo y regalos**: probar en el juego una carta, un regalo de la tienda, enviar corazones, un deseo y «recibir todo» del buzón.
 - [ ] **Espectadores**: probar en el juego pasar a mirar y volver, una partida con espectadores y el chat de un espectador (el grupo del 48 no está comprobado en el cliente).
 - [ ] **Premio del amigo secreto** al llegar al nivel 5.
 - [ ] **Música:** canciones que faltan en el catálogo. El 157 se queda sin respuesta (`musicdata_unavailable`).
@@ -47,7 +48,6 @@ Ya no queda ninguno de los que salían como `unimplemented` en los registros. Lo
 El juego no las ha mandado en ninguna prueba. Se harán cuando se prueben esas partes.
 
 - **Clanes:** 406–495, 2036.
-- **Correo y regalos:** 137, 138, 140, 141, 527–531.
 - **Ranking:** 173, 233, 235, 285.
 - **MyRoom y tablón:** 102, 306, 308, 311, 312.
 - **Lista de deseos:** 123, 125, 126.

@@ -34,6 +34,7 @@ from servidor.juego import messenger
 from servidor.juego.messenger import MessengerStore
 from servidor.juego import couple
 from servidor.juego import garden
+from servidor.juego import mail
 from servidor.juego.couple import CoupleStore
 from servidor.juego import rings
 from servidor.juego.rings import RingStore
@@ -122,6 +123,8 @@ class LabServer:
         self.couples = CoupleStore(self.characters.connection)
         self.rings = RingStore(self.characters.connection)
         self.gardens = garden.GardenStore(self.characters, self.couples)
+        self.mail = mail.MailStore(self.characters, self.messenger, self.item_prices)
+        self.gardens.mail = self.mail
         self.invites = invites.Invites()
         self.rooms.on_results = self.room_results
         self.rooms.wallet = self
@@ -528,6 +531,33 @@ class LabServer:
                 await send(messenger.SC_SEND_CONNECT, struct.pack("<I", other))
                 if account in m.friends(other):
                     await self.push(other, messenger.SC_SEND_CONNECT, mine)
+        # El cliente no pide el buzon: un 526 por correo (0x00450400).
+        for packet in self.mail.packets(account):
+            await send(*packet)
+
+    async def mail_packet(self, account, identifier, body, send, event):
+        """Correo del mensajero y regalos (servidor/juego/mail.py)."""
+        if identifier == mail.CS_MSN_ADDMAIL:
+            packets, target, notice = self.mail.add(account, body)
+            for packet in packets:
+                await send(*packet)
+            if notice is not None:
+                # El 526 en caliente es el aviso de correo nuevo.
+                await self.push(target, *notice)
+            event("mail_sent", result=packets[0][1][0], mail_type=body[0] if body else None)
+        elif identifier == mail.CS_MSN_CHECKMAIL:
+            self.mail.read(account, body)
+        elif identifier == mail.CS_MSN_SUBMAIL:
+            self.mail.delete(account, body)
+        elif identifier == mail.CS_MSN_MAILITEM:
+            for packet in self.mail.item_info(account, body):
+                await send(*packet)
+        elif identifier == mail.CS_REQ_PRESENTITEM:
+            packets = self.mail.take(account, body)
+            for packet in packets:
+                await send(*packet)
+            event("mail_item_taken", result=packets[0][1][0])
+        # 137 (deseo ya regalado) no espera respuesta.
 
     async def messenger_logout(self, account):
         mine = struct.pack("<I", account)
@@ -964,6 +994,8 @@ class LabServer:
                     # El 2033 cierra la cadena (0x005e8b4d). Con 00 el jardin propio se cuelga al abrirse:
                     # lleva siempre la piel basica (0x0085418d).
                     await send(garden.SC_SEND_INVENTORY_FLOWERGARDEN, self.gardens.inventory(account))
+                elif logged_in and identifier in mail.HANDLED:
+                    await self.mail_packet(account, identifier, body, send, event)
                 elif logged_in and identifier in messenger.HANDLED and await self.messenger_packet(account, identifier, body, send, event):
                     pass
                 elif identifier == 100 and logged_in:

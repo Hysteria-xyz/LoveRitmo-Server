@@ -71,11 +71,10 @@ def use_item(store, body, account=1, now=None):
     return ([(SC_SEND_USEITEM, struct.pack('<IB', sn, 1)), (SC_ITEM_DELETE, struct.pack('<BBBI', 1, 1, 8, row[0])),
              (136, store.economic(account))], dict(item_sn=sn, uid=row[0], hearts=hearts, result='usado'))
 
-def buy(store,prices,body,account=1,now=None):
-    now=int(time.time() if now is None else now)
-    try:request=parse_request(body)
-    except ValueError:return encode_reply(NOBUY),dict(result='solicitud_invalida')
-    def fail(reason,code=NOBUY):return encode_reply(code),dict(request,result=reason)
+def check(store,prices,request,account=1):
+    """Comprobaciones de compra (tambien para regalar: account es quien recibe). Devuelve
+    (entrada, moneda, precio) o (None, motivo, codigo)."""
+    def fail(reason,code=NOBUY):return None,reason,code
     if store.get(account) is None:return fail('sin_personaje')
     kind,sn,duration=(request[k] for k in ('item_type','item_sn','duration'))
     entry=prices.get(key(kind,sn))
@@ -90,7 +89,7 @@ def buy(store,prices,body,account=1,now=None):
     if field is None or {'GMoney':'beat','Cash':'cash'}.get(entry['currency'])!=field:return fail('moneda_incompatible')
     price=entry['prices'][duration-1]
     if price<=0:return fail('precio_no_disponible')
-    from servidor.juego.avatar_inventory import character_form, body_starter_items, owned_body_forms, BODY_ITEMS
+    from servidor.juego.avatar_inventory import character_form
     form=character_form(store.profile(account)['appearance'])
     if kind in (1,7,9) and entry.get('gender') in ('Male','Female') and (not form or not form.endswith('_'+entry['gender'])):
         return fail('cuerpo_o_genero_incompatible')
@@ -98,8 +97,25 @@ def buy(store,prices,body,account=1,now=None):
         if form is None or entry['avatar_class']!=form:return fail('cuerpo_o_genero_incompatible')
     if kind==8 and entry['server_sn']!=sn and sn not in HEART_PACKS:return fail('efecto_de_paquete_pendiente')
     if store.level(account)<entry.get('minimum_level',0):return fail('nivel_insuficiente')
+    return entry,field,price
+
+def expiry(entry,duration,now):
     days={1:1,2:7,3:30,4:0}[duration]
-    expires=now+days*86400 if days and entry['dates']!='NoneDateType' else 0
+    return now+days*86400 if days and entry['dates']!='NoneDateType' else 0
+
+def new_uid(connection):
+    return connection.execute('SELECT MAX(COALESCE(MAX(uid),2999999)+1,3000000) FROM character_shop_items').fetchone()[0]
+
+def buy(store,prices,body,account=1,now=None):
+    now=int(time.time() if now is None else now)
+    try:request=parse_request(body)
+    except ValueError:return encode_reply(NOBUY),dict(result='solicitud_invalida')
+    def fail(reason,code=NOBUY):return encode_reply(code),dict(request,result=reason)
+    entry,field,price=check(store,prices,request,account)
+    if entry is None:return fail(field,price)
+    kind,sn,duration=(request[k] for k in ('item_type','item_sn','duration'))
+    from servidor.juego.avatar_inventory import body_starter_items, owned_body_forms, BODY_ITEMS
+    expires=expiry(entry,duration,now)
     connection=store.connection
     with connection:
         clothing_count = len(store.purchases(account)) + 5 + len(body_starter_items(store, account))
@@ -112,7 +128,7 @@ def buy(store,prices,body,account=1,now=None):
         connection.execute('INSERT OR IGNORE INTO character_settings(account) VALUES (?)',(account,))
         changed=connection.execute(f'UPDATE character_settings SET {field}={field}-? WHERE account=? AND {field}>=?',(price,account,price)).rowcount
         if not changed:return fail('saldo_insuficiente',NOCASH if field=='cash' else NOMONEY)
-        uid=connection.execute('SELECT MAX(COALESCE(MAX(uid),2999999)+1,3000000) FROM character_shop_items').fetchone()[0]
+        uid=new_uid(connection)
         connection.execute('INSERT INTO character_shop_items VALUES (?,?,?,?,?,?,?,?,?,?)',(uid,account,kind,sn,duration,expires,now,price,field,1))
     profile=store.profile(account)
     balances=tuple(profile[k] for k in ('beat','cash','bonus_cash','hearts','points'))

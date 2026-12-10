@@ -10,6 +10,7 @@ Reglas propias (el cliente no las trae): el crecimiento empieza al regar, la rec
 de la semilla mas el bonus de la maceta en %, y una flor podrida se limpia sin recompensa.
 """
 import json
+import random
 import struct
 import time
 from datetime import datetime
@@ -37,6 +38,7 @@ ITEMS = {int(sn): item for sn, item in _table["items"].items()}
 LEVEL_EXP = _table["levels"]
 SET_ITEM = struct.Struct("<IIQBBH5B")
 clock = time.time
+chance = random.random
 
 
 def level_for(exp):
@@ -60,6 +62,8 @@ class GardenStore:
         self.characters = characters
         # CoupleStore opcional: la experiencia de pareja de algunas semillas (Reward_Couple_exp).
         self.couples = couples
+        # MailStore opcional: el premio aleatorio de algunas semillas llega por correo (Bonus_Random_*).
+        self.mail = None
         self.connection = characters.connection
         with self.connection:
             self.connection.execute("CREATE TABLE IF NOT EXISTS gardens (account INTEGER PRIMARY KEY, exp INTEGER NOT NULL DEFAULT 0, "
@@ -221,8 +225,9 @@ class GardenStore:
                     self.connection.execute("DELETE FROM garden_pots WHERE account = ? AND idx = ?", (account, index))
                 return reply(bytes((index,)))
             if sub == 5 and pot["seed_uid"]:
-                # Quitar la semilla: se pierde.
-                self.drop_seed(account, index, pot["seed_uid"])
+                # "Conservar semillas" (GARDEN_POTMENU_SEEDRESELL): la semilla vuelve al almacen; el cliente la
+                # devuelve el mismo a su inventario (0x00851e8d). Solo se vacia la maceta.
+                self.drop_seed(account, index, pot["seed_uid"], keep=True)
                 return reply(struct.pack("<BI", index, self.characters.profile(account)["beat"])) + [self.balances(account)]
             if sub == 6 and pot["seed_uid"] and not pot["grow_end"]:
                 seed, now = ITEMS[pot["seed_sn"]], clock()
@@ -312,17 +317,21 @@ class GardenStore:
                                     (helper, exp))
         self.pushes.append((helper, *self.balances(helper)))
 
-    def drop_seed(self, account, index, seed_uid):
+    def drop_seed(self, account, index, seed_uid, keep=False):
         with self.connection:
             self.connection.execute("UPDATE garden_pots SET seed_uid = 0, seed_sn = 0, grow_end = 0, spoil_end = 0, helper = 0, "
                                     "helper_state = 0 WHERE account = ? AND idx = ?", (account, index))
+            if keep:
+                return
             self.connection.execute("DELETE FROM character_shop_items WHERE uid = ? AND account = ? AND item_type = ?",
                                     (seed_uid, account, GARDEN_ITEM))
 
     def harvest(self, account, index, pot):
         """Sub 7: cosechar (crecida y sin pudrir) o limpiar (podrida). Respuesta con totales nuevos:
         u8 cosecha | u32 exp | u32 Beat | u32 exp jardin | u32 cantidad | u32 amor | u8 maceta | u32 corazones | u8 buzon.
-        Despues el sub 11 hace que el cliente vuelva a pedir su jardin y quite la semilla (0x00853537)."""
+        El sub 7 no toca el inventario del cliente: el 199 de tipo 0x11 borra la semilla por uid (0x0046c60a) y
+        refresca el almacen y su contador; va antes del sub 11, porque libera el candado del jardin (0x005d58b3).
+        Despues el sub 11 hace que el cliente vuelva a pedir su jardin (0x0085225c)."""
         now = clock()
         if pot is None or not pot["grow_end"] or now < pot["grow_end"]:
             raise ValueError("la flor aun no ha crecido")
@@ -354,9 +363,23 @@ class GardenStore:
                 self.connection.execute("INSERT INTO gardens (account, exp) VALUES (?, ?) ON CONFLICT(account) DO UPDATE SET exp = excluded.exp",
                                         (account, garden_exp))
         love = self.love(account)
+        prize = self.prize(account, seed, ITEMS[pot["pot_sn"]]) if harvested else None
+        # Ultimo byte = 1: el cliente avisa de que hay un premio en el buzon (GARDEN_RANDOMREWARD, 0x0085361e).
         payload = struct.pack("<BIIIIIBIB", int(harvested), profile["experience"], profile["beat"], garden_exp, int(harvested),
-                              love, index, profile["hearts"], 0)
-        return [(SC_ANS_FLOWERGARDEN, bytes((1, 7)) + payload), (SC_ANS_FLOWERGARDEN, bytes((1, 11))), self.balances(account)]
+                              love, index, profile["hearts"], int(prize is not None))
+        removed = (SC_ITEM_SELL, struct.pack("<BBII", 1, GARDEN_ITEM, pot["seed_uid"], profile["beat"]))
+        packets = [(SC_ANS_FLOWERGARDEN, bytes((1, 7)) + payload), removed, (SC_ANS_FLOWERGARDEN, bytes((1, 11))), self.balances(account)]
+        return packets + ([prize] if prize is not None else [])
+
+    def prize(self, account, seed, pot):
+        """Premio aleatorio de la semilla (Bonus_Random_ItemType/ItemSeq) con probabilidad Bonus_Random de la
+        semilla mas la de la maceta, en %: propuesta, el cliente no trae la regla. Solo objetos generales (8);
+        los cupones (15) no existen todavia en el servidor. Devuelve el 526 del correo o None."""
+        if self.mail is None or seed.get("random_kind") != 8 or not seed.get("random_sn"):
+            return None
+        if chance() * 100 >= seed.get("random", 0) + pot.get("random", 0):
+            return None
+        return self.mail.prize(account, 8, seed["random_sn"], b"Premio del jardin", "Premio de tu {}.".format(seed["name"]).encode("cp1252", "replace"))
 
     def love(self, account):
         row = self.connection.execute("SELECT exp FROM couples WHERE a = ? OR b = ?", (account, account)).fetchone() \
