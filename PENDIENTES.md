@@ -38,7 +38,7 @@ Ya no queda ninguno de los que salían como `unimplemented` en los registros. Lo
 ## 4. Otras cosas del juego
 
 - [ ] **Salas de 8 plazas**: probar en el juego una sala con 7 u 8 jugadores (antes eran 6) y una Fiesta de parejas con 4 parejas.
-- [ ] **Espectadores.** Los detalles de sala (197) mandan la lista vacía, y falta entrar a mirar una partida (36).
+- [ ] **Espectadores**: probar en el juego pasar a mirar y volver, una partida con espectadores y el chat de un espectador (el grupo del 48 no está comprobado en el cliente).
 - [ ] **Premio del amigo secreto** al llegar al nivel 5.
 - [ ] **Música:** canciones que faltan en el catálogo. El 157 se queda sin respuesta (`musicdata_unavailable`).
 

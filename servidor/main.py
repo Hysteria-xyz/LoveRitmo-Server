@@ -298,7 +298,7 @@ class LabServer:
         for member in (info["a"], info["b"]):
             room = self.rooms.room_of(member)
             if room is not None:
-                targets.update(seat.account for seat in room.seats.values())
+                targets.update(seat.account for seat in room.members())
         for target in targets:
             await self.push(target, couple.SC_SEND_NEWCOUPLE, payload)
 
@@ -476,7 +476,7 @@ class LabServer:
         await send(136, self.characters.economic(account))
         await self.push(target, *answer(1))
         if room is not None and room.seat_of(target) is not None:
-            await room.deliver(room.seats.values(), [answer(3)])
+            await room.deliver(room.members(), [answer(3)])
 
     def player_name(self, account):
         creation = self.characters.get(account)
@@ -778,7 +778,7 @@ class LabServer:
             room, seat, in_room = None, None, False
             packets = self.rooms.leave(current, account)
             if packets:
-                await current.deliver(current.seats.values(), packets)
+                await current.deliver(current.members(), packets)
             self.lobby.set_in_room(account, False)
             await self.rooms.refresh(current)
             event("room_left", room_id=current.id, remaining=len(current.seats))
@@ -1070,11 +1070,11 @@ class LabServer:
                     if claimed:
                         event("manito_reward", account_id=account, beat=claimed[0], level=claimed[1][1])
                         await send(*self.add_beat(account, claimed[0]))
-                elif identifier == couple.CS_SEND_COUPLEJUDGEMENT and room is not None and logged_in and len(body) == 13 and room.session.started:
+                elif identifier == couple.CS_SEND_COUPLEJUDGEMENT and room is not None and logged_in and len(body) == 13 and room.session.started and seat.group == 0:
                     # Juego en pareja: cada nota suma al total de quien la toco y al marcador de su
                     # pareja, y llega a toda la sala (tambien a quien la toco: su puntuacion sale del 148).
                     room.note_activity(seat.slot)
-                    await room.deliver(room.seats.values(), [(couple.SC_BROADCAST_COUPLEJUDGEMENT, room.session.couple_judgement(seat.slot, body))])
+                    await room.deliver(room.members(), [(couple.SC_BROADCAST_COUPLEJUDGEMENT, room.session.couple_judgement(seat.slot, body))])
                 elif identifier == CS_REQ_ALLWOWCOMBO and logged_in and len(body) == 2 and body[0] in ALLWOW_GRADES:
                     event("song_grade", account_id=account, grade=ALLWOW_GRADES[body[0]], spacebar=body[1], in_room=in_room)
                 elif identifier == CS_REQ_VEHICLES and room is not None and logged_in and len(body) == 9 and body[0] in (1, 2):
@@ -1083,14 +1083,14 @@ class LabServer:
                     # cuelga si solo uno esta en la sala: se reenvia a todos solo si estan los dos.
                     first, second = struct.unpack_from("<II", body, 1)
                     if (body[0] != 1 or first == account) and room.seat_of(first) is not None and room.seat_of(second) is not None:
-                        await room.deliver(room.seats.values(), [(CS_REQ_VEHICLES + 1, bytes(body))])
+                        await room.deliver(room.members(), [(CS_REQ_VEHICLES + 1, bytes(body))])
                     else:
                         event("room_request_rejected", identifier=identifier, detail="jugadores_fuera_de_la_sala")
                 elif identifier == CS_REQ_HANDGRIP and logged_in and len(body) == 11 and body[0] in (1, 2):
                     # Ir de la mano en la sala 3D. El 2039 con sub 1 forma la pareja solo si los dos estan en
                     # la sala; con otro sub la deshace sin buscar a nadie (0x0053eb31). Sin el sub 2 la
                     # pareja queda registrada y no deja enlazarse de nuevo.
-                    targets = room.seats.values() if room is not None else None
+                    targets = room.members() if room is not None else None
                     if targets is not None:
                         await room.deliver(targets, [(CS_REQ_HANDGRIP + 1, bytes(body))])
                     elif body[0] == 2:
@@ -1114,7 +1114,7 @@ class LabServer:
                     if not self.lobby.allow_chat(account):
                         event("chat_rejected", detail="antispam")
                     elif room is not None:
-                        await room.deliver(room.seats.values(), [(CS_DESC_EVENT + 1, bytes(body[1:]))])
+                        await room.deliver(room.members(), [(CS_DESC_EVENT + 1, bytes(body[1:]))])
                     else:
                         await send(CS_DESC_EVENT + 1, bytes(body[1:]))
                         await self.lobby.broadcast(account, CS_DESC_EVENT + 1, bytes(body[1:]))
@@ -1122,7 +1122,7 @@ class LabServer:
                     # Vestidor de la sala: [1][1][3 bytes]. El receptor de 2010 (0x0054583c, selector 1)
                     # lee lo mismo y marca el estado (3 o 4 en el ultimo byte). Sin respuesta la sala se
                     # queda bloqueada (no se puede ni salir); se reenvia a todos para que lo vean igual.
-                    await room.deliver(room.seats.values(), [(2010, bytes(body))])
+                    await room.deliver(room.members(), [(2010, bytes(body))])
                 elif identifier == 47 and room is not None and logged_in and not self.lobby.allow_chat(account):
                     event("chat_rejected", detail="antispam", in_room=True)
                 elif room is not None and logged_in and (identifier in (186, 111, 134, 153, 161, 163, 165, 179, rooms.CS_REQ_MONSTERHUNT, 38, 68, 42, 70, 45, 49, 201, 159, 40, 89, 47, 72, 74, 80, 84, 56, 36, rooms.CS_REQ_SLOT, rooms.CS_REQ_MASTERPOWER) or (identifier == 749 and len(body) == 3 and body[0] == 2)):

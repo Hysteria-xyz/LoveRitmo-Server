@@ -1689,7 +1689,7 @@ class RoomTests(LobbyTests):
         alice = await self.enter("alice", "secret1", "Alicia")
         await alice.send(25, create_room_body())
         slots = [body for identifier, body in await drain(alice) if identifier == 88]
-        self.assertEqual(slots, [bytes((slot, 0, 2)) for slot in range(1, 8)])
+        self.assertEqual(slots, [bytes((slot, 0, 2)) for slot in range(1, 8)] + [bytes((slot, 1, 2)) for slot in range(8)])
         # El dueño cierra el puesto 5: la sala lo muestra cerrado y deja de ser libre.
         await alice.send(87, bytes((5, 0, 3)))
         self.assertIn((88, bytes((5, 0, 3))), await drain(alice))
@@ -2009,13 +2009,92 @@ class RoomTests(LobbyTests):
         bob.close()
 
     async def test_room_is_full_at_eight(self):
+        # 8 jugadores; despues entran a mirar hasta 8 espectadores, y luego la sala esta llena.
         session = room_runtime.RoomSession(FakeCatalog(), songs_path=self.server.songs_path)
         room = rooms.Room(1, session, rooms.Seat(1, 0, None, b"A", [0] * 5, 1, 1))
-        for account in range(2, 9):
+        for account in range(2, 17):
             room.join(rooms.Seat(account, 0, None, b"P", [0] * 5, 1, 1))
         with self.assertRaises(rooms.JoinRefused):
             room.join(rooms.Seat(99, 0, None, b"Z", [0] * 5, 1, 1))
-        self.assertEqual(sorted(room.seats), list(range(8)))
+        self.assertEqual((sorted(room.seats), sorted(room.watchers)), (list(range(8)), list(range(8))))
+        self.assertEqual(sorted(session.humans), list(range(8)))
+        watcher = room.watchers[0]
+        self.assertEqual((watcher.account, watcher.group), (9, 1))
+        # Los espectadores se anuncian con el grupo 1 (34 byte 5) y sin 41.
+        self.assertEqual([(i, b[4:6]) for i, b in room.player_packets(watcher)], [(34, bytes((0, 1)))])
+
+    async def test_watchers_toggle_chat_and_master(self):
+        alice = await self.enter("alice", "secret1", "Alicia")
+        bob = await self.enter("bob_2", "secret2", "Roberto")
+        await alice.send(25, create_room_body())
+        await drain(alice)
+        await bob.send(TEST_JOIN, struct.pack("<I", 1) + bytes(8))
+        await drain(bob)
+        await drain(alice)
+        room = self.server.rooms.room_of(self.alice)
+        # 36: Roberto pasa a mirar; el 37 (resultado, puesto y grupo viejos y nuevos) llega a los dos.
+        await bob.send(36, b"")
+        moved = (37, bytes((1, 1, 0, 0, 1)))
+        self.assertEqual((await drain(bob), await drain(alice)), ([moved], [moved]))
+        self.assertEqual((sorted(room.seats), sorted(room.watchers), sorted(room.session.humans)), ([0], [0], [0]))
+        # Lo que hace un espectador lleva su grupo delante: movimiento 50 y chat 48.
+        await bob.send(49, bytes(20))
+        self.assertEqual(await drain(alice), [(50, bytes((1, 0)) + bytes(20))])
+        await drain(bob)
+        await bob.send(47, b"\x00\x02hi")
+        self.assertEqual((await drain(alice))[0][1][:3], bytes((0, 1, 0)))
+        await drain(bob)
+        # Un espectador no juega: sus notas no tienen respuesta.
+        await bob.send(72, bytes(8))
+        self.assertEqual(await drain(alice), [])
+        # La lista de detalles de la sala lo cuenta como espectador.
+        await alice.send(196, struct.pack("<I", 1))
+        detail = (await drain(alice))[0][1]
+        self.assertEqual((detail[49 + 24], detail[49 + 24 + 1 + 4:49 + 24 + 1 + 11]), (1, b"Roberto"))
+        # El dueño no puede pasar a mirar (alguien tiene que llevar la sala): rechazo solo para el.
+        await alice.send(36, b"")
+        self.assertEqual((await drain(alice), await drain(bob)), ([(37, bytes(5))], []))
+        # 175 sub 2 del dueño: devuelve a Roberto a jugar.
+        await alice.send(175, bytes((2, 0, 1)))
+        back = (37, bytes((1, 0, 1, 1, 0)))
+        self.assertEqual((await drain(alice), await drain(bob)), ([back], [back]))
+        self.assertEqual((sorted(room.seats), room.watchers, sorted(room.session.humans)), ([0, 1], {}, [0, 1]))
+        alice.close()
+        bob.close()
+
+    async def test_watcher_becomes_master_when_players_leave(self):
+        alice = await self.enter("alice", "secret1", "Alicia")
+        bob = await self.enter("bob_2", "secret2", "Roberto")
+        await alice.send(25, create_room_body())
+        await drain(alice)
+        await bob.send(TEST_JOIN, struct.pack("<I", 1) + bytes(8))
+        await drain(bob)
+        await bob.send(36, b"")
+        await drain(bob)
+        await drain(alice)
+        room = self.server.rooms.room_of(self.alice)
+        await alice.send(30, b"")
+        packets = await drain(bob)
+        self.assertIn((35, bytes((0, 0))), packets)
+        self.assertIn((37, bytes((1, 0, 1, 0, 0))), packets)
+        self.assertEqual([body[:2] for identifier, body in packets if identifier == 86], [bytes((0, 0))])
+        self.assertEqual((sorted(room.seats), room.watchers, room.master_seat().account), ([0], {}, self.bob))
+        bob.close()
+        alice.close()
+
+    async def test_watchers_stay_out_of_the_game(self):
+        session = room_runtime.RoomSession(FakeCatalog(), songs_path=self.server.songs_path)
+        room = rooms.Room(1, session, rooms.Seat(1, 0, None, b"A", [0] * 5, 1, 1))
+        room.join(rooms.Seat(2, 0, None, b"B", [0] * 5, 1, 1))
+        room.move(room.seats[1])
+        self.assertEqual((sorted(session.humans), sorted(session.scores), sorted(room.watchers)), ([0], [0], [0]))
+        # El 160 de un espectador lleva el grupo 1 delante.
+        sent = []
+        async def send(identifier, body):
+            sent.append((identifier, body))
+        room.seats[0].send = room.watchers[0].send = send
+        await room.handle(room.watchers[0], 159, b"\x03")
+        self.assertEqual(sent, [(160, bytes((1, 0, 3)))] * 2)
 
 
 PORTERO_SEED = bytes(range(32))

@@ -538,7 +538,7 @@ def encode_room_master(slot, flag, master_id, value=0):
     return struct.pack("<BBII", slot, flag, master_id, value)
 
 
-def encode_room_player(player_id, name, appearance, slot=0, level=1, experience=0):
+def encode_room_player(player_id, name, appearance, slot=0, level=1, experience=0, group=0):
     """SC_BROADCAST_JOIN_ROOM (34), receptor 0x005438b5: un jugador por paquete.
 
     Desplazamientos (cuerpo) verificados en el desensamblado: 0 uint32 identificador del
@@ -560,6 +560,7 @@ def encode_room_player(player_id, name, appearance, slot=0, level=1, experience=
     gender, form = avatar_body(appearance)
     struct.pack_into("<I", body, 0, player_id)
     body[4] = slot
+    body[5] = group  # 0 jugadores, 1 espectadores (info+9, 0x0054394a)
     body[10] = gender  # primer argumento de 0x407a1e
     body[11] = level
     struct.pack_into("<I", body, 12, experience)

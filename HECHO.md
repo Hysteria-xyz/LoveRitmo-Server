@@ -2,7 +2,7 @@
 
 Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENTES.md) y los detalles técnicos en [SERVIDOR.md](SERVIDOR.md).
 
-**Probado con el juego** quiere decir que se comprobó con el cliente real. Las 120 pruebas automáticas cubren todo lo de esta lista.
+**Probado con el juego** quiere decir que se comprobó con el cliente real. Las 123 pruebas automáticas cubren todo lo de esta lista.
 
 ## 1. Cuentas y login
 
@@ -64,6 +64,7 @@ Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENT
 
 - **Crear sala, entrar y salir** (27 → 29, 35), con dueño y traspaso cuando el dueño sale. *Probado con el juego.*
 - **Hasta 8 jugadores** por sala (4 parejas en los modos de pareja).
+- **Espectadores**: hasta 8 por sala. Se entra a mirar cuando no quedan puestos de jugador, o se cambia con el botón de la sala (o el dueño mueve a alguien); ven la partida y los resultados sin jugar.
 - **Puestos abiertos y cerrados:** del 1 al 6 abiertos, el 7 y el 8 cerrados. El dueño puede abrir y cerrar los vacíos (87/88). *Probado con el juego.*
 - **Nombrar master** desde el menú del jugador (175 → 86). *Probado con el juego.*
 - **Invitar a sala:**
@@ -138,5 +139,5 @@ Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENT
 - **Carpetas ordenadas:** `servidor/`, `cliente/`, `herramientas/` y `pruebas/`.
 - **Manifiesto de versión y auditoría:** el paquete no incluye el juego, la música ni datos de jugadores.
 - **Comprobación en GitHub** sin conversión de finales de línea.
-- **120 pruebas automáticas** con varios clientes simulados a la vez. Ya no fallan con el PC cargado: esperan a que llegue cada respuesta en vez de un tiempo fijo.
+- **123 pruebas automáticas** con varios clientes simulados a la vez. Ya no fallan con el PC cargado: esperan a que llegue cada respuesta en vez de un tiempo fijo.
 - **Copias de seguridad** de las bases de personajes y cuentas al arrancar, cada hora y al cerrar el servidor, con las 48 últimas.

@@ -70,13 +70,13 @@ JUMP_POINTS = 100
 JUMP_FEVER = 6
 
 
-def encode_chat(body, character_name, slot=0):
+def encode_chat(body, character_name, slot=0, group=0):
     # 0x0040d222: tipo, grupo, slot, nombre fijo de 20 bytes, largo y texto. El slot elige sobre que
     # personaje sale el bocadillo: con 0 todo lo decia el dueño de la sala.
     if len(body) < 2 or body[0] not in (0, 1) or not 1 <= body[1] <= 120 or len(body) != body[1] + 2:
         raise ValueError("Chat invalido: tipo, longitud o texto fuera de rango")
     name = character_name.split(b"\0", 1)[0][:19].ljust(20, b"\0")
-    return bytes((body[0], 0, slot)) + name + body[1:]
+    return bytes((body[0], group, slot)) + name + body[1:]
 
 
 class RoomSession:
@@ -1169,6 +1169,6 @@ class RoomSession:
             return [(37, bytes(5))]
         # 0x005354c5: slot y grupo preceden los 20 bytes originales de movimiento.
         if identifier == 49 and len(body) == 20:
-            # Orden segun el comentario del receptor (slot, grupo); sin confirmar con varios jugadores.
-            return [(50, bytes((slot, 0)) + body)]
+            # El receptor lee (grupo, puesto): el primer byte es el grupo (0x0053559c).
+            return [(50, bytes((0, slot)) + body)]
         return None

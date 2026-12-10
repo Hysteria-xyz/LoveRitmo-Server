@@ -141,6 +141,13 @@ Hecho:
   - Ver la ficha de otro jugador por su nombre.
   - El hash de contraseñas se calcula en otro hilo: un login no congela al resto.
 - Fase 3 (salas multijugador, preparada): hasta 8 jugadores por sala, dueño y traspaso, chat, canción e inicio solo del dueño, puntuaciones visibles para todos y resultados conjuntos (o 15 s después de que el último jugador que falta deje de tocar notas). En los modos por equipos, quien entra va al equipo con menos gente. Sin bots en modo público.
+- Espectadores (grupo 1, análisis en `analisis/paquetes/espectadores.md`): la sala del juego son 3 grupos × 8 puestos; el grupo 1 son 8 puestos para mirar.
+  - Quien entra en una sala sin puesto de jugador libre entra a mirar (34 con el byte 5 = 1); con los 8 de espectador ocupados, sala llena. No se entra a mitad de partida.
+  - 36 (uno mismo) o 175 sub 2 (el dueño, a otro): pasar a mirar o volver a jugar, solo en la sala de espera. El 37 `(1, puesto viejo, grupo viejo, puesto nuevo, grupo nuevo)` llega a toda la sala; sin sitio, o si el dueño intenta pasar a mirar, 37 con ceros (WAITROOM_NOSLOT) solo a quien pidió.
+  - Los espectadores reciben todo lo de la sala y la partida, pero no juegan: fuera de las puntuaciones, los equipos, la espera del final, los resultados (81) y los premios. Su chat, movimiento, emoción y estado de carga llevan el grupo 1.
+  - Si salen todos los jugadores, el primer espectador pasa a jugar y es el nuevo dueño.
+  - Los detalles de sala (197) listan a los espectadores.
+  - Arreglado de paso: el movimiento en la sala (50) iba con puesto y grupo al revés; con el puesto 3 o más el juego leía fuera de su tabla.
 - Lista de salas del lobby (`servidor/juego/rooms.py`, recuperada del cliente y probada con el juego): al entrar en el lobby el cliente pide la lista (91 → 95 la vacía y un 96 por sala) y el servidor le avisa de cada cambio (96 al crear, entrar, salir, empezar o terminar; 97 al cerrarse). El filtro por modo y las páginas los hace el propio juego. Entrar en una sala (27 → 29) desde la lista, con contraseña, por número o con «Ingreso rápido», con los mensajes de sala llena, contraseña incorrecta, partida en curso o sala inexistente. Los demás ven quién sale (35). Las salas 301 y 302 nunca se asignan: el juego las trata como salas especiales.
 - Cuenta Eñeños: pase firmado → ticket de un solo uso (sección anterior).
 - Login capturado con el juego real (9-dic-2026): paquete 1 de 24 bytes (uint32 + ID de 20 bytes, sin contraseña) y paquete 5 de 48 bytes (siete constantes y la IP local del PC en texto, sin cuenta). El cliente vuelve a entrar al game server al cambiar de canal: la sesión de su IP sigue válida mientras se use.
@@ -189,7 +196,7 @@ Hecho:
   - Ayudantes (reglas propias): quien visita un jardín puede pedir ayudar en una maceta que está creciendo (3 ayudas gratis al día; después cuesta 3 corazones). El dueño recibe la petición al momento y la acepta o la rechaza. Con el ayudante aceptado, la cosecha suma el extra de ayudante de la maceta y el ayudante gana la experiencia y el Beat de ayudante de la semilla.
   - «Completar ya» en el jardín propio: la flor termina de crecer al momento por 1 corazón por hora que falta (mínimo 1).
   - Toda petición tiene respuesta: lo no válido solo desbloquea el jardín, sin mensaje. Sin respuesta, el jardín y su tienda dejaban de responder toda la sesión.
-- 120 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
+- 123 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
 
 **Pendiente de confirmar con el juego instalado:**
 - Mensajero, parejas y juego en pareja entre dos jugadores reales: probado con un cliente real (entra al lobby con la lista, el diario de pareja y los bloqueados) y con clientes simulados, no con dos juegos a la vez. El significado del icono de cada amigo (se envía 0) y de la primera lista del 148 (se envía vacía) no se ha descifrado.
