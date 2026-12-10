@@ -556,13 +556,16 @@ def encode_room_player(player_id, name, appearance, slot=0, level=1, experience=
     if len(appearance) != 5:
         raise ValueError("The avatar needs five appearance identifiers")
     body = bytearray(ROOM_PLAYER_FIXED_SIZE)
+    from servidor.juego.avatar_inventory import avatar_body
+    gender, form = avatar_body(appearance)
     struct.pack_into("<I", body, 0, player_id)
     body[4] = slot
+    body[10] = gender  # primer argumento de 0x407a1e
     body[11] = level
     struct.pack_into("<I", body, 12, experience)
     for offset in (16, 36, 77):
         body[offset:offset + ROOM_NAME_SIZE] = fixed_field(name, ROOM_NAME_SIZE)
-    struct.pack_into("<I", body, 105, 1)
+    struct.pack_into("<I", body, 105, form)  # indice de cuerpo: 1 chico, 2 chica
     # 14 reordena cabeza/cara al llamar a 0x407a1e (0x5e5752..0x5e5767).
     # 34 llama con cara de 113 y cabeza de 109 (0x543e7a..0x543e9a).
     for offset, value in zip((109, 113, 117, 121, 125), appearance):

@@ -34,7 +34,7 @@ Los `.py` se pueden ejecutar por su ruta desde cualquier carpeta (`.venv\Scripts
 
 1. Abre `Launcher.bat` una vez para preparar tu instalación (tablas y música).
 2. Abre `Iniciar_Servidor.bat`. La primera vez crea `server.json`: pon tu IP pública en `public_address` (o la IP de la VPN si usáis una).
-3. Crea las cuentas con `Crear_Cuenta.bat` (la contraseña se pide sin mostrarse y se guarda con scrypt).
+3. Crea las cuentas con `Crear_Cuenta.bat` (la contraseña se pide sin mostrarse y se guarda con scrypt). También pregunta chico o chica: el juego solo ofrece en «Armar personaje» el género de la cuenta. Para cambiarlo en una cuenta que aún no tiene personaje: `.venv\Scripts\python.exe servidor\login\accounts.py --config server.json genero USUARIO chica`.
 4. Abre los puertos:
    - Firewall de Windows: ejecuta `herramientas\abrir_firewall.ps1` **como administrador** (abre 16101, 16102 y 16103).
    - Router: redirige TCP 16101, 16102 y 16103 a la IP local de este PC.
@@ -111,7 +111,8 @@ Límite conocido: el canje va por HTTP simple. Quien pueda espiar la red podría
   - Un personaje nuevo solo puede llevar la ropa básica de la pantalla de creación, de un mismo cuerpo, y un nombre que el resto del servidor acepte (1-19 caracteres occidentales, sin caracteres de control).
   - Los nombres de personaje se buscan en un índice en memoria: los mensajes a nombres inexistentes no pueden frenar el servidor.
   - Solo se guardan los tutoriales que existen; los objetos sin fecha solo se venden en su primera opción de precio.
-  - En las salas no se puede reiniciar ni cambiar de canción mientras otro jugador sigue tocando notas, y los resultados esperan a quien sigue jugando. Las partidas de menos de 30 s no dan experiencia de pareja ni puntos de amigo secreto.
+  - En las salas no se puede reiniciar ni cambiar de canción mientras otro jugador sigue tocando notas, y los resultados esperan a quien sigue jugando. Las partidas de menos de 30 s no dan experiencia, Beat, experiencia de pareja ni puntos de amigo secreto.
+  - Cada canción terminada da experiencia y Beat (`servidor/juego/rewards.py`): 20 + puntuación/1000 de experiencia y 100 + puntuación/200 de Beat, +20 % al primer puesto si hay dos o más personas. El juego los muestra en los resultados, sube de nivel solo y el servidor lo guarda en el personaje.
   - El perfil del diario solo guarda objetos que el jugador tiene, porque los dibuja el juego de quien abre la ficha.
   - Límite de paquetes por segundo por conexión.
   - Bloqueo temporal tras intentos fallidos por cuenta y por IP; bloqueo de la IP ante fuerza bruta evidente.
@@ -128,6 +129,8 @@ Hecho:
 - Fase 2 (lobby compartido, parcial):
   - Chat del lobby entre todos los jugadores conectados que no están en una sala, con antispam (más de 5 mensajes en 5 s silencia 30 s).
   - Listas de jugadores: «Comunidad» > Canal (171 → 172, todos los conectados con su sala o el lobby; el juego la pide cada 3 s) e «Invitar» en la sala de espera (131 → 132, quien está en el lobby). Falta el envío de la invitación (544).
+  - En la sala: el bocadillo del chat sale sobre quien escribe y el vestidor (2009 → 2010) responde; sin esa respuesta la sala se quedaba bloqueada.
+  - Chicas y chicos: cada personaje se manda con su género e índice de cuerpo (1 chico, 2 chica), en la sala, en la ficha y en el inventario; antes todas las chicas salían con el esqueleto de chico (hombros, codos y manos deformados) y sin cara en la ficha.
   - Ocupación real de los canales (todos los canales comparten un único lobby por ahora).
   - Ver la ficha de otro jugador por su nombre.
   - El hash de contraseñas se calcula en otro hilo: un login no congela al resto.
@@ -140,7 +143,7 @@ Hecho:
 - Parejas (`servidor/juego/couple.py`): proponer desde la sala de espera (272/1 → 273/1 al otro jugador), aceptar o rechazar (272/2: **0 acepta, 1 rechaza**), diario de pareja con mensaje (272/5 y 272/6), ruptura normal e inmediata (272/9 y 272/0xb), nivel de pareja (2007 → 2008; hasta 15, +10 de experiencia por partida juntos en la misma sala, 50 × nivel para subir) y juego en pareja (cada nota 147 se reenvía a la sala como 148). Sin implementar: anillos del sistema antiguo (239-244; 245 responde lista vacía), bodas (selectores 0x65 en adelante) y objetos de pareja (272/7 responde inventario vacío).
 - Colgante del destino (`servidor/juego/couple.py`): el cuestionario de 30 preguntas que el cliente envía con 269 (mis respuestas y lo que busco) se guarda y se devuelve con 270 → 271; el cliente calcula los corazones de afinidad en la sala.
 - Amigo secreto (`servidor/juego/manito.py`, 292/293): pareja asignada al azar entre los personajes sin pareja, medidor con puntos por partida jugada en la misma sala y premio en oro (1000 × nivel) al llenarlo.
-- 79 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
+- 84 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
 
 **Pendiente de confirmar con el juego instalado:**
 - Mensajero, parejas y juego en pareja entre dos jugadores reales: probado con un cliente real (entra al lobby con la lista, el diario de pareja y los bloqueados) y con clientes simulados, no con dos juegos a la vez. El significado del icono de cada amigo (se envía 0) y de la primera lista del 148 (se envía vacía) no se ha descifrado.

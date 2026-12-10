@@ -216,8 +216,10 @@ class CharacterStore:
             raise ValueError("Character does not exist")
         appearance = self.current_appearance(account)
         from servidor.juego.avatar_inventory import equipped_extra
+        from servidor.juego.avatar_inventory import avatar_body
         whole,accessories=equipped_extra(self,account)
-        return (struct.pack("<BIIIIIIIB",0,1,*appearance,whole,len(accessories))+b''.join(struct.pack('<I',sn) for sn in accessories)).ljust(230,b'\0')
+        # Genero e indice de cuerpo: el receptor (0x5e5668) los pasa tal cual a 0x407a1e.
+        return (struct.pack("<BIIIIIIIB",*avatar_body(appearance),*appearance,whole,len(accessories))+b''.join(struct.pack('<I',sn) for sn in accessories)).ljust(230,b'\0')
 
 
 class NameIndex:

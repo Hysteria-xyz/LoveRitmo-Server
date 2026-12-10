@@ -125,11 +125,29 @@ class LabServer:
         if room.session.played_s < rooms.MIN_REWARD_S:
             self.event("room_rewards_skipped", room_id=room.id, played_s=round(room.session.played_s, 1))
             return
-        for hook in (self.manito_results, self.couple_results):
+        for hook in (self.song_rewards, self.manito_results, self.couple_results):
             try:
                 await hook(room)
             except Exception as error:
                 self.event("room_results_hook_failed", room_id=room.id, hook=hook.__name__, detail=str(error))
+
+    async def song_rewards(self, room):
+        """Guarda la Exp y el Beat que el paquete 81 acaba de mostrar (el cliente ya los sumo)."""
+        from servidor.juego.rewards import level_for_experience
+        for slot, (experience, beat) in room.session.rewards.items():
+            human = room.session.humans.get(slot)
+            if human is None or self.characters.get(human["account"]) is None:
+                continue
+            account = human["account"]
+            profile = self.characters.profile(account)
+            total = min(2147483647, profile["experience"] + experience)
+            profile["level"] = min(99, max(profile["level"], level_for_experience(total)))
+            profile["experience"] = total
+            profile["beat"] = min(2147483647, profile["beat"] + beat)
+            self.characters.update_profile(profile, account)
+            # La siguiente partida parte de la XP nueva (el cliente suma sobre la de la sala).
+            human["level"], human["experience"] = profile["level"], self.characters.profile(account)["experience"]
+            self.event("song_rewards", account=account, experience=experience, beat=beat, level=profile["level"])
 
     async def couple_results(self, room):
         """Experiencia de pareja cuando los dos terminan una partida en la misma sala."""
@@ -339,6 +357,13 @@ class LabServer:
         if self.log:
             with self.log.open("a", encoding="utf-8") as stream:
                 stream.write(line + "\n")
+
+    def account_gender(self, account):
+        from servidor.juego.avatar_inventory import avatar_body
+        if self.characters.get(account) is not None:
+            return avatar_body(self.characters.current_appearance(account))[0]
+        gender = getattr(self.accounts, "gender", None)
+        return gender(account) if gender else 0
 
     def players(self, lobby_only=False, exclude=None):
         """Jugadores conectados con personaje para las listas de Comunidad e Invitar."""
@@ -604,7 +629,9 @@ class LabServer:
                             break
                         await self.replace_online(account, writer, event)
                     logged_in = True
-                    await send(6, b"\x01\x00\x00")
+                    # SC_GAMELOGIN: [1 ok][genero 0 chico / 1 chica][?] (0x5d5b51). El genero decide el
+                    # personaje que ofrece la pantalla de crear; si ya hay personaje, manda el suyo.
+                    await send(6, bytes((1, self.account_gender(account), 0)))
                     self.lobby.join(account, send)
                 elif identifier == 8 and logged_in:
                     if self.characters.get(account) is None:
@@ -745,6 +772,11 @@ class LabServer:
                     # Juego en pareja: cada nota se reenvia a toda la sala con el puesto de quien la toco.
                     room.note_activity(seat.slot)
                     await room.deliver(room.seats.values(), [(couple.SC_BROADCAST_COUPLEJUDGEMENT, couple.encode_judgement_relay(seat.slot, body))])
+                elif identifier == 2009 and room is not None and logged_in and len(body) == 11 and body[:8] == bytes((1, 0, 0, 0, 1, 0, 0, 0)):
+                    # Vestidor de la sala: [1][1][3 bytes]. El receptor de 2010 (0x0054583c, selector 1)
+                    # lee lo mismo y marca el estado (3 o 4 en el ultimo byte). Sin respuesta la sala se
+                    # queda bloqueada (no se puede ni salir); se reenvia a todos para que lo vean igual.
+                    await room.deliver(room.seats.values(), [(2010, bytes(body))])
                 elif identifier == 47 and room is not None and logged_in and not self.lobby.allow_chat(account):
                     event("chat_rejected", detail="antispam", in_room=True)
                 elif room is not None and logged_in and (identifier in (186, 111, 134, 179, 38, 68, 42, 70, 45, 49, 201, 159, 40, 89, 47, 72, 74, 80, 84, 56, 36) or (identifier == 749 and len(body) == 3 and body[0] == 2)):

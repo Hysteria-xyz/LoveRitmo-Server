@@ -199,10 +199,11 @@ def encode_exp(old_level, new_level, exp):
 
 
 def encode_member(account, name, appearance):
+    from servidor.juego.avatar_inventory import avatar_body
     head, face, top, bottom, shoes = appearance
-    # Mismo orden que 554: R1, ranura 1 (cara), ranura 0 (cabeza), 2, 3, 4 y conjunto completo.
+    # Mismo orden que 554: indice de cuerpo, ranura 1 (cara), ranura 0 (cabeza), 2, 3, 4 y conjunto completo.
     return (struct.pack("<I", account) + name_field(name) + b"\0"
-            + struct.pack("<7I", 1, face, head, top, bottom, shoes, 0xFFFFFFFF)
+            + struct.pack("<7I", avatar_body(appearance)[1], face, head, top, bottom, shoes, 0xFFFFFFFF)
             + struct.pack("<I", 0) + b"\x01\x00")
 
 

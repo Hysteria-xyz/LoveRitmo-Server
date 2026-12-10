@@ -166,6 +166,36 @@ def intro_code(address, width):
     return code.finish()
 
 
+def centered_background_code(address, factory, offset):
+    """Fondo de 1024x768 de una pantalla 4:3 (crear personaje): sin estirar y centrado en x."""
+    code = X86(address)
+    code.emit('ff742404')  # mismo argumento; la fabrica sin el estirado global
+    code.jump('e8', factory)
+    code.emit('85c0')
+    code.jump('0f84', 'done')
+    code.emit('c74028'); code.emit(struct.pack('<f', offset))  # +0x28: x del nodo de interfaz
+    code.label('done')
+    code.emit('c20400')
+    return code.finish()
+
+
+def uipos_center_code(address, data, offset_address):
+    """Envuelve 0x5c6be8 (posicion por nombre del .uipos): devuelve una copia con x + desplazamiento.
+
+    data: +0 retorno guardado, +4/+8 copia {x, y}. Quien llama lee [eax] y [eax+4] enseguida, asi que
+    la copia compartida basta y los datos cargados del .uipos no se tocan.
+    """
+    code = X86(address)
+    code.emit('8f05'); code.emit(struct.pack('<I', data))
+    code.jump('e8', 0x5c6be8)  # thiscall; la funcion saca la cadena (ret 0x1c)
+    code.emit('d900 d805'); code.emit(struct.pack('<I', offset_address))
+    code.emit('d91d'); code.emit(struct.pack('<I', data+4))
+    code.emit('8b4804 890d'); code.emit(struct.pack('<I', data+8))
+    code.emit('b8'); code.emit(struct.pack('<I', data+4))
+    code.emit('ff25'); code.emit(struct.pack('<I', data))
+    return code.finish()
+
+
 def install(source, resolution):
     width, height = resolution
     # Los anclajes del HUD se desplazan con el ancho logico sobrante (ancho*768/alto - 1024): hace falta
@@ -270,8 +300,31 @@ def install(source, resolution):
         if len(expected)!=5 or expected[0]!=0xe8 or source[offset:offset+5]!=expected:
             raise ValueError('Ruta de presentación no reconocida')
         output[offset:offset+5]=b'\xe8'+struct.pack('<i',0x400000+virtual+intro_offset-address-5)
+    # Crear personaje (hud-createchar-hooks.json): el fondo se centra en vez de estirarse, las posiciones
+    # leidas del .uipos se desplazan al centro y el area para girar el personaje se mueve igual.
+    center=(width*768/height-1024)/2
+    hooks=json.loads((Path(__file__).resolve().parents[1]/'data/hud-createchar-hooks.json').read_text(encoding='utf-8'))
+    uipos_data=align(len(payload),16)
+    payload=payload.ljust(uipos_data,b'\0')+struct.pack("<Ifff",0,0,0,center)
+    centered_offset=align(len(payload),16)
+    payload=payload.ljust(centered_offset,b'\x90')+centered_background_code(0x400000+virtual+centered_offset,0x400000+virtual+factory_offset,center)
+    uipos_offset=align(len(payload),16)
+    payload=payload.ljust(uipos_offset,b'\x90')+uipos_center_code(0x400000+virtual+uipos_offset,0x400000+virtual+uipos_data,0x400000+virtual+uipos_data+12)
+    targets={'background-centered':centered_offset,'uipos-x-center':uipos_offset}
+    for site in hooks['calls']:
+        address=site['address']; offset=image.get_offset_from_rva(address-0x400000)
+        expected=bytes.fromhex(site['before'])
+        if site['kind'] not in targets or len(expected)!=5 or expected[0]!=0xe8 or source[offset:offset+5]!=expected:
+            raise ValueError('Llamada de crear personaje no reconocida')
+        output[offset:offset+5]=b'\xe8'+struct.pack('<i',0x400000+virtual+targets[site['kind']]-address-5)
+    for site in hooks['immediates']:
+        address=site['address']; offset=image.get_offset_from_rva(address-0x400000)
+        expected=bytes.fromhex(site['before'])
+        if site['kind']!='imm32-minus-center' or len(expected)!=6 or source[offset:offset+6]!=expected or struct.unpack_from('<i',expected,2)[0]!=site['value']:
+            raise ValueError('Inmediato de crear personaje no reconocido')
+        struct.pack_into('<i',output,offset+2,site['value']-int(round(center)))
     edge_sites=[]
-    for name in ('hud-edge-sites.json','hud-menu-extra-sites.json','hud-menu-final-sites.json','hud-gameplay-edge-sites.json','hud-music-edge-sites.json','hud-menu-centered-sites.json','hud-results-sites.json'):
+    for name in ('hud-edge-sites.json','hud-menu-extra-sites.json','hud-menu-final-sites.json','hud-gameplay-edge-sites.json','hud-music-edge-sites.json','hud-menu-centered-sites.json','hud-results-sites.json','hud-createchar-sites.json'):
         site_path=Path(__file__).resolve().parents[1]/'data'/name
         if site_path.exists():
             edge_sites.extend(json.loads(site_path.read_text(encoding='utf-8')))
@@ -340,7 +393,7 @@ def install(source, resolution):
         'cursor_particles_scaled':True,'timeline_viewport_scaled':True,
         'edge_anchor_sites':len(edge_sites),'intro_centered_calls':len(intro_sites),'world_overlay_calls':len(world_sites),
         'gameplay_metric_overrides':len(overrides),'lobby_background_extended':True,
-        'gameplay_integer_overrides':len(integer_sites),
+        'gameplay_integer_overrides':len(integer_sites),'create_character_hooks':len(hooks['calls'])+len(hooks['immediates']),
         'projection_and_composite_updated':True}
 
 

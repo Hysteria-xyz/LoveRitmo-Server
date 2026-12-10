@@ -1,0 +1,67 @@
+{
+  "calls": [
+    {
+      "address": 5214745,
+      "before": "e8b20b4800",
+      "kind": "background-centered",
+      "description": "CGameStage_CreateChar UI setup: call 0x979dd0 (UI sprite factory) for make_charac_bg.png (1024x768). Must call the unstretched factory trampoline (.lrwide factory_offset) and then set node +0x28 = (L-1024)/2"
+    },
+    {
+      "address": 5210754,
+      "before": "e861e90c00",
+      "kind": "uipos-x-center",
+      "description": "slot layout 0x4f825f: uipos lookup 'slot1' -> x base of the hair row (cards x = slot1.x + 138*i)"
+    },
+    {
+      "address": 5210794,
+      "before": "e839e90c00",
+      "kind": "uipos-x-center",
+      "description": "slot layout: uipos lookup 'slot4' -> x base of the top row"
+    },
+    {
+      "address": 5210828,
+      "before": "e817e90c00",
+      "kind": "uipos-x-center",
+      "description": "slot layout: uipos lookup 'slot7' -> x base of the pants row"
+    },
+    {
+      "address": 5210862,
+      "before": "e8f5e80c00",
+      "kind": "uipos-x-center",
+      "description": "slot layout: uipos lookup 'slot10' -> x base of the shoes row"
+    },
+    {
+      "address": 5214232,
+      "before": "e8cbdb0c00",
+      "kind": "uipos-x-center",
+      "description": "UI setup: uipos lookup 'makecharac_bt' -> 'Crear personaje' button (local, made by 0x5c1e57 at 0x4f9269, +0x28/+0x2c set at 0x4f9273) (661,683)"
+    },
+    {
+      "address": 5216339,
+      "before": "e890d30c00",
+      "kind": "uipos-x-center",
+      "description": "UI setup: uipos lookup 'turnleft' -> button this+0x35 (845,602)"
+    },
+    {
+      "address": 5216373,
+      "before": "e86ed30c00",
+      "kind": "uipos-x-center",
+      "description": "UI setup: uipos lookup 'turnright' -> button this+0x39 (917,602)"
+    },
+    {
+      "address": 5216413,
+      "before": "e846d30c00",
+      "kind": "uipos-x-center",
+      "description": "UI setup: uipos lookup 'reset' -> button this+0x31 (881,602)"
+    }
+  ],
+  "immediates": [
+    {
+      "address": 5211588,
+      "before": "81c175fdffff",
+      "value": -651,
+      "kind": "imm32-minus-center",
+      "description": "mouse-down 0x4f8589: avatar drag hit test x in [651, 651+292] (add ecx,-651; cmp ecx,0x124; ja). New imm32 = -(651 + round((L-1024)/2)). y test (add ecx,-0x54; cmp 0x225) unchanged"
+    }
+  ]
+}

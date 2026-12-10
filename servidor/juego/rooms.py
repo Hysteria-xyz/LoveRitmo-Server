@@ -244,7 +244,7 @@ class Room:
             await self.finish_request(seat)
             return True
         if identifier == 47:
-            await self.deliver(self.seats.values(), [(48, encode_chat(body, seat.name))])
+            await self.deliver(self.seats.values(), [(48, encode_chat(body, seat.name, seat.slot))])
             return True
         if identifier == 38 and body != b"\x01":
             if seat.slot != self.master:

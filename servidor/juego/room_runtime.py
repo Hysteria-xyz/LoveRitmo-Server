@@ -15,12 +15,13 @@ GAMEINFO = struct.Struct("<BBI6BHHBBI")
 TEAM_MODES = (2, 7, 8)   # equipos y supervivencia
 
 
-def encode_chat(body, character_name):
-    # 0x0040d222: tipo, grupo, slot, nombre fijo de 20 bytes, largo y texto.
+def encode_chat(body, character_name, slot=0):
+    # 0x0040d222: tipo, grupo, slot, nombre fijo de 20 bytes, largo y texto. El slot elige sobre que
+    # personaje sale el bocadillo: con 0 todo lo decia el dueño de la sala.
     if len(body) < 2 or body[0] not in (0, 1) or not 1 <= body[1] <= 120 or len(body) != body[1] + 2:
         raise ValueError("Chat invalido: tipo, longitud o texto fuera de rango")
     name = character_name.split(b"\0", 1)[0][:19].ljust(20, b"\0")
-    return bytes((body[0], 0, 0)) + name + body[1:]
+    return bytes((body[0], 0, slot)) + name + body[1:]
 
 
 class RoomSession:
@@ -62,6 +63,7 @@ class RoomSession:
         self.final_result = None
         self.started_at = None
         self.played_s = 0.0
+        self.rewards = {}
         if self.song_id is not None:
             # 18 bytes del emisor 0x00531e78; selector 0 = cancion concreta.
             self.request = struct.pack("<BBI6BHHBB", mode, 1, self.song_id,
@@ -174,28 +176,31 @@ class RoomSession:
             return self.final_result
         if not self.started:
             raise ValueError("No hay partida iniciada para terminar")
-        # Receptor 0x00860284: cabecera 27 bytes y un registro de jugador de 78 bytes.
-        # No se inventan premios: campos de economia a cero y nivel/XP actuales.
+        # Receptor 0x00860284: cabecera 27 bytes y un registro de jugador de 78 bytes: slot en 0,
+        # puntuacion en 1, Exp ganada (int16) en 5 y Beat ganado (int16) en 7. El byte 69 es una pieza
+        # de puzzle y el uint32 en 70 puntos de gremio: a cero, o el cliente muestra premios falsos.
+        from servidor.juego.rewards import MIN_REWARD_S, song_rewards
+        self.played_s = time.monotonic() - self.started_at if self.started_at is not None else 0.0
         header = bytearray(27)
         header[26] = len(self.humans) + self.bot_count
+        everyone = [self.scores[slot] for slot in self.humans] + list(self.bot_scores.values())
+        self.rewards = {}
         players = bytearray()
         for slot, human in sorted(self.humans.items()):
             player = bytearray(78)
             player[0] = slot
             struct.pack_into("<I", player, 1, self.scores[slot])
-            player[69] = human["level"]
-            struct.pack_into("<I", player, 70, human["experience"])
+            if self.played_s >= MIN_REWARD_S:
+                rank = 1 + sum(score > self.scores[slot] for score in everyone)
+                self.rewards[slot] = song_rewards(self.scores[slot], rank, len(self.humans))
+                struct.pack_into("<hh", player, 5, *self.rewards[slot])
             players.extend(player)
         for slot, score in self.bot_scores.items():
             record = bytearray(78)
             record[0] = slot
             struct.pack_into("<I", record, 1, score)
-            from servidor.juego.progression import LEVEL_XP
-            record[69] = self.bots[slot]["level"]
-            struct.pack_into("<I", record, 70, LEVEL_XP[record[69]])
             players.extend(record)
         self.final_result = bytes(header + players)
-        self.played_s = time.monotonic() - self.started_at if self.started_at is not None else 0.0
         if self.results is not None:
             for slot, human in self.humans.items():
                 match = self.match_id if slot == 0 else f"{self.match_id}-{slot}"
@@ -353,7 +358,7 @@ class RoomSession:
                 return [(39, self.room_info())]
             return [(39, self.update_room(body))]
         if identifier == 47:
-            return [(48, encode_chat(body, self.character_name))]
+            return [(48, encode_chat(body, self.character_name, slot))]
         if identifier == 72:
             return self.score_packets(body, slot=slot)
         if identifier == 74:

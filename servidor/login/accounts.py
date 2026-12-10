@@ -110,16 +110,37 @@ class AccountStore:
             # encontrar la sesion si el paquete 5 repite ese ID en lugar del usuario.
             if "login_id" not in {row[1] for row in self.connection.execute("PRAGMA table_info(sessions)")}:
                 self.connection.execute("ALTER TABLE sessions ADD COLUMN login_id TEXT NOT NULL DEFAULT ''")
+            # Genero de la cuenta (0 chico, 1 chica): el juego lo recibe en SC_GAMELOGIN y con el
+            # decide que personaje se puede crear.
+            if "gender" not in {row[1] for row in self.connection.execute("PRAGMA table_info(accounts)")}:
+                self.connection.execute("ALTER TABLE accounts ADD COLUMN gender INTEGER NOT NULL DEFAULT 0")
 
     # --- cuentas -------------------------------------------------------------------------------
     @serialized
-    def create(self, username, password):
+    def create(self, username, password, gender=0):
         validate_username(username)
         validate_password(password)
+        if gender not in (0, 1):
+            raise ValueError("Género: 0 chico o 1 chica")
         salt = secrets.token_bytes(16)
         digest = _hash(client_secret(password, self.transform), salt)
         with self.connection:
-            return self._insert_account(username, salt, digest)
+            identifier = self._insert_account(username, salt, digest)
+            self.connection.execute("UPDATE accounts SET gender = ? WHERE id = ?", (gender, identifier))
+            return identifier
+
+    def gender(self, account):
+        with self.lock:
+            row = self.connection.execute("SELECT gender FROM accounts WHERE id = ?", (account,)).fetchone()
+        return row[0] if row else 0
+
+    @serialized
+    def set_gender(self, username, gender):
+        if gender not in (0, 1):
+            raise ValueError("Género: 0 chico o 1 chica")
+        with self.connection:
+            if not self.connection.execute("UPDATE accounts SET gender = ? WHERE username = ?", (gender, username)).rowcount:
+                raise ValueError("No existe esa cuenta")
 
     def _insert_account(self, username, salt, digest):
         if self.connection.execute("SELECT 1 FROM accounts WHERE username = ?", (username,)).fetchone():
@@ -412,7 +433,12 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Administra las cuentas del servidor privado")
     parser.add_argument("--config", type=Path)
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("crear").add_argument("usuario")
+    create = sub.add_parser("crear")
+    create.add_argument("usuario")
+    create.add_argument("--genero", choices=("chico", "chica"), default="chico", help="personaje que se podrá crear")
+    gender = sub.add_parser("genero", help="cambia el género de una cuenta que aún no tiene personaje")
+    gender.add_argument("usuario")
+    gender.add_argument("genero", choices=("chico", "chica"))
     sub.add_parser("clave").add_argument("usuario")
     sub.add_parser("listar")
     sub.add_parser("enenos", help="cuentas vinculadas a Cuenta Eñeños")
@@ -438,10 +464,14 @@ def main(argv=None):
             if password != getpass.getpass("Repite la contraseña: "):
                 raise ValueError("Las contraseñas no coinciden")
             if args.command == "crear":
-                print(f"Cuenta creada: {args.usuario} (id {store.create(args.usuario, password)})")
+                identifier = store.create(args.usuario, password, int(args.genero == "chica"))
+                print(f"Cuenta creada: {args.usuario} (id {identifier}, {args.genero})")
             else:
                 store.set_password(args.usuario, password)
                 print("Contraseña cambiada.")
+        elif args.command == "genero":
+            store.set_gender(args.usuario, int(args.genero == "chica"))
+            print(f"Género cambiado: {args.genero}. Si la cuenta ya tiene personaje, manda el del personaje.")
         elif args.command == "listar":
             now = time.time()
             for identifier, username, created, banned, reason, last_login, last_ip in store.list():

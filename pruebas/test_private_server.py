@@ -976,6 +976,30 @@ class RoomTests(LobbyTests):
         bob.close()
         carol.close()
 
+    async def test_account_gender_reaches_the_game(self):
+        # La pantalla de crear personaje ofrece chico o chica segun el segundo byte de SC_GAMELOGIN.
+        self.accounts.create("dana", "secret4", gender=1)
+        client, _ = await self.login_as("dana", "secret4")
+        client.close()
+        game = FakeClient(self.server)
+        await game.connect(self.ports[1])
+        await game.send(5, b"dana\0")
+        self.assertEqual(await game.receive(), (6, b"\x01\x01\x00"))
+        game.close()
+        self.accounts.set_gender("dana", 0)
+        with self.assertRaises(ValueError):
+            self.accounts.set_gender("dana", 2)
+
+    async def test_dressing_room_toggle_is_answered(self):
+        # Sin la respuesta 2010 la sala se queda bloqueada y no se puede ni salir.
+        alice = await self.enter("alice", "secret1", "Alicia")
+        await alice.send(25, create_room_body())
+        await drain(alice)
+        request = bytes.fromhex("0100000001000000000004")
+        await alice.send(2009, request)
+        self.assertEqual(await drain(alice), [(2010, request)])
+        alice.close()
+
     async def test_community_and_invite_player_lists(self):
         alice = await self.enter("alice", "secret1", "Alicia")
         bob = await self.enter("bob_2", "secret2", "Roberto")
@@ -1051,6 +1075,34 @@ class CreationAndShopTests(unittest.TestCase):
                  (624, "Basic", "Tunic", "Form_00_Female"), (199, "Basic", "Pants", "Form_00_Female"),
                  (13, "Basic", "Shoes", "Form_00_Female"), (64, "SoldOut", "Head", "Form_00_Female"),
                  (90, "Basic", "Head", "Form_00_Male")]}
+
+    def test_shop_guild_list_gets_an_answer_for_any_flag(self):
+        # La tienda espera 471 a la lista de Fam (selector 15) antes de quitar el "Cargando".
+        from servidor.juego.lobby_replies import lobby_reply
+        for flag in (0, 0x62):
+            self.assertEqual(lobby_reply(470, bytes((15, flag))), (471, bytes((15, 1, 0))))
+
+    def test_song_rewards_and_levels(self):
+        from servidor.juego.rewards import song_rewards, level_for_experience
+        self.assertEqual(song_rewards(0), (0, 0))
+        self.assertEqual(song_rewards(40180, 1, 2), (72, 360))   # primer puesto con dos personas: +20 %
+        self.assertEqual(song_rewards(40180, 1, 1), (60, 300))
+        self.assertEqual(song_rewards(10 ** 9), (32767, 32767))  # int16 del paquete 81
+        from servidor.juego.progression import LEVEL_XP
+        self.assertEqual((level_for_experience(LEVEL_XP[2] - 1), level_for_experience(LEVEL_XP[2])), (1, 2))
+
+    def test_avatar_body_index_follows_the_clothes(self):
+        # Primer y segundo argumento de 0x407a1e: genero e indice de cuerpo (1 chico, 2 chica).
+        from servidor.juego import avatar_inventory
+        from servidor.comun.protocol import encode_room_player
+        catalog = {"7": {"part": "Head", "class": "Form_00_Female"}, "6": {"part": "Face", "class": "Form_00_Female"},
+                   "624": {"part": "Tunic", "class": "Form_00_Female"}, "199": {"part": "Pants", "class": "Form_00_Female"},
+                   "13": {"part": "Shoes", "class": "Form_00_Female"}}
+        with mock.patch.object(avatar_inventory, "avatar_items", return_value=catalog):
+            self.assertEqual(avatar_inventory.avatar_body([7, 6, 624, 199, 13]), (1, 2))
+            body = encode_room_player(11, b"Probadora", [7, 6, 624, 199, 13])
+            self.assertEqual((body[10], struct.unpack_from("<I", body, 105)[0]), (1, 2))
+            self.assertEqual(avatar_inventory.avatar_body([1, 2, 3, 4, 5]), (0, 1))
 
     def test_only_basic_clothing_of_one_body_at_creation(self):
         from servidor.juego.avatar_inventory import creation_problem

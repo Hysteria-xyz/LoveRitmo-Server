@@ -1,0 +1,18 @@
+[
+  {
+    "address": 5214184,
+    "before": "d905f030ae00",
+    "value": 635.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CGameStage_CreateChar UI setup 0x4f8f97: x of the character-name edit box (this+0x29, typed text/caret) and of the hint label 'Ingresa el nombre del personaje.' (this+0x2d, string id 225). Both get (635,652) into +0x28/+0x2c at 0x4f9524 / 0x4f94cc. The name-box frame itself is painted inside make_charac_bg.png (x 626..837)"
+  },
+  {
+    "address": 5217978,
+    "before": "d9054831ae00",
+    "value": 608.0,
+    "anchor": "center",
+    "precision": "float",
+    "description": "CRndCreateChar avatar setup 0x4f9e4c (reached from CGameStage_CreateChar vf5 0x4f7c2a): x of the IGwBillboard (this+0x41, +8) that shows the 512x1024 avatar render target cropped to 292x549, at (608,84)"
+  }
+]

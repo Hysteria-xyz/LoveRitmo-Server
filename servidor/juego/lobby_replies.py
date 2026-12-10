@@ -93,7 +93,9 @@ def lobby_reply(identifier, body):
         # del primer listado (pares de bytes) y, siempre, otro byte con la del segundo (0x005cf2c2). Con un
         # solo byte el cliente leeria el segundo contador de datos viejos del buffer, asi que van los dos a 0.
         return SC_SEND_COLLECTION, body + b"\0\0"
-    if identifier == CS_GENERIC_GUILD and body == bytes([GUILD_SELECTOR_LIST, 0]):
+    if identifier == CS_GENERIC_GUILD and len(body) == 2 and body[0] == GUILD_SELECTOR_LIST:
+        # El segundo byte varia (0 con larusa, 0x62 con una chica nueva al abrir la tienda); sin
+        # respuesta la tienda se queda en "Cargando".
         # Receptor 0x005f145f (selector 15): selector, resultado 1 y cantidad. Cantidad 0 toma la
         # ruta de lista vacia y completa el componente por [this+0x2c]. Sin confirmar con el cliente.
         return SC_GENERIC_GUILD, bytes([GUILD_SELECTOR_LIST, 1, 0])

@@ -143,6 +143,25 @@ def equipped_extra(store,account=1):
     return sets.get(row[0],0xffffffff),[accessories[uid] for uid in struct.unpack(f'<{len(row[1])//4}I',row[1]) if uid in accessories]
 
 
+# Indice de cuerpo que el cliente pasa a 0x407a1e (segundo argumento) junto con el genero (primero).
+# Al crear personaje (0x5eb2e9) usa 1 si la cuenta es chico y 2 si es chica; el resto sigue el orden
+# de las clases (sin comprobar en el juego para Form_01..03). Con 1 a una chica se le pone el
+# esqueleto de chico y se deforman hombros, codos y manos.
+AVATAR_FORMS = ("Form_00_Male", "Form_00_Female", "Form_01_Male", "Form_01_Female",
+                "Form_02_Male", "Form_02_Female", "Form_03_Male", "Form_03_Female")
+
+
+def avatar_body(appearance):
+    """(genero 0 chico / 1 chica, indice de cuerpo 1..8) segun las prendas puestas."""
+    try:
+        form = character_form(appearance)
+    except (OSError, ValueError, KeyError):
+        form = None
+    if form in AVATAR_FORMS:
+        return int(form.endswith("Female")), AVATAR_FORMS.index(form) + 1
+    return 0, 1
+
+
 def character_gender(appearance):
     """Genero ("Male"/"Female") de las prendas con las que se creo el personaje; None si no se sabe."""
     form=character_form(appearance)
@@ -284,12 +303,15 @@ def character_info(store, requested_name, account=1):
                      0, 0, 0, b"", 0, profile["level"], profile["experience"], b"")
     # Additional optional profile strings and social information remain empty.
     packet[158:178] = creation[:20]
-    head, face, top, bottom, shoes = store.current_appearance(account)
+    appearance = store.current_appearance(account)
+    head, face, top, bottom, shoes = appearance
     # Receiver builds the appearance in order: header52, A, C, B, D, E, F, G.
     # Slot0=head, slot1=face, slot2=top, slot3=bottom, slot4=shoes; G=whole set.
-    # El primer uint32 es un indice de tabla del cliente (0x0058b9c2 lee [0xd5bf1c + i*4]): vale 1, como en 14 y 34.
+    # El primer uint32 es el indice de cuerpo (0x0058b9c2 lee [0xd5bf1c + i*4]): 1 chico, 2 chica...
     # Con el numero de cuenta, cualquier cuenta distinta de 1 cerraba el juego al abrir la ficha.
-    struct.pack_into("<7I", packet, 338, 1, face, head, top, bottom, shoes, 0xffffffff)
+    gender, form = avatar_body(appearance)
+    packet[52] = gender  # primer argumento de 0x407a1e (genero); con 0 a una chica le falta la cara
+    struct.pack_into("<7I", packet, 338, form, face, head, top, bottom, shoes, 0xffffffff)
     packet[366] = 0  # accessory count; no unowned accessories are invented
     packet[412] = 1  # appearance visible (model+0x95)
     return bytes(packet)
