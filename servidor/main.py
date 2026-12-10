@@ -24,7 +24,7 @@ from servidor.comun.protocol import encode_login_failure
 from servidor.comun.protocol import CS_CREATE_ROOM, CS_REQ_LOGINEVENT, CS_REQ_STAMP, SC_ANS_LOGINEVENT, SC_ANS_STAMP, SC_CREATE_ROOM, STAMP_SELECTOR_ATTEND, decode_create_room_request, encode_create_room_result, encode_loginevent_none, encode_stamp_attend_unavailable
 from servidor.comun.protocol import ROOM_LOGGED_BODY_IDS, SC_BROADCAST_JOIN_ROOM, SC_BROADCAST_ROOMMASTER, SC_SEND_ROOMINFO, encode_room_info, encode_room_master, encode_room_player
 from servidor.comun.transport import Codec, read_packet
-from servidor.juego.room_runtime import RoomSession, encode_chat
+from servidor.juego.room_runtime import PAIR_MODES, RoomSession, encode_chat
 from servidor.juego.bots import load_settings as load_bots
 from servidor.juego.match_results import MatchResults
 from servidor.juego.lobby_replies import is_notice, lobby_reply
@@ -996,6 +996,9 @@ class LabServer:
                             for response, payload in room_session.assign_teams():
                                 await send(response, payload)
                         event("bots_joined", count=room_session.bot_count, behavior="independent", names=[p["name"] for p in room_session.bots.values()])
+                    if self.room_stage == "full" and room_session.mode in PAIR_MODES:
+                        # Quien crea una sala con parejas empieza en la pareja 1.
+                        await send(112, bytes((seat.slot, room_session.teams[seat.slot])))
                     if self.room_stage == "full" and room_session.info() is not None:
                         # El receptor desplaza cancion actual a anterior. Dos sincronizaciones
                         # inicializan ambas y evitan la consulta de MusicTable[-1] en 0x54d954.
@@ -1045,9 +1048,10 @@ class LabServer:
                         event("manito_reward", account_id=account, beat=claimed[0], level=claimed[1][1])
                         await send(*self.add_beat(account, claimed[0]))
                 elif identifier == couple.CS_SEND_COUPLEJUDGEMENT and room is not None and logged_in and len(body) == 13 and room.session.started:
-                    # Juego en pareja: cada nota se reenvia a toda la sala con el puesto de quien la toco.
+                    # Juego en pareja: cada nota suma al total de quien la toco y al marcador de su
+                    # pareja, y llega a toda la sala (tambien a quien la toco: su puntuacion sale del 148).
                     room.note_activity(seat.slot)
-                    await room.deliver(room.seats.values(), [(couple.SC_BROADCAST_COUPLEJUDGEMENT, couple.encode_judgement_relay(seat.slot, body))])
+                    await room.deliver(room.seats.values(), [(couple.SC_BROADCAST_COUPLEJUDGEMENT, room.session.couple_judgement(seat.slot, body))])
                 elif identifier == CS_REQ_ALLWOWCOMBO and logged_in and len(body) == 2 and body[0] in ALLWOW_GRADES:
                     event("song_grade", account_id=account, grade=ALLWOW_GRADES[body[0]], spacebar=body[1], in_room=in_room)
                 elif identifier == 2009 and room is not None and logged_in and len(body) == 11 and body[:8] == bytes((1, 0, 0, 0, 1, 0, 0, 0)):

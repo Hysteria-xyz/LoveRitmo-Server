@@ -846,6 +846,47 @@ class RoomTests(LobbyTests):
         alice.close()
         bob.close()
 
+    async def test_couple_party_mode_pairs_and_scores(self):
+        # Fiesta de parejas (modo 3): parejas 1..4 de dos jugadores, 148 con el marcador de la pareja.
+        alice = await self.enter("alice", "secret1", "Alicia")
+        bob = await self.enter("bob_2", "secret2", "Roberto")
+        await alice.send(25, create_room_body(mode=3))
+        self.assertIn((112, bytes((0, 1))), await drain(alice))
+        await bob.send(TEST_JOIN, struct.pack("<I", 1) + bytes(8))
+        joined = await drain(bob)
+        self.assertIn((112, bytes((0, 1))), joined)
+        self.assertIn((112, bytes((1, 1))), joined)
+        self.assertIn((112, bytes((1, 1))), await drain(alice))
+        # Roberto se pasa a la pareja 3: la 1 queda a medias y no se puede empezar.
+        await bob.send(111, b"\x03")
+        for client in (alice, bob):
+            self.assertEqual(await drain(client), [(112, bytes((1, 3)))])
+        await alice.send(42, b"")
+        self.assertEqual(await drain(alice), [(43, b"\x02")])
+        await bob.send(111, b"\x05")
+        self.assertEqual(await drain(bob), [])
+        await bob.send(111, b"\x01")
+        await drain(alice)
+        await drain(bob)
+        await alice.send(42, b"")
+        self.assertEqual([i for i, _ in await drain(alice, 1.5)][:2], [43, 44])
+        await drain(bob, 1.5)
+        note = struct.pack("<HIHBf", 7, 99, 2, 4, 0.5)
+        await bob.send(147, note)
+        expected = struct.pack("<HB", 7, 1) + struct.pack("<BIHh", 1, 99, 3, 0) + b"\x01\x01" + struct.pack("<I", 99) + note[6:]
+        for client in (alice, bob):
+            self.assertEqual(await client.receive(), (148, expected))
+        await alice.send(147, struct.pack("<HIHBf", 8, 50, 1, 3, 0.5))
+        identifier, body = await bob.receive()
+        self.assertEqual(struct.unpack_from("<HBBIHhBBI", body), (8, 1, 1, 149, 5, 0, 1, 0, 50))
+        await alice.receive()
+        for client in (alice, bob):
+            await client.send(80, b"")
+        results = [body for identifier, body in await drain(alice) if identifier == 81][0]
+        self.assertEqual([struct.unpack_from("<BI", results, 27 + 78 * i) for i in range(2)], [(0, 50), (1, 99)])
+        alice.close()
+        bob.close()
+
     async def test_couple_play_relays_notes_and_earns_experience(self):
         alice, bob, _, _ = await self.two_players_in_a_room()
         self.server.couples.propose(self.alice, self.bob)

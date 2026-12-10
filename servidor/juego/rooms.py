@@ -352,6 +352,10 @@ class Room:
             return False
         if identifier in SCORES:
             self.note_activity(seat.slot)
+        if identifier == 42 and replies == [(43, b"\x02")]:
+            # No se pudo empezar (sin cancion o parejas incompletas): solo lo ve quien pulso empezar.
+            await self.deliver([seat], replies)
+            return True
         if identifier in TO_ALL:
             await self.deliver(self.seats.values(), replies)
         elif identifier in SCORES:

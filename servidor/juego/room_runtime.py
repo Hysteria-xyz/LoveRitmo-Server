@@ -13,6 +13,14 @@ from pathlib import Path
 
 GAMEINFO = struct.Struct("<BBI6BHHBBI")
 TEAM_MODES = (2, 7, 8)   # equipos y supervivencia
+# Modos con parejas (Fiesta de parejas = 3; el cliente muestra los cuatro botones de color en 3, 9, 15
+# y 19, tabla 0x00d5d0a8). Cada pareja es un "equipo" 1..4 del byte +0xc del jugador (112 [slot][equipo])
+# y el dueño solo puede empezar si cada pareja tiene exactamente dos jugadores (0x0053fe0f).
+PAIR_MODES = (3, 9, 15, 19)
+PAIR_TEAMS = (1, 2, 3, 4)
+# Medidor de corazon de cada pareja (0..100): puntos por juicio del 147. El cliente no trae la tabla
+# (la calculaba el servidor original): propuesta, ajustable. Al llegar a 100 la pareja gana un corazon.
+GAUGE_POINTS = {4: 3, 3: 2, 2: 1}
 
 
 def encode_chat(body, character_name, slot=0):
@@ -59,6 +67,10 @@ class RoomSession:
         self.humans = {0: {"account": account, "name": character_name, "level": level, "experience": experience}}
         self.scores = {0: 0}
         self.judgement_counts = {0: 0}
+        if mode in PAIR_MODES:
+            self.teams[0] = 1
+        # Estado de cada pareja durante la partida: {equipo: {"gauge": 0..100, "hearts": n}}.
+        self.pair_state = {}
         self.match_id = None
         self.final_result = None
         self.started_at = None
@@ -95,7 +107,30 @@ class RoomSession:
         self.judgement_counts[slot] = 0
         # En los modos por equipos quien entra va al equipo con menos gente.
         members = [team for team in self.teams.values() if team]
-        self.teams[slot] = (1 if members.count(1) <= members.count(2) else 2) if self.mode in TEAM_MODES else 0
+        if self.mode in PAIR_MODES:
+            self.teams[slot] = self.free_pair(slot)
+        else:
+            self.teams[slot] = (1 if members.count(1) <= members.count(2) else 2) if self.mode in TEAM_MODES else 0
+
+    def pair_members(self, team, exclude=None):
+        return [s for s in self.humans if s != exclude and self.teams.get(s) == team]
+
+    def free_pair(self, slot):
+        """Primero completa una pareja a medias; si no hay, la primera vacia (0 si estan todas)."""
+        sizes = {team: len(self.pair_members(team, slot)) for team in PAIR_TEAMS}
+        return next((t for t in PAIR_TEAMS if sizes[t] == 1), next((t for t in PAIR_TEAMS if sizes[t] == 0), 0))
+
+    def assign_pairs(self):
+        """Al pasar a un modo con parejas: de dos en dos por orden de puesto. Los bots quedan fuera (0)."""
+        for index, slot in enumerate(sorted(self.humans)):
+            self.teams[slot] = PAIR_TEAMS[index // 2] if index // 2 < len(PAIR_TEAMS) else 0
+        for slot in self.bots:
+            self.teams[slot] = 0
+        return [(112, bytes((slot, self.teams[slot]))) for slot in sorted(self.humans)]
+
+    def pairs_ready(self):
+        teams = [self.teams.get(slot, 0) for slot in self.humans]
+        return len(teams) >= 2 and 0 not in teams and all(teams.count(team) == 2 for team in set(teams))
 
     def remove_human(self, slot):
         self.humans.pop(slot, None)
@@ -138,6 +173,11 @@ class RoomSession:
             return [(43, b"\x02")]
         if self.started:
             raise ValueError("La partida ya empezó")
+        if self.mode in PAIR_MODES and not self.pairs_ready():
+            # El cliente ya lo comprueba antes de enviar el 42 (WAITROOM_COUPLE_NOT_READY).
+            return [(43, b"\x02")]
+        self.pair_state = ({team: {"gauge": 0, "hearts": 0} for team in set(self.teams[s] for s in self.humans)}
+                           if self.mode in PAIR_MODES else {})
         self.seed = secrets.randbelow(0x7ffffffe) + 1
         self.bot_scores = dict.fromkeys(self.bot_scores, 0)
         self.bot_clock = None
@@ -216,6 +256,29 @@ class RoomSession:
             packets.append((34, encode_room_player(1000 + slot, profile["name"].encode("cp1252"), profile["appearance"], slot=slot, level=profile["level"], experience=LEVEL_XP[profile["level"]])))
             packets.append((41, struct.pack("<BBI", 1, slot, 1000 + slot)))
         return packets
+
+    def couple_judgement(self, slot, body):
+        """147 [u16 nota][u32 puntos][u16 carril][u8 juicio][f32] -> cuerpo del 148 (receptor 0x00884bfe):
+        u16 nota | u8 n1 | n1 x (u8 pareja, u32 puntos de la pareja, u16 medidor 0..100, i16 corazones)
+        | u8 n2 | n2 x (u8 slot, u32 TOTAL, u16 carril, u8 juicio, f32). El cliente asigna el total
+        (0x00802606): en estos modos su propia puntuacion solo cambia con el 148."""
+        if len(body) != 13 or not self.started:
+            raise ValueError("Juicio de pareja fuera de una partida o con longitud invalida")
+        note, value = struct.unpack_from("<HI", body)
+        total = self.add_score(slot, value)
+        pairs = b""
+        team = self.teams.get(slot, 0)
+        state = self.pair_state.get(team)
+        if state is not None:
+            points = min(0xffffffff, sum(self.scores.get(s, 0) for s in self.pair_members(team)))
+            state["gauge"] = min(100, state["gauge"] + GAUGE_POINTS.get(body[8], 0))
+            # Con 100 el cliente lanza el baile del corazon; despues el medidor vuelve a empezar.
+            pairs = struct.pack("<BIHh", team, points, state["gauge"], min(state["hearts"], 0x7fff))
+            if state["gauge"] >= 100:
+                state["hearts"] += 1
+                state["gauge"] = 0
+        return (struct.pack("<HB", note, 1 if pairs else 0) + pairs + bytes((1, slot))
+                + struct.pack("<I", total) + body[6:])
 
     def score_packets(self, body, bonus=False, slot=0):
         packet = 75 if bonus else 73
@@ -339,8 +402,11 @@ class RoomSession:
         if identifier == 186:
             return self.mode_score(body, slot)
         if identifier == 111:
-            if len(body) != 1 or body[0] not in (1, 2) or self.started:
+            allowed = PAIR_TEAMS if self.mode in PAIR_MODES else (1, 2)
+            if len(body) != 1 or body[0] not in allowed or self.started:
                 raise ValueError("Cambio de equipo inválido o durante partida")
+            if self.mode in PAIR_MODES and len(self.pair_members(body[0], slot)) >= 2:
+                raise ValueError("Esa pareja ya está completa")
             self.teams[slot] = body[0]
             return [(112, bytes((slot, body[0])))]
         if identifier == 179:
@@ -372,7 +438,9 @@ class RoomSession:
         if identifier == 68:
             old_mode = self.mode
             packets = [(69, self.change(body))]
-            if self.mode != old_mode and self.mode in TEAM_MODES:
+            if self.mode != old_mode and self.mode in PAIR_MODES:
+                packets.extend(self.assign_pairs())
+            elif self.mode != old_mode and self.mode in TEAM_MODES:
                 packets.extend(self.assign_teams())
             return packets
         if identifier == 42 and not body:

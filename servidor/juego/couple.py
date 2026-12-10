@@ -414,9 +414,3 @@ def encode_info(couple, members, owned=None):
     payload = bytes(body) + b"".join(encode_member(*m) for m in members)
     assert len(payload) == INFO_SIZE
     return payload
-
-
-def encode_judgement_relay(slot, body):
-    """147 [u16 nota][u32][u16 carril][u8 juicio][f32] -> 148 con una sola entrada de la segunda lista."""
-    note = body[:2]
-    return note + b"\0" + b"\x01" + bytes((slot,)) + body[2:]

@@ -10,6 +10,7 @@ Estado a 10 de diciembre de 2026.
 - [ ] **Guardar el diario de pareja**: mensaje y decoraciones (272/6).
 - [ ] **Anillos de la pestaña Corazón**: comprar uno para la pareja y ver que a los dos les llega y se activa. La duración (byte 80 del 239: día, semana, mes o permanente) sale del análisis, no de una prueba.
 - [ ] **Bodas**: pedirla con «Gran boda», aceptar, ver la ceremonia en la sala y el diario de casados. Y el divorcio, pedido e inmediato.
+- [ ] **Fiesta de parejas** (modo 3): con 2 o 4 jugadores, cambiar de pareja con los botones de color, ver que no deja empezar con una pareja incompleta, que el marcador de pareja y el medidor de corazón se mueven durante la canción y que los resultados muestran la compatibilidad. Ajustar el medidor si se llena demasiado rápido o lento.
 - [ ] **Tienda de pareja**: comprar una pose o un fondo en General → Pareja, ver que la ventana se cierra sin cierres del juego, que los dos lo tienen y ponerlo en el diario.
 
 ## 2. Parejas
@@ -34,6 +35,7 @@ El 225 `CS_REQ_ALLWOWCOMBO` ya está resuelto (10 de diciembre): ver [HECHO.md](
 
 ## 4. Otras cosas del juego
 
+- [ ] **Salas de 8 plazas.** Ahora son 6 (3 parejas en Fiesta de parejas; el juego admite 4 parejas y 8 jugadores en el clásico).
 - [ ] **Espectadores.** Los detalles de sala (197) mandan la lista vacía, y falta entrar a mirar una partida (36).
 - [ ] **Premio del amigo secreto** al llegar al nivel 5.
 - [ ] **Música:** canciones que faltan en el catálogo. El 157 se queda sin respuesta (`musicdata_unavailable`).

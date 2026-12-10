@@ -2,7 +2,7 @@
 
 Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENTES.md) y los detalles técnicos en [SERVIDOR.md](SERVIDOR.md).
 
-**Probado con el juego** quiere decir que se comprobó con el cliente real. Las 95 pruebas automáticas cubren todo lo de esta lista.
+**Probado con el juego** quiere decir que se comprobó con el cliente real. Las 96 pruebas automáticas cubren todo lo de esta lista.
 
 ## 1. Cuentas y login
 
@@ -113,6 +113,7 @@ Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENT
 - **Diario de pareja**: días de enamorados, nivel de amor, decoraciones y mensaje, sin cierres del juego. *Probado con el juego.*
 - **Nivel de amor** con la tabla del propio juego, que sube jugando juntos en la misma sala.
 - **Juego en pareja** (147 → 148) durante la partida.
+- **Fiesta de parejas** (modo 3): parejas de dos en la sala, no se empieza con una pareja incompleta, marcador y corazones de cada pareja durante la canción y resultados con la puntuación real (antes salía 0).
 - **Ruptura de pareja.**
 - **Anillos de la pestaña Corazón** (237–246): se compran para la pareja, cada uno recibe su anillo al momento y se activa; la lista vuelve al entrar en el juego.
 - **Bodas** con «Boda feliz» (pide nivel de amor 15) o «Gran boda»: pedirla, aceptar o rechazar, ceremonia en la sala y casados en el diario.
@@ -129,5 +130,5 @@ Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENT
 - **Carpetas ordenadas:** `servidor/`, `cliente/`, `herramientas/` y `pruebas/`.
 - **Manifiesto de versión y auditoría:** el paquete no incluye el juego, la música ni datos de jugadores.
 - **Comprobación en GitHub** sin conversión de finales de línea.
-- **95 pruebas automáticas** con varios clientes simulados a la vez. Ya no fallan con el PC cargado: esperan a que llegue cada respuesta en vez de un tiempo fijo.
+- **96 pruebas automáticas** con varios clientes simulados a la vez. Ya no fallan con el PC cargado: esperan a que llegue cada respuesta en vez de un tiempo fijo.
 - **Copias de seguridad** de las bases de personajes y cuentas al arrancar, cada hora y al cerrar el servidor, con las 48 últimas.
