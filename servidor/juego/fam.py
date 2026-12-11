@@ -184,7 +184,8 @@ class FamStore:
     def resolve_fam(self, query):
         """En 470/1 y 2036/1 el cliente envía el apodo del personaje; se acepta también nombre de Fam si no hay personaje."""
         target = self.account_by_name(query)
-        return self.fam_of(target) if target is not None else self.fam_by_name(query)
+        found = self.fam_of(target) if target is not None else None
+        return found if found is not None else self.fam_by_name(query)
 
     def gender_of(self, account):
         from servidor.juego.avatar_inventory import avatar_body

@@ -267,6 +267,7 @@ class Room:
                 winner = payload[3]
                 if winner != 0xFF and winner in self.seats and self.on_title_award is not None:
                     target = self.seats[winner]
+                    # Sin hueco libre no se guarda, pero la sala sigue viendo al ganador real.
                     if self.on_title_award(target, title_id):
                         out.append((34, encode_room_player(
                             target.account, target.name, target.appearance,
@@ -274,8 +275,6 @@ class Room:
                             group=target.group, fam=target.fam,
                             titles=target.titles, keep_title=target.keep_title,
                         )))
-                    else:
-                        payload = struct.pack("<HBB", 14, 4, 0xFF)
             out.append((identifier, payload))
         return out
 

@@ -70,6 +70,11 @@ def use_item(store, body, account=1, now=None):
     failed = [(SC_SEND_USEITEM, struct.pack('<IB', sn, 0))]
     if hearts is None and title_action is None:
         return failed, dict(item_sn=sn, result='uso_pendiente')
+    if title_action is not None:
+        titles, keep = store.titles(account)
+        useless = keep == 1 if title_action == "set_keep_title" else not any(titles)
+        if useless:
+            return failed, dict(item_sn=sn, action=title_action, result='sin_efecto')
     connection = store.connection
     with connection:
         row = connection.execute('SELECT uid FROM character_shop_items WHERE account=? AND item_type=8 AND item_sn=? AND (expires=0 OR expires>?) ORDER BY uid LIMIT 1',
@@ -80,8 +85,10 @@ def use_item(store, body, account=1, now=None):
         if hearts is not None:
             connection.execute('INSERT OR IGNORE INTO character_settings(account) VALUES (?)', (account,))
             connection.execute('UPDATE character_settings SET hearts=MIN(2147483647,hearts+?) WHERE account=?', (hearts, account))
+        else:
+            # Dentro de la misma transaccion: si falla, el objeto no se pierde.
+            getattr(store, title_action)(account=account)
     if title_action is not None:
-        getattr(store, title_action)(account=account)
         return ([(SC_SEND_USEITEM, struct.pack('<IB', sn, 1)), (SC_ITEM_DELETE, struct.pack('<BBBI', 1, 1, 8, row[0]))],
                 dict(item_sn=sn, uid=row[0], action=title_action, result='usado'))
     return ([(SC_SEND_USEITEM, struct.pack('<IB', sn, 1)), (SC_ITEM_DELETE, struct.pack('<BBBI', 1, 1, 8, row[0])),

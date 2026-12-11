@@ -1165,9 +1165,18 @@ class RoomTests(LobbyTests):
         self.assertEqual(await drain(alice), [])
         await alice.send(80, b"")
         packets = await drain(alice)
-        self.assertEqual([i for i, _ in packets][:3], [34, 187, 81])
-        self.assertEqual(struct.unpack_from("<3IB", packets[0][1], 56), (0, 0, title_id, 0))
-        self.assertEqual(packets[1][1], struct.pack("<HBB", 14, 4, 0))
+        # El voto a uno mismo se acepta pero no cuenta: no hay ganador ni titulo guardado.
+        self.assertEqual([i for i, _ in packets][:2], [187, 81])
+        self.assertEqual(packets[0][1], struct.pack("<HBB", 14, 4, 0xFF))
+        self.assertEqual(self.server.characters.titles(self.alice), ((0, 0, 0), 0))
+        # Con un ganador real se guarda el titulo y el 34 va antes del 187 sub 4 (que no se cambia).
+        winner = rooms.Seat(self.alice, 0, None, b"Alicia", self.server.characters.current_appearance(self.alice), 1, 1)
+        fake_room = types.SimpleNamespace(session=types.SimpleNamespace(mode=14, mode_state={"title": title_id}), seats={0: winner},
+                                    on_title_award=self.server.award_title)
+        awarded = rooms.Room._apply_title_award(fake_room, [(187, struct.pack("<HBB", 14, 4, 0))])
+        self.assertEqual([i for i, _ in awarded], [34, 187])
+        self.assertEqual(struct.unpack_from("<3IB", awarded[0][1], 56), (0, 0, title_id, 0))
+        self.assertEqual(awarded[1][1], struct.pack("<HBB", 14, 4, 0))
         self.assertEqual(struct.unpack_from("<3IB", self.server.characters.detail(self.alice), 66), (0, 0, title_id, 0))
         # Llenar los 3 huecos (0, T1, T2) -> (T1, T2, T3) y comprobar limite + objetos de tienda 16/17/19.
         self.assertTrue(self.server.characters.grant_title(12, self.alice))
@@ -1481,7 +1490,7 @@ class RoomTests(LobbyTests):
         # En tick_bots de modo 12 solo envian los bots que estan en el duelo activo (sin +1,000 de relleno)
         # y al cerrar un duelo con humano sincronizado esperan a que el cliente avance de ronda.
         session = room_runtime.RoomSession(
-            {}, mode=12, bot_count=0
+            {}, mode=12, bot_count=0, songs_path=self.server.songs_path
         )
         session.bots = {
             1: {"name": "Luna", "level": 10, "accuracy": 100, "appearance": [7, 6, 624, 199, 13]},

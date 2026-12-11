@@ -749,10 +749,11 @@ class RoomSession:
         if not cycle_len:
             return 0, None, None
         idx = state["duel"] % cycle_len
+        # Con equipos desiguales el equipo corto repite duelista (rota) para que nadie duele sin rival.
         return (
             cycle_len,
-            state["red"][idx] if idx < len(state["red"]) else None,
-            state["blue"][idx] if idx < len(state["blue"]) else None,
+            state["red"][idx % len(state["red"])] if state["red"] else None,
+            state["blue"][idx % len(state["blue"])] if state["blue"] else None,
         )
 
     def _close_ace_duel(self, wait_client=False, next_duel=None):
@@ -785,7 +786,8 @@ class RoomSession:
         cycle_len, red_slot, blue_slot = self._ace_cycle_slots()
         combo = state["combo"][slot] = state["combo"].get(slot, 0) + 1 if judge in (2, 3, 4) else 0
         packets = [(187, struct.pack("<HBBIIB", 12, 2, slot, total, min(combo, 0x7fff), judge) + moment_bytes)]
-        if cycle_len and slot in (red_slot, blue_slot):
+        if cycle_len and slot in (red_slot, blue_slot) and not state.get("wait_for_round"):
+            # Con wait_for_round el cliente aun no ha pasado de ronda: no se cuenta para el duelo siguiente.
             team = 1 if slot == red_slot else 2
             state["points"][team] += total - before
             state["notes"] += 1
@@ -974,7 +976,8 @@ class RoomSession:
 
     def title_winner(self):
         occupied = self.occupied()
-        votes = [s for s in self.mode_state.get("votes", {}).values() if s in occupied]
+        # El voto a uno mismo no cuenta: si no, bastaria votarse para ganar un titulo guardado.
+        votes = [s for voter, s in self.mode_state.get("votes", {}).items() if s in occupied and s != voter]
         if not votes:
             return 0xFF
         counts = {s: votes.count(s) for s in set(votes)}
@@ -1303,7 +1306,10 @@ class RoomSession:
                 return [(90, bytes(4)), *self.ladder_intro(slot)]
             return [(90, bytes(4))]
         if identifier == 45 and len(body) == 4:
-            if self.started and self.mode == 12 and self.bot_step == 0 and not self.mode_state.get("clock_synced"):
+            if (self.started and self.mode == 12 and self.bot_step == 0 and not self.mode_state.get("clock_synced")
+                    and not self.mode_state.get("latency_shifted")):
+                # Una sola vez: si cada 45 lo empujara, los bots no arrancarian hasta la primera nota humana.
+                self.mode_state["latency_shifted"] = True
                 self.bot_clock = time.monotonic() + 5.0
             return [(46, body)]
         if identifier == 201 and not body and self.started:

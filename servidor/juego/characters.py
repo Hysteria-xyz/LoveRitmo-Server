@@ -139,7 +139,7 @@ class CharacterStore:
         # offsets 66/70/74 -> title1/2/3 (+0xb6/ba/be); byte 78 -> keep_title (+0xc2).
         profile = self.profile(account)
         from servidor.juego.avatar_inventory import avatar_body
-        title_gender = int(avatar_body(profile["appearance"])[0] == 0)
+        title_gender = int(avatar_body(self.current_appearance(account))[0] == 0)
         titles, keep_title = self.titles(account)
         return struct.pack("<IB20s20sIIIIIBIIIBB", account, title_gender, creation[:20], b"", profile["beat"], profile["points"], profile["hearts"], profile["cash"], max(profile["experience"], int(bool(tutorial_skip))), profile["level"], *titles, keep_title, 0)
 

@@ -1504,10 +1504,12 @@ class LabServer:
                     else:
                         packets, detail = shop.use_item(self.characters, body, account)
                         event("item_use", **detail)
-                        if seat is not None and detail.get("result") == "usado" and "action" in detail:
-                            seat.titles, seat.keep_title = self.characters.titles(account)
                         for packet in packets:
                             await send(*packet)
+                        if seat is not None and room is not None and detail.get("result") == "usado" and "action" in detail:
+                            seat.titles, seat.keep_title = self.characters.titles(account)
+                            # El 34 actualizado para que el resto de la sala vea los titulos nuevos.
+                            await room.deliver(room.members(), rooms.Room.player_packets(seat)[:1])
                 elif logged_in and lobby_reply(identifier, body) is not None:
                     await send(*lobby_reply(identifier, body))
                 elif logged_in and is_notice(identifier, body):
