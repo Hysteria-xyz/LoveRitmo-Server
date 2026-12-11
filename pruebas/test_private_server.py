@@ -1506,7 +1506,9 @@ class RoomTests(LobbyTests):
         session.teams = {0: 2, 1: 1, 2: 2, 3: 1}
         session.start()
         session.bot_clock = 0.0
-        with mock.patch.object(room_runtime, "DUEL_NOTES", 2):
+        # Reloj fijo: con tiempos de prueba (0, 2.5...) el resultado no debe depender de cuanto lleva
+        # encendida la maquina (en CI recien creada time.monotonic() es menor de 300 s). Sin await dentro.
+        with mock.patch.object(room_runtime, "DUEL_NOTES", 2), mock.patch.object(room_runtime.time, "monotonic", return_value=1_000_000.0):
             r1 = session.handle(186, struct.pack("<HB", 12, 1), slot=0)
             self.assertEqual(len(r1), 1)
             bot_packets = session.tick_bots(now=2.5)
