@@ -131,7 +131,9 @@ def purchased_inventory(store,kind,account=1):
         # 242/246) y segundo = id de la pareja de anillo; asi el cliente los asocia y los activa.
         rings={uid:ring for ring,a_uid,b_uid in store.connection.execute('SELECT id,a_uid,b_uid FROM ring_couples') for uid in (a_uid,b_uid)}
     records=[]
+    from servidor.juego.shop import period
     for uid,sn,expires,duration,quantity in owned_items(store,kind,account):
+        duration=period(duration,expires)
         expiry=datetime.fromtimestamp(expires) if expires else None
         date=(expiry.year,expiry.month,expiry.day,expiry.hour,expiry.minute,expiry.second) if expiry else (0,)*6
         if kind==7 and uid in rings:
@@ -261,7 +263,8 @@ def event_inventory(store, account=1):
     general=owned_items(store,8,account)
     selected_uid=extra[0] if extra and extra[0] in {uid}|{row[0] for row in general} else uid
     records=[inventory_record(uid,item_sn,selected=int(uid==selected_uid))]
-    records += [inventory_record(u,s,e,int(u==selected_uid),d,q) for u,s,e,d,q in general]
+    from servidor.juego.shop import period
+    records += [inventory_record(u,s,e,int(u==selected_uid),period(d,e),q) for u,s,e,d,q in general]
     if len(records)>255:raise ValueError('Inventario general supera contador uint8')
     return bytes((len(records),))+b''.join(records)
 
@@ -294,7 +297,8 @@ def clothing_inventory(store, account=1):
     worn = set(saved) if valid_saved else {uid for uid, _ in entries}
     gender = character_gender(appearance)
     records = [inventory_record(uid,item_sn,selected=int(uid in worn)) for uid,item_sn in entries if catalog.get(str(item_sn),{}).get('class') in owned_forms]
-    typed={uid:(expires,duration,quantity) for uid,_,expires,duration,quantity in __import__('servidor.juego.shop', fromlist=['owned_items']).owned_items(store,1,account)}
+    shop=__import__('servidor.juego.shop', fromlist=['owned_items'])
+    typed={uid:(expires,shop.period(duration,expires),quantity) for uid,_,expires,duration,quantity in shop.owned_items(store,1,account)}
     records += [inventory_record(uid,item_sn,typed.get(uid,(0,0,1))[0],selected=int(uid in worn),duration=typed.get(uid,(0,0,1))[1])
                 for uid,item_sn in bought if catalog.get(str(item_sn),{}).get('class') in owned_forms]
     records += [inventory_record(uid, sn, selected=int(uid in worn)) for uid, sn in body_starter_items(store, account)]

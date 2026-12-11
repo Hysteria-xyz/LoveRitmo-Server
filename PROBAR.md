@@ -14,6 +14,10 @@ Marca cada punto con `[x]` cuando funcione. Si no funciona, escribe debajo qué 
 ## 1. Con un solo jugador
 
 ### Tienda e inventario
+- [ ] **Duración de lo comprado:** comprar una prenda, un accesorio y un conjunto por 1 día y otro indefinido.
+  - El de 1 día muestra el tiempo que le queda («0 día(s) 23 hora(s)»); el indefinido, «Período indefinido» o «Ilimitado».
+  - Igual al volver a entrar y con un regalo recibido por correo.
+  - Se cobra el precio de la opción elegida.
 - [ ] **Vender** una prenda, un accesorio y un conjunto desde la papelera del inventario.
   - El Beat que recibes debe coincidir con el que muestra el aviso de venta.
   - No deja vender lo que llevas puesto ni los anillos de pareja.
