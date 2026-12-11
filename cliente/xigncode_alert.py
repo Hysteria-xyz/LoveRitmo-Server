@@ -15,6 +15,7 @@ import argparse
 import ctypes
 import ctypes.wintypes as wintypes
 import json
+import re
 import time
 from pathlib import Path
 
@@ -73,9 +74,11 @@ def child_texts(handle):
 def looks_like_alert(title, texts):
     """La alerta de XIGNCODE: titulo con SECURITY/ALERT/XIGNCODE, o un dialogo que cite XIGNCODE
     o el codigo 0xE0191009 en su texto."""
+    upper_title = title.upper()
+    collapsed_title = re.sub(r"[^A-Z0-9]+", "", upper_title)
     words = " ".join([title] + [text for _, text in texts]).upper()
-    return (all(word in title.upper() for word in TITLE_WORDS) or "XIGNCODE" in words
-            or "E0191009" in words or "XIGN" in title.upper())
+    return (all(word in collapsed_title for word in TITLE_WORDS) or "XIGNCODE" in words
+            or "E0191009" in words or "XIGN" in collapsed_title)
 
 
 def find_alerts(client_root, seen, trace):
@@ -140,16 +143,16 @@ def main():
     client_root = args.client_root.resolve()
     deadline = time.monotonic() + args.timeout
     result = {"event": "xigncode_alert", "result": "no_aparecio"}
+    accepted = []
     seen, trace = set(), []
     while time.monotonic() < deadline and game_running(args.pid):
-        alerts = find_alerts(client_root, seen, trace)
-        if alerts:
-            result = {"event": "xigncode_alert", "result": "aceptada", "method": accept(alerts[0])}
-            break
-        time.sleep(0.25)
-    else:
-        if not game_running(args.pid):
-            result["result"] = "juego_cerrado"
+        for alert in find_alerts(client_root, seen, trace):
+            accepted.append(accept(alert))
+        time.sleep(0.05)
+    if accepted:
+        result = {"event": "xigncode_alert", "result": "aceptada", "method": accepted[-1], "count": len(accepted)}
+    elif not game_running(args.pid):
+        result["result"] = "juego_cerrado"
     result["time"] = time.time()
     # Ventanas vistas mientras tanto (titulo, clase, proceso y textos), para reconocer la alerta.
     result["windows"] = trace[:20]

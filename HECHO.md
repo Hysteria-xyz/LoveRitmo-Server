@@ -2,7 +2,7 @@
 
 Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENTES.md) y los detalles técnicos en [SERVIDOR.md](SERVIDOR.md).
 
-**Probado con el juego** quiere decir que se comprobó con el cliente real. Las 149 pruebas automáticas cubren todo lo de esta lista.
+**Probado con el juego** quiere decir que se comprobó con el cliente real. Las 158 pruebas automáticas cubren todo lo de esta lista.
 
 ## 1. Cuentas y login
 
@@ -159,6 +159,6 @@ Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENT
 - **Carpetas ordenadas:** `servidor/`, `cliente/`, `herramientas/` y `pruebas/`.
 - **Manifiesto de versión y auditoría:** el paquete no incluye el juego, la música ni datos de jugadores.
 - **Comprobación en GitHub** sin conversión de finales de línea.
-- **149 pruebas automáticas** con varios clientes simulados a la vez. Ya no fallan con el PC cargado: esperan a que llegue cada respuesta en vez de un tiempo fijo.
+- **158 pruebas automáticas** con varios clientes simulados a la vez. Ya no fallan con el PC cargado: esperan a que llegue cada respuesta en vez de un tiempo fijo.
 - **Alfa:** [GUIA_TESTERS.md](GUIA_TESTERS.md) (instalar, entrar y avisar de fallos) y `herramientas/otro_cliente_sandboxie.ps1` para abrir más copias del juego en un PC con Sandboxie.
 - **Copias de seguridad** de las bases de personajes y cuentas al arrancar, cada hora y al cerrar el servidor, con las 48 últimas.

@@ -218,7 +218,7 @@ Hecho:
   - Ayudantes (reglas propias): quien visita un jardín puede pedir ayudar en una maceta que está creciendo (3 ayudas gratis al día; después cuesta 3 corazones). El dueño recibe la petición al momento y la acepta o la rechaza. Con el ayudante aceptado, la cosecha suma el extra de ayudante de la maceta y el ayudante gana la experiencia y el Beat de ayudante de la semilla.
   - «Completar ya» en el jardín propio: la flor termina de crecer al momento por 1 corazón por hora que falta (mínimo 1).
   - Toda petición tiene respuesta: lo no válido solo desbloquea el jardín, sin mensaje. Sin respuesta, el jardín y su tienda dejaban de responder toda la sesión.
-- 149 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
+- 158 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
 
 **Pendiente de confirmar con el juego instalado:**
 - Mensajero, parejas y juego en pareja entre dos jugadores reales: probado con un cliente real (entra al lobby con la lista, el diario de pareja y los bloqueados) y con clientes simulados, no con dos juegos a la vez. El significado del icono de cada amigo (se envía 0) y de la primera lista del 148 (se envía vacía) no se ha descifrado.

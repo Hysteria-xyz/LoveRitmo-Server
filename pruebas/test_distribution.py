@@ -48,4 +48,301 @@ class DisplayTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 save_settings(d, "900p", "turbo")
 
+
+def fixed_bot_settings(value):
+    """Bots de prueba que no leen data/shop-items.json (lo genera el juego y no esta en git)."""
+    profiles = [{"name": f"Bot{i}", "form": "Form_00_Female", "level": 10 * i, "accuracy": 100,
+                 "appearance": [0] * 5} for i in range(1, 6)]
+    return {"count": int(value.get("count", 0)), "profiles": profiles}
+
+
+class RealtimeOpcodeConsoleTests(unittest.TestCase):
+    def setUp(self):
+        patcher = patch("servidor.juego.bots.validate_settings", fixed_bot_settings)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_format_event_includes_direction_hex_and_name(self):
+        from herramientas.live_console import format_event
+        recv_line, recv_style = format_event({"time": 1700000000, "event": "received", "identifier": 25, "name": "CS_CREATE_ROOM", "payload_bytes": 33})
+        sent_line, sent_style = format_event({"time": 1700000000, "event": "sent", "identifier": 26, "name": "SC_CREATE_ROOM", "payload_bytes": 3, "body_hex": "010100"})
+        unimpl_line, unimpl_style = format_event({"time": 1700000000, "event": "unimplemented", "identifier": 294, "name": "packet_294", "payload_bytes": 2, "body_hex": "0200"})
+        self.assertEqual(recv_style, "recv")
+        self.assertIn("<- [CS]", recv_line)
+        self.assertIn("25 (0x0019) CS_CREATE_ROOM (33 B)", recv_line)
+        self.assertEqual(sent_style, "sent")
+        self.assertIn("-> [SC]", sent_line)
+        self.assertIn("26 (0x001A) SC_CREATE_ROOM (3 B)  010100", sent_line)
+        self.assertEqual(unimpl_style, "warn")
+        self.assertIn("!! [CS]", unimpl_line)
+        self.assertIn("294 (0x0126)", unimpl_line)
+        self.assertIn("SIN RESPUESTA", unimpl_line)
+
+    def test_opcode_console_logger_writes_realtime_to_console_without_file(self):
+        from herramientas.live_console import OpcodeConsoleLogger
+        lines = []
+        with tempfile.TemporaryDirectory() as d:
+            logger = OpcodeConsoleLogger(color=False, echo=lines.append)
+            self.assertIsNone(logger.log_path)
+            logger.banner(Path(d) / "runtime-server.ndjson")
+            logger.log_event({"time": 1700000001, "event": "received", "identifier": 901, "name": "CS_KEEPALIVE", "payload_bytes": 0}, show_noise=False)
+            self.assertFalse(any("901" in line for line in lines))
+            logger.log_event({"time": 1700000002, "event": "received", "identifier": 901, "name": "CS_KEEPALIVE", "payload_bytes": 0}, show_noise=True)
+            self.assertTrue(any("901 (0x0385)" in line for line in lines))
+            logger.log_event({"time": 1700000003, "event": "unimplemented", "identifier": 555, "name": "packet_555", "payload_bytes": 4, "body_hex": "01020304"})
+            self.assertTrue(any("555 (0x022B) packet_555" in line for line in lines))
+            summary = "\n".join(logger.summary_lines())
+            self.assertIn("paquetes recibidos: 1, enviados: 0", summary)
+            self.assertIn("555 packet_555", summary)
+            logger.close()
+            self.assertEqual(list(Path(d).iterdir()), [])
+
+    def test_incremental_tail_skip_to_end_only_reads_new_events(self):
+        from cliente.launcher_app import IncrementalTail
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "runtime-server.ndjson"
+            path.write_text('{"event": "received", "identifier": 1}\n', encoding="utf-8")
+            tail = IncrementalTail()
+            tail.skip_to_end(path)
+            self.assertEqual(tail.read(path), [])
+            with path.open("a", encoding="utf-8") as stream:
+                stream.write('{"event": "sent", "identifier": 2}\n')
+            self.assertEqual(tail.read(path), ['{"event": "sent", "identifier": 2}'])
+
+    def test_shop_economy_opcodes_registered_in_contracts_and_protocol(self):
+        import json
+        from servidor.comun import protocol
+        contracts = json.loads((Path(__file__).resolve().parents[1] / "servidor" / "packet_contracts.json").read_text(encoding="utf-8"))
+        by_id = {entry["id"]: entry for entry in contracts["packets"]}
+        expected = {
+            0x0088: "SC_SEND_ECONOMIC",
+            0x00B6: "CS_REQ_ECONOMIC",
+            0x00D3: "CS_USER_EVENT_SHOP_BUY",
+            0x00D4: "SC_USER_EVENT_SHOP_BUY",
+            0x00DD: "CS_WORD_EVENT_SHOP_INFO",
+            0x00DE: "SC_WORD_EVENT_SHOP_INFO",
+            0x00DF: "CS_WORD_EVENT_SHOP_APP",
+            0x00E0: "SC_WORD_EVENT_SHOP_APP",
+            0x030F: "SC_ANS_CASHEVENT",
+            0x080F: "CS_REQ_PRODUCE_PROCESS",
+            0x0810: "SC_ANS_PRODUCE_PROCESS",
+            0x085F: "CS_REQ_SALESYSTEM",
+            0x0860: "SC_ANS_SALESYSTEM",
+        }
+        for opcode, name in expected.items():
+            self.assertEqual(getattr(protocol, name), opcode)
+            self.assertIn(opcode, by_id)
+            self.assertEqual(by_id[opcode]["name"], name)
+            self.assertEqual(by_id[opcode]["transform_selector"], 1)
+
+    def test_extended_opcodes_registered_in_contracts_and_protocol(self):
+        import json
+        from servidor.comun import protocol
+        contracts = json.loads((Path(__file__).resolve().parents[1] / "servidor" / "packet_contracts.json").read_text(encoding="utf-8"))
+        by_id = {entry["id"]: entry for entry in contracts["packets"]}
+        self.assertEqual(protocol.CS_LOGIN, 0x0001)
+        self.assertEqual(by_id[1]["name"], "CS_LOGIN")
+        plain = {0x0258: "NULL_PACKET", 0x02BF: "SA_NOTIFY"}
+        rc4 = {
+            0x0807: "CS_REQ_CHAMPIONSHIP", 0x0808: "SC_ANS_CHAMPIONSHIP",
+            0x080B: "CS_REQ_TREASUREHUNT", 0x080C: "SC_ANS_TREASUREHUNT",
+            0x080D: "CS_REQ_GAMEMODE_INFO", 0x080E: "SC_ANS_GAMEMODE_INFO",
+            0x0825: "CS_REQ_CAPTURE_BATTLE", 0x0826: "SC_ANS_CAPTURE_BATTLE",
+            0x0827: "CS_REQ_COUPLESHOPPING", 0x0828: "SC_ANS_COUPLESHOPPING",
+            0x0829: "CS_REQ_CURRENT_CAPTURE_INFO", 0x082A: "SC_ANS_CURRENT_CAPTURE_INFO",
+            0x082F: "CS_REQ_CHALLENGE", 0x0830: "SC_ANS_CHALLENGE",
+            0x0831: "CS_REQ_FIGURE_SKATING", 0x0832: "SC_ANS_FIGURE_SKATING",
+            0x0833: "CS_REQ_LIMITEDITEM", 0x0834: "SC_ANS_LIMITEDITEM",
+            0x0835: "CS_REQ_STASH", 0x0836: "SC_ANS_STASH",
+            0x0837: "CS_REQ_TRADE", 0x0838: "SC_ANS_TRADE",
+            0x0839: "CS_REQ_GAMEAI", 0x083A: "SC_ANS_GAMEAI",
+            0x0845: "CS_REQ_PUZZLE_BOOK", 0x0846: "SC_ANS_PUZZLE_BOOK",
+            0x0847: "CS_REQ_AMAZING_DUO", 0x0848: "SC_ANS_AMAZING_DUO",
+            0x084B: "CS_REQ_ITEM_COLOR_DYE", 0x084C: "SC_ANS_ITEM_COLOR_DYE",
+            0x0853: "CS_REQ_YEARCOLLECTION", 0x0854: "SC_ANS_YEARCOLLECTION",
+            0x0859: "CS_REQ_RESERVEDITEM", 0x085A: "SC_ANS_RESERVEDITEM",
+            0x0861: "CS_REQ_SERVERTIME", 0x0862: "SC_ANS_SERVERTIME",
+            0x0879: "CS_REQ_ACTIONITEM", 0x087A: "SC_ANS_ACTIONITEM",
+        }
+        for opcode, name in plain.items():
+            self.assertEqual(getattr(protocol, name), opcode)
+            self.assertEqual(by_id[opcode]["name"], name)
+            self.assertEqual(by_id[opcode]["transform_selector"], 4294967295)
+        for opcode, name in rc4.items():
+            self.assertEqual(getattr(protocol, name), opcode)
+            self.assertEqual(by_id[opcode]["name"], name)
+            self.assertEqual(by_id[opcode]["transform_selector"], 1)
+
+    def test_mode_20_event_scoring_rounds_and_bots(self):
+        import json, struct
+        from types import SimpleNamespace
+        from servidor.juego.room_runtime import RoomSession
+
+        with tempfile.TemporaryDirectory() as d:
+            songs_path = Path(d) / "songs.json"
+            songs_path.write_text(json.dumps([{"ID": 2124, "BPM": 120, "Second": 180, "StartDelayTime": 0}]), encoding="utf-8")
+            catalog = SimpleNamespace(entries={"0:2124": {}})
+            session = RoomSession(catalog, mode=20, songs_path=songs_path, bot_count=1)
+            session.start()
+
+            # Captura real de 18 B en modo 20 subcomando 1 (judge=4 WOW)
+            pkt_wow = bytes.fromhex("140001245b00000000f9001d00042fba0043")
+            replies = session.mode_score(pkt_wow, slot=0)
+            self.assertEqual(len(replies), 1)
+            resp_id, resp_body = replies[0]
+            self.assertEqual(resp_id, 187)
+            self.assertEqual(len(resp_body), 19)
+            mode, sub, slot, total, res16, h1, h2, judge, moment = struct.unpack("<HBBIHhHBf", resp_body)
+            self.assertEqual((mode, sub, slot, total, judge), (20, 1, 0, 23332, 4))
+            self.assertEqual(session.score, 23332)
+
+            # Subcomando 2 (consulta de ronda tras WOW) -> exito (1)
+            r2 = session.mode_score(struct.pack("<HBB", 20, 2, 1), slot=0)
+            self.assertEqual(r2, [(187, struct.pack("<HBBB", 20, 2, 1, 1))])
+
+            # Subcomando 3 (observado: 140003) -> 4 B limpios
+            r3 = session.mode_score(bytes.fromhex("140003"), slot=0)
+            self.assertEqual(r3, [(187, struct.pack("<HBB", 20, 3, 0))])
+
+            # Bots en modo 20 emiten 187 de 19 B y suman puntos
+            session.bot_clock = 0.0
+            bot_pkts = session.tick_bots(now=30.0)
+            self.assertTrue(bot_pkts)
+            self.assertTrue(all(pid == 187 and len(payload) == 19 for pid, payload in bot_pkts))
+
+    def test_bomb_meeting_nonstop_and_team_modes(self):
+        import json, struct
+        from types import SimpleNamespace
+        from servidor.juego.room_runtime import RoomSession
+
+        with tempfile.TemporaryDirectory() as d:
+            songs_path = Path(d) / "songs.json"
+            songs_path.write_text(json.dumps([{"ID": 2124, "BPM": 120, "Second": 180, "StartDelayTime": 0}]), encoding="utf-8")
+            catalog = SimpleNamespace(entries={"0:2124": {}})
+
+            # Modo Bomba (4): 153 (15B) -> 154 (16B) y 151 (8B)
+            bomb = RoomSession(catalog, mode=4, songs_path=songs_path, bot_count=0)
+            bomb.start()
+            bomb_judge = struct.pack("<IHHHBf", 1200, 1, 2, 0, 4, 1.5)
+            pkts = bomb.handle(153, bomb_judge, slot=0)
+            self.assertEqual(pkts[0][0], 154)
+            self.assertEqual((len(pkts[0][1]), pkts[0][1][0], struct.unpack_from("<I", pkts[0][1], 1)[0]), (16, 0, 1200))
+            self.assertEqual([(p, len(b)) for p, b in pkts[1:]], [(151, 8)])
+
+            # Modo Cita (5): 163 (17B) -> 164 (22B)
+            meet = RoomSession(catalog, mode=5, songs_path=songs_path, bot_count=0)
+            meet.add_human(1, 2, b"Chica", 1, 1)
+            meet.start()
+            mjudge = struct.pack("<IHHHBfBB", 500, 1, 0, 0, 4, 2.0, 2, 0xff)
+            [(pid, mresp)] = meet.handle(163, mjudge, slot=0)
+            self.assertEqual((pid, len(mresp), mresp[0], mresp[16], mresp[17]), (164, 22, 0, 2, 0xff))
+            self.assertEqual(struct.unpack_from("<I", mresp, 1)[0], 500)
+
+            # Modos Nonstop (17, 18): 186 sub 1 (16B -> 20B) y sub 2 (5B -> 6B)
+            nonstop = RoomSession(catalog, mode=17, songs_path=songs_path, bot_count=0)
+            nonstop.start()
+            n1 = struct.pack("<HBIHHfB", 17, 1, 900, 0, 0, 1.0, 1)
+            [(pid, nr1)] = nonstop.handle(186, n1, slot=0)
+            self.assertEqual((pid, len(nr1), nr1[3], struct.unpack_from("<I", nr1, 4)[0]), (187, 20, 0, 900))
+            [(pid, nr2)] = nonstop.handle(186, struct.pack("<HBH", 17, 2, 10), slot=0)
+            self.assertEqual((pid, len(nr2), nr2[3]), (187, 6, 0))
+
+            # Modo Batalla grupal (2): captura real 134 (17B) -> 135 (29B) alineado
+            team = RoomSession(catalog, mode=2, songs_path=songs_path, bot_count=1)
+            team.assign_teams()
+            team.start()
+            pkt_134 = bytes.fromhex("71330000000014120001000459c2973f00")
+            [(pid, resp135)] = team.handle(134, pkt_134, slot=0)
+            self.assertEqual((pid, len(resp135)), (135, 29))
+            self.assertEqual(resp135[0], 0)
+            self.assertEqual(struct.unpack_from("<I", resp135, 1)[0], 0x3371)
+            self.assertEqual(struct.unpack_from("<HHBf", resp135, 7), (18, 1, 4, struct.unpack_from("<f", pkt_134, 12)[0]))
+
+    def test_five_requested_modes_fixes(self):
+        import json, struct
+        from types import SimpleNamespace
+        from unittest import mock
+        from servidor.juego import room_runtime
+
+        with tempfile.TemporaryDirectory() as d:
+            songs_path = Path(d) / "songs.json"
+            songs_path.write_text(json.dumps([{"ID": 2124, "BPM": 120, "Second": 180, "StartDelayTime": 0}]), encoding="utf-8")
+            catalog = SimpleNamespace(entries={"0:2124": {}})
+
+            # 1) Mucho Beat (13): sub 1 incluye bots, BeatTime se activa y tick_bots emite 187 de 22 B
+            bpp = room_runtime.RoomSession(catalog, mode=13, songs_path=songs_path, bot_count=2)
+            bpp.start()
+            [(pid, s1)] = bpp.handle(186, bytes.fromhex("0d0001"), slot=0)
+            self.assertEqual((pid, s1), (187, struct.pack("<HBB", 13, 1, 3)))
+            pkt_13 = bytes.fromhex("0d000280100000000029000000040000403f0000")
+            beat_times = []
+            with mock.patch.object(room_runtime, "BPP_BEAT_WOWS", 2), mock.patch.object(room_runtime, "BPP_BEAT_NOTES", 2):
+                for _ in range(3):
+                    [(pid, r)] = bpp.handle(186, pkt_13, slot=0)
+                    self.assertEqual((pid, len(r)), (187, 22))
+                    beat_times.append(r[19])
+            self.assertEqual(beat_times, [0, 1, 1])
+            bpp.bot_clock = 0.0
+            bpp_bots = bpp.tick_bots(now=4.5)
+            self.assertTrue(bpp_bots)
+            self.assertTrue(all(p == 187 and len(b) == 22 and b[2] == 2 for p, b in bpp_bots))
+
+            # 2) Batalla Grupal (2 / 7): combo humano en 135 y bots con note_id=1 (sin leer [-1])
+            grp = room_runtime.RoomSession(catalog, mode=7, songs_path=songs_path, bot_count=2)
+            grp.assign_teams()
+            grp.start()
+            pkt_134 = bytes.fromhex("71330000000014120001000459c2973f00")
+            [(pid, g135)] = grp.handle(134, pkt_134, slot=0)
+            red_c, blue_c = struct.unpack_from("<HH", g135, 24)
+            self.assertEqual((pid, red_c + blue_c), (135, 0x14))
+            grp.bot_clock = 0.0
+            grp_bots = grp.tick_bots(now=4.5)
+            self.assertTrue(grp_bots)
+            self.assertTrue(all(p == 135 and len(b) == 29 and struct.unpack_from("<H", b, 9)[0] == 1 for p, b in grp_bots))
+
+            # 3) Wow Holic (29): 186 de 20 B -> 187 de 21 B y bots activos con 21 B
+            wow = room_runtime.RoomSession(catalog, mode=29, songs_path=songs_path, bot_count=2)
+            wow.start()
+            pkt_29 = bytes.fromhex("1d00010000403f26120000010000002800000004")
+            [(pid, w187)] = wow.handle(186, pkt_29, slot=0)
+            self.assertEqual((pid, len(w187), w187[3]), (187, 21, 0))
+            wow.bot_clock = 0.0
+            wow_bots = wow.tick_bots(now=4.5)
+            self.assertTrue(wow_bots)
+            self.assertTrue(all(p == 187 and len(b) == 21 and b[:3] == b"\x1d\x00\x01" for p, b in wow_bots))
+
+            # 4) Batalla de puntaje (12): permite jugar solo con bots y tick_bots cierra duelos con sub 3
+            ace_solo = room_runtime.RoomSession(catalog, mode=12, songs_path=songs_path, bot_count=0)
+            self.assertEqual(ace_solo.start(), [(43, b"\x02")])
+            ace = room_runtime.RoomSession(catalog, mode=12, songs_path=songs_path, bot_count=3)
+            ace.assign_teams()
+            start_pkts = ace.start()
+            self.assertEqual(start_pkts[0], (43, b"\x01"))
+            self.assertTrue(all(ace.team_lists()))
+            [(pid, a_s1)] = ace.handle(186, struct.pack("<HB", 12, 1), slot=0)
+            self.assertEqual((pid, a_s1[:3]), (187, struct.pack("<HB", 12, 1)))
+            ace.bot_clock = 0.0
+            with mock.patch.object(room_runtime, "DUEL_NOTES", 2):
+                ace_bots = ace.tick_bots(now=8.5)
+            self.assertTrue(any(p == 187 and b[2] == 2 and len(b) == 17 for p, b in ace_bots))
+            self.assertTrue(any(p == 187 and b[2] == 3 and len(b) == 12 for p, b in ace_bots))
+
+            # 5) Titulo arriba (14): acepta 186 sub 2 de 20 B, sub 4 (0e0004), voto a bots y tick_bots
+            title = room_runtime.RoomSession(catalog, mode=14, songs_path=songs_path, bot_count=2)
+            title.start()
+            pkt_14 = bytes.fromhex("0e0002e93100000000db001a000400c0c6428080")
+            [(pid, t2)] = title.handle(186, pkt_14, slot=0)
+            self.assertEqual((pid, len(t2), struct.unpack_from("<H", t2, 20)[0]), (187, 22, 1))
+            [(pid, t3)] = title.handle(186, struct.pack("<HBB", 14, 3, 1), slot=0)
+            self.assertEqual((pid, t3), (187, struct.pack("<HBB", 14, 3, 1)))
+            [(pid, t4)] = title.handle(186, bytes.fromhex("0e0004"), slot=0)
+            self.assertEqual((pid, t4), (187, struct.pack("<HBB", 14, 4, 1)))
+            title.bot_clock = 0.0
+            t_bots = title.tick_bots(now=4.5)
+            self.assertTrue(t_bots)
+            self.assertTrue(all(p == 187 and len(b) == 22 and b[:3] == b"\x0e\x00\x02" for p, b in t_bots))
+            title.finish()
+            self.assertEqual(title.result_extras, [])
+
+
 if __name__ == "__main__": unittest.main()

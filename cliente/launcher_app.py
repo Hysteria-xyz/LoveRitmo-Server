@@ -19,7 +19,7 @@ import zipfile
 
 from servidor.juego.avatar_inventory import BODY_ITEMS, basic_body_clothing, character_form
 from cliente.launcher_profiles import ProfileRepository
-from herramientas.live_console import format_event
+from herramientas.live_console import OpcodeConsoleLogger, format_event
 from servidor.juego.bots import load_settings as load_bots, save_settings as save_bots, default_profiles
 from cliente.key_bindings import KEYS, ACTIONS, DEFAULTS as DEFAULT_KEYS, validate_bindings
 from cliente.launcher_dialogs import BotDialog, CharacterDialog
@@ -90,6 +90,17 @@ class IncrementalTail:
         except OSError:
             return []
 
+    def skip_to_end(self, path):
+        path = Path(path)
+        try:
+            stat = path.stat()
+            self.path = path
+            self.identity = (getattr(stat, "st_dev", 0), getattr(stat, "st_ino", 0))
+            self.offset = stat.st_size
+            self.partial = b""
+        except OSError:
+            self.path, self.identity, self.offset, self.partial = path, None, 0, b""
+
 
 def safe_network_event(event):
     event = dict(event)
@@ -108,9 +119,10 @@ def stop_local_processes(base, client_root=CLIENT_ROOT):
 $ErrorActionPreference='Stop'
 $taskRoot=[IO.Path]::GetFullPath($env:LRLAB_TASK_ROOT)
 $taskClient=[IO.Path]::GetFullPath($env:LRLAB_CLIENT_EXE)
+$taskXm=Join-Path (Split-Path -Parent $taskClient) 'XIGNCODE\xm.exe'
 $taskServer=Join-Path $taskRoot 'servidor\main.py'
 Get-CimInstance Win32_Process | ForEach-Object {
-    $isClient=$_.Name -eq 'LoveRitmo.exe' -and $_.ExecutablePath -eq $taskClient
+    $isClient=$_.Name -in @('LoveRitmo.exe','xm.exe') -and $_.ExecutablePath -in @($taskClient,$taskXm)
     $isServer=$_.Name -in @('python.exe','pythonw.exe') -and $_.CommandLine -and $_.CommandLine.Contains(('"'+$taskServer+'"'))
     if($isClient -or $isServer){Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop}
 }
@@ -118,7 +130,7 @@ Get-CimInstance Win32_Process | ForEach-Object {
     env = dict(os.environ, LRLAB_TASK_ROOT=str(Path(base).resolve()),
                LRLAB_CLIENT_EXE=str(Path(client_root) / "LoveRitmo.exe"))
     subprocess.run(["powershell.exe", "-NoProfile", "-Command", script], env=env,
-                   capture_output=True, text=True, check=True, timeout=25, creationflags=NO_WINDOW)
+                   capture_output=True, text=True, errors="replace", check=True, timeout=25, creationflags=NO_WINDOW)
 
 
 def export_diagnostics(base, destination):
@@ -163,6 +175,7 @@ class LogPane:
         self.history = deque(maxlen=5000)
         bar = ttk.Frame(self.frame)
         bar.pack(fill="x", pady=(0, 10))
+        self.bar = bar
         ttk.Label(bar, text=title, style="Section.TLabel").pack(side="left")
         ttk.Checkbutton(bar, text="Pausar", variable=self.paused).pack(side="right", padx=8)
         ttk.Button(bar, text="Limpiar vista", command=self.clear).pack(side="right")
@@ -254,8 +267,13 @@ class LauncherApp:
         self.autoplay_start = tk.BooleanVar(window, autoplay_settings["start_enabled"])
         self.autoplay_status = tk.StringVar(window, "Conectando autoplay…")
         self.autoplay_enabled = autoplay_settings["start_enabled"]
-        self.network_tail, self.crash_tail, self.stderr_tail, self.launcher_tail = (
-            IncrementalTail(), IncrementalTail(), IncrementalTail(), IncrementalTail())
+        self.network_tail, self.console_tail, self.crash_tail, self.stderr_tail, self.launcher_tail = (
+            IncrementalTail(), IncrementalTail(), IncrementalTail(), IncrementalTail(), IncrementalTail())
+        self.console_opcodes = tk.BooleanVar(window, True)
+        self.show_keepalive = tk.BooleanVar(window, False)
+        self.opcode_logger = OpcodeConsoleLogger()
+        self.console_tail.skip_to_end(self.base / "evidence" / "runtime-server.ndjson")
+        self.opcode_logger.banner(self.base / "evidence" / "runtime-server.ndjson")
         self.crash_path = None
         self.crash_scan = 0
         self._style()
@@ -279,7 +297,7 @@ class LauncherApp:
         self.resolution.set(next((label for label in labels if RESOLUTIONS[label] == current), labels[0]))
         self.window.protocol("WM_DELETE_WINDOW", self.close)
         self.window.bind("<Control-s>", lambda event: self.save())
-        self.window.after(250, self.poll)
+        self.window.after(150, self.poll)
 
     def _style(self):
         self.window.title("LoveRitmoLab · Lanzador")
@@ -336,6 +354,9 @@ class LauncherApp:
         profile.bind("<Configure>", lambda event: profile_canvas.configure(scrollregion=profile_canvas.bbox("all")))
         profile_canvas.bind("<Configure>", lambda event: profile_canvas.itemconfigure(profile_window, width=event.width))
         self.network = LogPane(self.tabs, "Solicitudes del cliente y respuestas del servidor")
+        ttk.Button(self.network.bar, text="Resumen opcodes", command=self.show_opcode_summary).pack(side="right", padx=(0, 8))
+        ttk.Checkbutton(self.network.bar, text="Incluir 901/902", variable=self.show_keepalive).pack(side="right", padx=(0, 8))
+        ttk.Checkbutton(self.network.bar, text="Consola en vivo", variable=self.console_opcodes).pack(side="right", padx=(0, 8))
         self.tabs.add(self.network.frame, text="Cliente / servidor")
         self.crashes = LogPane(self.tabs, "Cierres y errores")
         self.tabs.add(self.crashes.frame, text="Cierres")
@@ -769,6 +790,8 @@ class LauncherApp:
             return
         tutorial_mode = "replay" if self.tutorial_replay.get() else "skip"
         self.status.set("Iniciando juego y servidor…")
+        if self.console_opcodes.get():
+            self.opcode_logger.notice("Iniciando juego y servidor local…", "head")
         def operation():
             # Cada lanzamiento aplica el perfil guardado y la resolución, aun si
             # ya había un cliente abierto con valores de la sesión anterior.
@@ -808,15 +831,29 @@ class LauncherApp:
         folder.mkdir(parents=True, exist_ok=True)
         os.startfile(folder)
 
+    def show_opcode_summary(self):
+        self.opcode_logger.show_summary()
+        for line in self.opcode_logger.summary_lines():
+            self.network.append(line, "info")
+
     def logs(self):
         evidence = self.base / "evidence"
+        path = evidence / "runtime-server.ndjson"
+        if self.console_opcodes.get():
+            include_ping = self.show_keepalive.get()
+            for line in self.console_tail.read(path):
+                try:
+                    event = safe_network_event(json.loads(line))
+                except (ValueError, TypeError, KeyError):
+                    continue
+                self.opcode_logger.log_event(event, show_noise=include_ping)
         if not self.network.paused.get():
-            path = evidence / "runtime-server.ndjson"
-            self.network.source.set("Registro de la sesión local · credenciales ocultas · ping omitido")
+            include_ping = self.show_keepalive.get()
+            self.network.source.set("Registro en tiempo real (GUI + consola) · credenciales ocultas")
             for line in self.network_tail.read(path):
                 try:
                     event = safe_network_event(json.loads(line))
-                    if event.get("identifier") in (901, 902):
+                    if not include_ping and event.get("identifier") in (901, 902):
                         continue
                     text, tag = format_event(event)
                 except (ValueError, TypeError, KeyError):
@@ -872,13 +909,14 @@ class LauncherApp:
             self.logs()
         except Exception as error:
             self.crashes.append(f"Lanzador · No se pudo leer un registro: {error}", "warn")
-        self.window.after(350, self.poll)
+        self.window.after(150, self.poll)
 
     def close(self):
         if self.busy:
             self.status.set("Espera a que termine la operación en curso.")
             return
         self.closed = True
+        self.opcode_logger.close()
         self.autoplay.stop()
         self.status.set("Desactivando autoplay y cerrando…")
         self.finish_close()
