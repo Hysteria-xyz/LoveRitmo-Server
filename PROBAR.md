@@ -16,6 +16,7 @@ Marca cada punto con `[x]` cuando funcione. Si no funciona, escribe debajo qué 
 ### Tienda e inventario
 - [ ] **Duración de lo comprado:** comprar una prenda, un accesorio y un conjunto por 1 día y otro indefinido.
   - El de 1 día muestra el tiempo que le queda («0 día(s) 23 hora(s)»); el indefinido, «Período indefinido» o «Ilimitado».
+  - Las dos prendas se pueden poner y guardar en el armario (con el primer arreglo, la de 1 día no se dejaba poner).
   - Igual al volver a entrar y con un regalo recibido por correo.
   - Se cobra el precio de la opción elegida.
 - [ ] **Vender** una prenda, un accesorio y un conjunto desde la papelera del inventario.

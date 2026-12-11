@@ -19,9 +19,12 @@ COUPLE_ITEM=11   # objetos de pareja (newcoupleiteminfotable)
 DAYS={1:1,2:7,3:30,4:0}
 # El byte de duracion que llega en la compra (104) es la opcion de la tienda (1 dia, 2 semana, 3 mes,
 # 4 indefinido: CPurchaseDayType 0x005a63cc-0x005a65d6), pero en el objeto del inventario (105, 17,
-# 18, 24, 2006 y regalos) es el tipo de periodo: 0/1 = "Periodo indefinido", 2 = por usos ("%d vez(s)",
-# InventoryGeneralItem) y 3 = tiempo restante (0x004ccceb y 0x004cae45; 0x00809270 no calcula nada con 1).
-PERIOD_NONE,PERIOD_INFINITE,PERIOD_TIME=0,1,3
+# 18, 24, 2006 y regalos) es el tipo de periodo: 1 = sin caducidad y 2 = tiempo restante. El propio
+# cliente, al renovar una prenda (0x00466c8d), pone 1 si la opcion es 4 y 2 si no, y suma 1/7/30 dias.
+# Ropa, accesorios y conjuntos: 0/1 = "Ilimitado" y lo demas, tiempo restante (0x005aa75e). Generales
+# (0x004ccceb): 0 = "Periodo indefinido", 1 = "%d vez(s)", 2 = tiempo restante. Con 3 la ropa se veia
+# bien pero el juego no dejaba ponersela.
+PERIOD_NONE,PERIOD_INFINITE,PERIOD_TIME=0,1,2
 
 def period(duration,expires):
     """Tipo de periodo para el cliente a partir de la opcion comprada y su caducidad."""

@@ -2772,19 +2772,19 @@ class ShopSellTests(unittest.TestCase):
         self.assertEqual(self.shop.sell(self.store, self.prices, struct.pack("<BI", 8, 1), 1)[0][1][:2], bytes((0, 8)))
 
     def test_bought_period_shows_in_the_game(self):
-        # En la compra 1 = 1 dia y 4 = indefinido; en el objeto, 1 = "Periodo indefinido" y 3 = tiempo restante.
+        # En la compra 1 = 1 dia y 4 = indefinido; en el objeto, 1 = sin caducidad y 2 = tiempo restante (como 0x00466c8d).
         from servidor.juego.avatar_inventory import purchased_inventory
         self.store.connection.execute("INSERT OR IGNORE INTO character_settings(account) VALUES (1)")
         self.store.connection.execute("UPDATE character_settings SET beat = 10000 WHERE account = 1")
         now = int(time.time())   # el inventario filtra con la hora real
         buy = lambda duration: self.shop.buy(self.store, self.prices, self.shop.REQUEST.pack(2, 7, 50, duration, 0, 0), 1, now)
         day, detail = buy(1)
-        self.assertEqual((day[0], day[15], struct.unpack_from("<Q", day, 16)[0], detail["price"]), (1, 3, now + 86400, 1))
+        self.assertEqual((day[0], day[15], struct.unpack_from("<Q", day, 16)[0], detail["price"]), (1, 2, now + 86400, 1))
         forever, detail = buy(4)
         self.assertEqual((forever[15], struct.unpack_from("<Q", forever, 16)[0], detail["price"]), (1, 0, 1000))
         [records] = purchased_inventory(self.store, 7, 1)
         periods = {struct.unpack_from("<I", records, 1 + 33 * i)[0]: records[1 + 33 * i + 17] for i in range(records[0])}
-        self.assertEqual(periods, {self.uid + 7: 1, day[2] | day[3] << 8 | day[4] << 16 | day[5] << 24: 3, struct.unpack_from("<I", forever, 2)[0]: 1})
+        self.assertEqual(periods, {self.uid + 7: 1, day[2] | day[3] << 8 | day[4] << 16 | day[5] << 24: 2, struct.unpack_from("<I", forever, 2)[0]: 1})
         # Solo las opciones que ofrece la tienda: "D" es solo indefinido.
         self.prices["7:50"]["dates"] = "D"
         self.assertEqual(buy(1)[1]["result"], "duracion_invalida")
