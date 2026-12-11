@@ -5,7 +5,8 @@ Tipos (primer byte): 0 nivel, 1 popular, 2 tercera lista de jugadores, 3 Fam, 4 
   - Nivel: por nivel y experiencia; el valor es la experiencia.
   - Popular: por cantidad de amigos confirmados en el mensajero.
   - Pareja: por nivel de amor y experiencia de pareja; boda: solo las casadas.
-  - Fam y guerra Fam: vacios (no hay Fam).
+  - Fam: por puntos de Fam y nivel (A = puntos, B = nivel; cual es cual en pantalla esta sin confirmar).
+  - Guerra Fam: Fam con alguna guerra, por puntos de guerra (3 por victoria, 1 por empate).
   - Esta semana repite el total; de la semana pasada no hay foto, asi que sale vacia.
 
 Limites del cliente: 10 filas por tablero en 232 y 286, 7 en 234 y 236 (mas filas escriben fuera del array).
@@ -68,11 +69,25 @@ class Rankings:
         where = " WHERE married = 1" if married and "married" in columns else (" WHERE 0" if married else "")
         return self.connection.execute(f"SELECT a, b, level, exp FROM couples{where} ORDER BY level DESC, exp DESC, idx").fetchall()[:MAX_ENTRIES]
 
+    def fams(self, war):
+        if not self.connection.execute("SELECT 1 FROM sqlite_master WHERE name = 'fams'").fetchone():
+            return []
+        rows = self.connection.execute("SELECT id, name, mark, master, points, level FROM fams").fetchall()
+        if not war:
+            return sorted(rows, key=lambda r: (-r[4], -r[5], r[0]))[:MAX_ENTRIES]
+        counts = {}
+        for fam, result, count in self.connection.execute("SELECT fam, result, COUNT(*) FROM fam_wars GROUP BY fam, result"):
+            counts.setdefault(fam, [0, 0, 0])[result - 1] = count
+        rows = [row + tuple(counts[row[0]]) for row in rows if row[0] in counts]
+        return sorted(rows, key=lambda r: (-(3 * r[6] + r[7]), -r[6], r[0]))[:MAX_ENTRIES]
+
     def entries(self, kind):
         """Registros del tablero (sin el puesto) para el tipo base, o [] si no hay."""
         base = kind & 0x0F
-        if kind & LAST_WEEK or base in (FAM, FAM_WAR):
+        if kind & LAST_WEEK:
             return []
+        if base in (FAM, FAM_WAR):
+            return [("fam" if base == FAM else "war", row) for row in self.fams(base == FAM_WAR)]
         if base in (LEVEL, POPULAR, THIRD):
             return [("user", row) for row in self.users(POPULAR if base == POPULAR else LEVEL)]
         if base in (COUPLE, WEDDING):
@@ -81,6 +96,15 @@ class Rankings:
 
     def record(self, rank, entry):
         shape, row = entry
+        if shape in ("fam", "war"):
+            fam_id, name, mark, master, points, level = row[:6]
+            # Fam, 69 B: u32 puesto | u32 Fam | nombre[20] | u32 | lider[20] | u8 sexo | u32 | u32 A | u32 B | u32 puesto anterior.
+            head = struct.pack("<II20sI20sBI", rank, fam_id, name_field(name), mark, name_field(self.name(master)), self.sex(master), 0)
+            if shape == "fam":
+                return head + struct.pack("<III", points, level, 0)
+            wins, draws, losses = row[6:9]
+            # Guerra, 81 B: lo mismo y 6 u32 (el ultimo, el puesto anterior).
+            return head + struct.pack("<6I", 3 * wins + draws, wins, draws, losses, points, 0)
         if shape == "user":
             account, level, value = row
             # u32 puesto | u32 cuenta | nombre[20] | u8 sexo | u8 nivel | u32 valor | u32 puesto anterior (0 = igual)
@@ -127,8 +151,12 @@ class Rankings:
         kind, wanted = body[0], bytes(body[1:1 + NAME]).split(b"\0", 1)[0].upper()
         entries = self.entries(kind)
         for index, (shape, row) in enumerate(entries):
-            names = [row[0]] if shape == "user" else [row[0], row[1]]
-            if wanted and any(self.name(account).upper() == wanted for account in names):
+            if shape in ("fam", "war"):
+                found = bytes(row[1]).upper() == wanted
+            else:
+                names = [row[0]] if shape == "user" else [row[0], row[1]]
+                found = any(self.name(account).upper() == wanted for account in names)
+            if wanted and found:
                 if index < FIRST_ROWS:
                     return [(SC_RANK_FIND, bytes((kind, 0, 1)) + self.record(index + 1, entries[index]))]
                 page = (index - FIRST_ROWS) // PAGE_ROWS + 1

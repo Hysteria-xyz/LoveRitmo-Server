@@ -36,6 +36,13 @@ from servidor.juego import couple
 from servidor.juego import garden
 from servidor.juego import mail
 from servidor.juego import ranking
+from servidor.juego import shout
+from servidor.juego import wedding
+from servidor.juego import fam
+CS_HOROSCOPE, SC_HOROSCOPE, HOROSCOPE_HEARTS = 298, 299, 1
+CS_SN_EMOTION, SC_SN_EMOTION = 1504, 1505
+CS_EVENT_REWARD, SC_EVENT_REWARD = 211, 212
+CS_VISIT_FRIEND, SC_VISIT_FRIEND, VISIT_NO_ROOM = 562, 563, 303
 from servidor.juego.couple import CoupleStore
 from servidor.juego import rings
 from servidor.juego.rings import RingStore
@@ -128,6 +135,9 @@ class LabServer:
         self.mail = mail.MailStore(self.characters, self.messenger, self.item_prices)
         self.gardens.mail = self.mail
         self.rankings = ranking.Rankings(self.characters, self.messenger)
+        self.shouts = shout.Shouts(self.characters, self.item_prices)
+        self.fams = fam.FamStore(self.characters)
+        self.wedding = wedding.WeddingExtras(self.couples, self.characters, self.mail, gender=self.gender_name)
         self.invites = invites.Invites()
         self.rooms.on_results = self.room_results
         self.rooms.wallet = self
@@ -167,7 +177,7 @@ class LabServer:
         if room.session.played_s < rooms.MIN_REWARD_S:
             self.event("room_rewards_skipped", room_id=room.id, played_s=round(room.session.played_s, 1))
             return
-        for hook in (self.song_rewards, self.manito_results, self.couple_results):
+        for hook in (self.song_rewards, self.manito_results, self.couple_results, self.fam_results):
             try:
                 await hook(room)
             except Exception as error:
@@ -316,7 +326,7 @@ class LabServer:
         members = [(m, names(m), self.characters.current_appearance(m)) for m in (info["a"], info["b"])]
         owned = {item[1] for item in self.couples.inventory(info["a"]) or ()}
         for member in (info["a"], info["b"]):
-            await self.push(member, couple.SC_SEND_NEWCOUPLE, couple.encode_info(info, members, owned))
+            await self.push(member, couple.SC_SEND_NEWCOUPLE, self.wedding.apply_info(couple.encode_info(info, members, owned), info["a"]))
 
     def take_item(self, account, sn):
         """Gasta el objeto general sn mas antiguo; devuelve su uid o None."""
@@ -412,7 +422,7 @@ class LabServer:
             else:
                 members = [(m, names(m), self.characters.current_appearance(m)) for m in (info["a"], info["b"])]
                 owned = {item[1] for item in c.inventory(target)}
-                await send(couple.SC_SEND_NEWCOUPLE, couple.encode_info(info, members, owned))
+                await send(couple.SC_SEND_NEWCOUPLE, self.wedding.apply_info(couple.encode_info(info, members, owned), info["a"]))
         elif body[0] == couple.SEL_MODIFY and len(body) == couple.MODIFY_SIZE:
             await send(couple.SC_SEND_NEWCOUPLE, bytes((couple.SEL_MODIFY, int(c.modify(account, body)))))
         elif body[0] == couple.SEL_INVENTORY and len(body) == 1:
@@ -432,11 +442,38 @@ class LabServer:
                     await self.push(member, couple.SC_ANS_COUPLELEVELINFO, b"\0")
         elif body[0] == couple.SEL_BREAKUP_ACK and len(body) == 1:
             await send(couple.SC_SEND_NEWCOUPLE, bytes((couple.SEL_BREAKUP_ACK, 1)))
+        elif body[0] in wedding.SELECTORS:
+            # Historias de amor y de boda, arbol del amor y recuerdo infinito (servidor/juego/wedding.py).
+            reply, notices, detail = self.wedding.request(account, body)
+            event("wedding_extra", selector=body[0], **detail)
+            if reply is None:
+                return False
+            await send(couple.SC_SEND_NEWCOUPLE, reply)
+            for member, packets in notices:
+                for packet in packets:
+                    if member == account:
+                        await send(*packet)
+                    else:
+                        await self.push(member, *packet)
         elif body[0] >= couple.SEL_WEDDING_PROPOSE:
             return await self.wedding_packet(account, body, send, event, names)
         else:
             return False
         return True
+
+    async def fam_results(self, room):
+        """Al terminar una partida: puntos de Fam por cada miembro que jugo (regla propia)."""
+        for seat in list(room.seats.values()):
+            self.fams.add_points(seat.account, fam.SONG_POINTS)
+        session = room.session
+        if session.mode == 22 and getattr(session, "round_state", None):
+            # Batalla Fam: si cada equipo es de una Fam distinta, cuenta como guerra de Fam.
+            teams = {}
+            for slot, human in session.humans.items():
+                teams.setdefault(session.teams.get(slot, 0), []).append(human["account"])
+            war = self.fams.record_war({team: teams.get(team, []) for team in (1, 2)}, session.round_state.get("wins", {}))
+            if war is not None:
+                self.event("fam_war", room_id=room.id, **war)
 
     async def manito_results(self, room):
         """Al terminar una partida: puntos para quien jugo en la misma sala que su amigo secreto."""
@@ -457,6 +494,61 @@ class LabServer:
     # --- mensajero -----------------------------------------------------------------------------
     def is_online(self, account):
         return account in self.lobby.members
+
+    async def push_all(self, identifier, payload):
+        """A todos los conectados al game server (lobby y salas), tambien a quien lo origina."""
+        for member in list(self.lobby.members):
+            await self.push(member, identifier, payload)
+
+    async def fam_packet(self, account, identifier, body, send, event):
+        """Fam: guild antigua (404-497), Fam nueva (470/471) y tablon (2036/2037)."""
+        packets = self.fams.request(account, identifier, body, self.is_online)
+        event("fam", identifier=identifier, subcommand=body[0] if identifier in (fam.CS_GENERIC, fam.CS_BOARD) and body else None, replies=len(packets))
+        for target, *packet in packets:
+            if target == "mail":
+                # Respuesta a una solicitud (470/0xd): el cliente ya redacta el correo.
+                applicant, text = packet
+                notice = self.mail.deliver(applicant, mail.LETTER, mail.SYSTEM_NAME, self.messenger.name_of(applicant) or b"",
+                                           b"Fam", text[:mail.TEXT_MAX])
+                if notice:
+                    await self.push(applicant, *notice)
+            elif target is None or target == account:
+                await send(*packet)
+            else:
+                await self.push(target, *packet)
+
+    async def fam_presence(self, account, state):
+        """486 a los demas miembros de su Fam al entrar (1) o salir (2)."""
+        for target, *packet in self.fams.presence(account, state):
+            if self.is_online(target):
+                await self.push(target, *packet)
+
+    async def social_packet(self, account, identifier, body, send, event):
+        """Grito gratis (539 -> 540), altavoz (560 -> 561) y visitar a un amigo (562 -> 563)."""
+        name = self.player_name(account)
+        if identifier == shout.CS_SHOUT:
+            packet = self.shouts.free(account, name, body) if self.lobby.allow_chat(account) else None
+            event("shout", sent=packet is not None)
+            if packet is not None:
+                await self.push_all(*packet)
+        elif identifier == shout.CS_MEGAPHONE:
+            packets, everyone, detail = self.shouts.paid(account, name, body)
+            event("megaphone", **detail)
+            for packet in packets:
+                await send(*packet)
+            if everyone is not None:
+                await self.push_all(*everyone)
+        elif identifier == CS_VISIT_FRIEND and len(body) == messenger.NAME:
+            # 563 <nombre[20], u16 canal, u8 indicador, u32 sala, nombre[20]>: canal 0 = no se puede;
+            # sala 303 = esta en el lobby (sin sala).
+            wanted = messenger.read_name(body)
+            friend = self.messenger.account_by_name(wanted)
+            ok = friend is not None and friend in self.messenger.friends(account) and self.is_online(friend)
+            channel = default_channels(self.game_port, address=self.public_address, layout=self.layout)[0].identifier if ok else 0
+            current = self.rooms.room_of(friend) if ok else None
+            event("visit_friend", target=friend, online=ok, room_id=current.id if current else None)
+            await send(SC_VISIT_FRIEND, messenger.name_field(wanted) + struct.pack("<HBI", channel, 0, current.id if current else VISIT_NO_ROOM)
+                       + messenger.name_field(self.player_name(friend) if ok else wanted))
 
     async def push(self, account, identifier, payload):
         """Envia a otro jugador conectado al game server; un cliente lento no frena a nadie."""
@@ -663,6 +755,13 @@ class LabServer:
             notice = self.mail.system_mail(account, title, b"", mail.BEAT, beat, 0)
         return notice
 
+    def gender_name(self, account):
+        from servidor.juego.avatar_inventory import character_gender
+        try:
+            return character_gender(self.characters.current_appearance(account))
+        except (OSError, ValueError, KeyError):
+            return "Male"
+
     def account_gender(self, account):
         from servidor.juego.avatar_inventory import avatar_body
         if self.characters.get(account) is not None:
@@ -815,7 +914,7 @@ class LabServer:
                 raise ValueError("Primero crea un personaje")
             name = creation[:20].split(b"\0", 1)[0][:19] or b"Jugador"
             return Seat(account, 0, send, name, self.characters.current_appearance(account),
-                        self.characters.level(account), max(1, self.characters.profile(account)["experience"]))
+                        self.characters.level(account), max(1, self.characters.profile(account)["experience"]), fam=self.fams.tag(account))
 
         async def leave_room():
             nonlocal room, seat, in_room
@@ -889,6 +988,7 @@ class LabServer:
                             # Login directo en el game server: igual que el paquete 5.
                             await self.replace_online(account, writer, event)
                             self.lobby.join(account, send)
+                            await self.fam_presence(account, fam.ONLINE)
                     logged_in = True
                     response = b"\x01" + struct.pack("<I", account) + b"\0" * 16 + struct.pack("<I", int(time.time())) + b"\0" * 16
                     await send(SC_LOGIN, response)
@@ -976,6 +1076,7 @@ class LabServer:
                     # personaje que ofrece la pantalla de crear; si ya hay personaje, manda el suyo.
                     await send(6, bytes((1, self.account_gender(account), 0)))
                     self.lobby.join(account, send)
+                    await self.fam_presence(account, fam.ONLINE)
                 elif identifier == 8 and logged_in:
                     if self.characters.get(account) is None:
                         await send(9, b"\x00")
@@ -1017,6 +1118,10 @@ class LabServer:
                     await send(garden.SC_SEND_INVENTORY_FLOWERGARDEN, self.gardens.inventory(account))
                 elif logged_in and identifier in mail.HANDLED:
                     await self.mail_packet(account, identifier, body, send, event)
+                elif logged_in and identifier in fam.HANDLED:
+                    await self.fam_packet(account, identifier, body, send, event)
+                elif logged_in and identifier in (shout.CS_SHOUT, shout.CS_MEGAPHONE, CS_VISIT_FRIEND):
+                    await self.social_packet(account, identifier, body, send, event)
                 elif logged_in and identifier in messenger.HANDLED and await self.messenger_packet(account, identifier, body, send, event):
                     pass
                 elif identifier == 100 and logged_in:
@@ -1059,7 +1164,7 @@ class LabServer:
                     profile = self.characters.profile(account) if creation is not None else {"level": 1, "experience": 1}
                     seat = Seat(account, 0, send, (creation[:20] if creation else b"Jugador").split(b"\0", 1)[0][:19] or b"Jugador",
                                 self.characters.current_appearance(account) if creation is not None else [0] * 5,
-                                self.characters.level(account), max(1, profile["experience"]))
+                                self.characters.level(account), max(1, profile["experience"]), fam=self.fams.tag(account))
                     room = self.rooms.create(room_session, seat)
                     self.event("create_room", room_id=room.id, name=request.name.decode("latin-1"), mode=request.mode, option=request.option, has_password=any(request.password), music_id=request.music_id)
                     await send(SC_CREATE_ROOM, encode_create_room_result(room.id))
@@ -1218,6 +1323,33 @@ class LabServer:
                             event("chat_rejected", detail="antispam")
                 elif identifier == 278 and logged_in:
                     await send(277, b"\0" * 29)
+                elif identifier == CS_HOROSCOPE and logged_in and len(body) == 2:
+                    # Horoscopo del diario: 299 [1][sangre][signo][u32 corazones] (el texto lo elige el cliente).
+                    # Precio: regla propia (el cliente no lo trae).
+                    ok = body[0] <= 3 and body[1] <= 11 and self.characters.connection.execute(
+                        "UPDATE character_settings SET hearts = hearts - ? WHERE account = ? AND hearts >= ?",
+                        (HOROSCOPE_HEARTS, account, HOROSCOPE_HEARTS)).rowcount == 1
+                    self.characters.connection.commit()
+                    event("horoscope", ok=ok)
+                    await send(SC_HOROSCOPE, bytes((1, body[0], body[1])) + struct.pack("<I", self.characters.profile(account)["hearts"]) if ok else b"\x00")
+                elif identifier == CS_SN_EMOTION and logged_in and len(body) == 4:
+                    # Emocion especial de la sala de espera: gasta el objeto (tipo 8) y la sala ve el efecto.
+                    sn = struct.unpack("<I", body)[0]
+                    connection = self.characters.connection
+                    with connection:
+                        row = connection.execute("SELECT uid FROM character_shop_items WHERE account = ? AND item_type = 8 AND item_sn = ? "
+                                                 "AND (expires = 0 OR expires > ?) ORDER BY uid LIMIT 1", (account, sn, int(time.time()))).fetchone()
+                        if row is not None and room is not None and seat is not None:
+                            connection.execute("DELETE FROM character_shop_items WHERE uid = ? AND account = ?", (row[0], account))
+                    event("sn_emotion", item_sn=sn, ok=row is not None and room is not None)
+                    if row is None or room is None or seat is None:
+                        await send(SC_SN_EMOTION, b"\x00")
+                    else:
+                        await send(128, struct.pack("<BBBI", 1, 1, 8, row[0]))
+                        await room.deliver(room.members(), [(SC_SN_EMOTION, struct.pack("<BIII", 1, account, sn, 0))])
+                elif identifier == CS_EVENT_REWARD and logged_in and len(body) == 5:
+                    # Tienda de evento: no hay eventos activos (nunca se envia 208), asi que falta cantidad (texto 244).
+                    await send(SC_EVENT_REWARD, b"\x01")
                 elif identifier == 2018 and logged_in and len(body) == 6:
                     # Barra de tiempo de un evento: el boton espera el 2019. 3 = "No es tiempo del evento".
                     await send(2019, bytes((body[5], 3)))
@@ -1269,7 +1401,8 @@ class LabServer:
                     self.event("msn_charinfo", name=requested_name.split(b"\0", 1)[0].decode("latin-1"))
                     target = self.characters.account_by_name(requested_name) or account
                     # Perfil del diario guardado con 555 (descripcion, cumpleaños, fondo, piel y pose).
-                    await send(SC_MSN_CHARINFO, messenger.apply_profile(character_info(self.characters, requested_name, target), self.messenger.profile(target)))
+                    info = messenger.apply_profile(character_info(self.characters, requested_name, target), self.messenger.profile(target))
+                    await send(SC_MSN_CHARINFO, fam.apply_charinfo(info, self.fams.tag(target)))
                 elif identifier == CS_GENERIC_GUILD and logged_in and len(body) == 21 and body[0] == GENERIC_GUILD_NEWFAM_INFO:
                     # NetComponent_RequestNewFamInfo: el cliente espera 471 para seguir cargando.
                     await send(SC_GENERIC_GUILD, encode_newfam_info_none(body))
@@ -1345,10 +1478,20 @@ class LabServer:
                     else:
                         await send(SC_ANS_INSTANCE, bytes((selector, 0)))
                 elif identifier == shop.CS_REQ_USEITEM and logged_in:
-                    packets, detail = shop.use_item(self.characters, body, account)
-                    event("item_use", **detail)
-                    for packet in packets:
-                        await send(*packet)
+                    coupon = self.shouts.coupon(account, self.player_name(account), body)
+                    if coupon is not None:
+                        # Altavoz pagado con cupon: 184 <sn, alcance, categoria, estilo, len, texto>.
+                        packets, everyone, detail = coupon
+                        event("megaphone", **detail)
+                        for packet in packets:
+                            await send(*packet)
+                        if everyone is not None:
+                            await self.push_all(*everyone)
+                    else:
+                        packets, detail = shop.use_item(self.characters, body, account)
+                        event("item_use", **detail)
+                        for packet in packets:
+                            await send(*packet)
                 elif logged_in and lobby_reply(identifier, body) is not None:
                     await send(*lobby_reply(identifier, body))
                 elif logged_in and is_notice(identifier, body):
@@ -1380,6 +1523,7 @@ class LabServer:
             if account is not None:
                 if logged_in and self.lobby.members.get(account) is not None and self.lobby.members[account].send is send:
                     try:
+                        await self.fam_presence(account, fam.OFFLINE)
                         await self.messenger_logout(account)
                     except Exception as error:
                         event("msn_logout_failed", detail=str(error))
