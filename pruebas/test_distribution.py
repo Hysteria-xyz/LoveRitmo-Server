@@ -590,4 +590,53 @@ class MusicPorterRepairTests(unittest.TestCase):
         self.assertEqual(self.ctx["catalog"]["entries"], {})
 
 
+class BotBalanceTests(unittest.TestCase):
+    """Equilibrio con bots en Capturar WOW (23) y Torneo de batalla (27)."""
+
+    def session(self, mode, directory):
+        import json
+        from unittest import mock
+        from servidor.juego import bots, room_runtime
+        songs = Path(directory) / "songs.json"
+        songs.write_text(json.dumps([{"ID": 1, "BPM": 120, "Second": 120, "StartDelayTime": 0}]), encoding="utf-8")
+        profiles = [{"name": f"B{i}", "level": 1, "accuracy": 100, "appearance": [0] * 5, "form": "Form_00_Female"} for i in range(2)]
+        with mock.patch.object(bots, "validate_settings", lambda settings: {"count": 2, "profiles": profiles}):
+            session = room_runtime.RoomSession(mock.Mock(entries={"0:1": {}}), mode=mode, songs_path=songs, bot_count=2)
+        session.song_id = 1
+        session.start()
+        session.bot_clock = 0.0
+        return session
+
+    def test_wow_fighter_one_star_per_rival_wow(self):
+        import struct
+        with tempfile.TemporaryDirectory() as d:
+            s = self.session(23, d)
+            s.tick_bots(now=2.1)                     # un compas: los dos bots sacan WOW
+            note = struct.pack("<HBIHBHHBfB", 23, 1, 10, 0, 0, 0xFFFF, 0, 3, 0.5, 0)
+            for _ in range(10):
+                s.handle(186, note, slot=0)
+            # Cada WOW cobra como mucho una estrella a cada rival: 2 bots -> 2 estrellas, no una por nota.
+            self.assertEqual(s.mode_state["stars"][0], 98)
+            self.assertEqual((s.mode_state["stars"][1], s.mode_state["stars"][2]), (101, 101))
+
+    def test_tournament_bot_notes_play_against_rival(self):
+        import struct
+        with tempfile.TemporaryDirectory() as d:
+            s = self.session(27, d)
+            packets = s.tick_bots(now=20.0)
+            judges = {struct.unpack_from("<HBIBIBB", b)[5] for p, b in packets if p == 187}
+            self.assertGreater(s.mode_state["npc"], 0)
+            self.assertGreater(len(judges), 1)
+
+    def test_tournament_balance_clamp_is_not_stored(self):
+        import struct
+        with tempfile.TemporaryDirectory() as d:
+            s = self.session(27, d)
+            s.mode_state.update(balance=30, npc=0)
+            s.scores[0] = 5000
+            body = s.tournament_packet(0, 5000, bytes(9), 2)
+            self.assertEqual(struct.unpack_from("<HBIB", body)[3], 51)   # se envia del lado de quien va ganando
+            self.assertEqual(s.mode_state["balance"], 30)                # pero la barra guardada no salta
+
+
 if __name__ == "__main__": unittest.main()

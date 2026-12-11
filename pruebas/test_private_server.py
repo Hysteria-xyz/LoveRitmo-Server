@@ -2454,6 +2454,15 @@ class RoomTests(LobbyTests):
         restored = await drain_until(alice, lambda batch: any(pid == 39 for pid, _ in batch))
         self.assertEqual(struct.unpack_from("<I", next(body for pid, body in restored if pid == 39), 34)[0], 1406)
 
+        # Un objeto general que no es tema (Corazon x10) no sirve como sala VIP aunque se tenga.
+        with self.server.characters.connection:
+            self.server.characters.connection.execute(
+                "INSERT INTO character_shop_items VALUES (3000100, ?, 8, 34, 4, 0, 0, 0, 'cash', 1)", (self.alice,))
+        await alice.send(38, edit_header + struct.pack("<I", 34))
+        hearts = await drain_until(alice, lambda batch: any(pid == 39 for pid, _ in batch))
+        self.assertEqual(struct.unpack_from("<I", next(body for pid, body in hearts if pid == 39), 34)[0], 0)
+        await drain(bob)
+
         await bob.send(30, b"")
         await alice.send(30, b"")
         await drain(bob)

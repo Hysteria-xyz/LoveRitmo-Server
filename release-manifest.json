@@ -91,8 +91,8 @@
     "herramientas/music_porter.py": "939d92209049431bf7e459733836c1a5accc61e11250730a3fe490990a2a9eeb",
     "herramientas/otro_cliente_sandboxie.ps1": "0d2a13afae72faa1bd31e73723a6fe8f784b228dff044a725f399c70e0a624c0",
     "pruebas/__init__.py": "2ead6527806dfb2772af5dc8ca329f0d11c40386f22e9963e82c5b3a3221a18e",
-    "pruebas/test_distribution.py": "ab77d3012ac9cf792ec0142e19b9124064cea0c5059adbf008a8cd0da9ca06cb",
-    "pruebas/test_private_server.py": "3b1a67fa8280850634d530792c78ca3aab9788e8d64675dd6a1eddb2d424b7c3",
+    "pruebas/test_distribution.py": "d3def87767d8a5f8f37071c2a3e2174333248f5f43713f4a6d5d1aa261ec6ec9",
+    "pruebas/test_private_server.py": "2c4a415d96d07f41a69d97439fb379ea2bb5b336ea46a10923bbabb24ca40067",
     "requirements.txt": "ac19cd45d9dbb7d2e01ceb794be93616a9a12e6443c34003f500816f452ba913",
     "server.example.json": "3fe1a85b52f55e1ff89abc5800e971d8917d1ab7f2ffc12665b0c81c86861115",
     "servidor/__init__.py": "440eafe4bfffc2994f62d16adc6246dc2fc859736e9aab21c83acb6f12d4f914",
@@ -127,7 +127,7 @@
     "servidor/juego/ranking.py": "c860bb6717e52c0c1cc0d909eae0a07a2110168cd7502f3f62f16dfa25264a36",
     "servidor/juego/rewards.py": "19259257ab7c283b47d9970e968ca554042ed4b9e4939d994dcf41fd2009d2c6",
     "servidor/juego/rings.py": "24221bc724834ad3a6b775d3771eee53f10826f2e8e520146a43dcfbdfac6689",
-    "servidor/juego/room_runtime.py": "aa7aeedc2b0c62b68b1028ddd0c19fb6e03edcb7ff10881382a69f3030671b28",
+    "servidor/juego/room_runtime.py": "56736f8c26e9ed7a460053c9d8328864d39fd6dd32320a127b0daf69ac3a5343",
     "servidor/juego/rooms.py": "3d6edbb98a617763b3bb84414b23ee624de6f9c62b7eb8536738a12a53db816c",
     "servidor/juego/shop.py": "011447abb062a0d4f737e88711778f25a741a2380849e01694ecfb5a044cfdea",
     "servidor/juego/shop_catalog.py": "f7550a72e78e70261d27f8dae505356a6374096dcfcb84dded4bfc33c0301561",
@@ -141,7 +141,7 @@
     "servidor/login/bkg_http.py": "54e04db48568588e9d45c6bcc14c181b4e5c418a93135a0b616e153aca82e59d",
     "servidor/login/enenos_canje.py": "5c39149cd3e1679bf4f0e1d09c20c7753209284abc7a17fade38c60e5469e7ef",
     "servidor/login/enenos_pass.py": "b263d6bd726c4a4a42a360b75f038d976c20b9cb7e25d690e39fb7801bfc2547",
-    "servidor/main.py": "1fc13eb8478e4d328ccd127292653765a57a344a0ddd0908a2a3fae5bf640fd0",
+    "servidor/main.py": "e78d3fc08b35f9d50e19488f590f2ce475b931648ea39f13a947d9faab1c8476",
     "servidor/packet_contracts.json": "972a8ed2e37c7b211c7f88e72b35f442a7d843ba431f8041803640822998f7a5"
   }
 }
