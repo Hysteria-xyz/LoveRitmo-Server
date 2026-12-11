@@ -11,7 +11,9 @@ if __package__ in (None, ""):  # ejecutado como archivo: la raiz del repositorio
 import argparse
 import json
 import os
+import queue
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -20,6 +22,7 @@ from herramientas.make_report import last_run, stamp
 HERE = Path(__file__).resolve().parents[1]
 NOISE = {901, 902}
 ARROWS = {"received": "<-", "sent": "->", "unimplemented": "!!"}
+DIRECTIONS = {"received": "[CS]", "sent": "[SC]", "unimplemented": "[CS]"}
 HIDDEN_FIELDS = {"time", "event", "connection_id", "peer_port", "traceback"}
 WARNING_WORDS = ("error", "unavailable", "rejected", "unimplemented")
 CONSOLE_BODY_BYTES = 48
@@ -48,7 +51,9 @@ def format_event(event, limit=CONSOLE_BODY_BYTES):
     kind = event.get("event", "?")
     when = stamp(event.get("time"))
     if kind in ARROWS:
-        head = f"{when} {ARROWS[kind]} {event.get('identifier', '?'):>5} {event.get('name') or '?'}"
+        identifier = event.get("identifier", "?")
+        code = f"{identifier:>5} (0x{identifier:04X})" if isinstance(identifier, int) else f"{str(identifier):>5}"
+        head = f"{when} {ARROWS[kind]} {DIRECTIONS[kind]} {code} {event.get('name') or '?'}"
         if event.get("payload_bytes") is not None:
             head += f" ({event['payload_bytes']} B)"
         if kind == "unimplemented":
@@ -106,7 +111,7 @@ class Session:
                 self.log_bodies = event.get("log_bodies")
                 self.show(f"{stamp(event.get('time'))} == servidor {self.build} iniciado (cuerpos completos: {'si' if self.log_bodies else 'NO'})", "head")
                 if not self.log_bodies:
-                    self.show("   Solo se ven los cuerpos de sala y musica. Para ver todos, abre el juego con Consola_en_vivo.bat.", "info")
+                    self.show("   Solo se ven los cuerpos de sala y musica. Para ver todos, inicia el servidor con LOVERITMO_LOG_BODIES=1.", "info")
             return
         self.starting = False
         if identifier in NOISE and kind in ARROWS and not self.show_noise:
@@ -208,7 +213,7 @@ class LogTail:
 
 def enable_ansi():
     if os.name != "nt":
-        return sys.stdout.isatty()
+        return sys.stdout is not None and sys.stdout.isatty()
     try:
         import ctypes
 
@@ -220,6 +225,122 @@ def enable_ansi():
         return bool(kernel.SetConsoleMode(handle, mode.value | 0x0004))
     except Exception:
         return False
+
+
+def disable_quick_edit():
+    """Evita que un clic en la ventana CMD de Windows congele stdout por Edicion rapida."""
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+
+        kernel = ctypes.windll.kernel32
+        handle = kernel.GetStdHandle(-10)
+        mode = ctypes.c_uint32()
+        if not kernel.GetConsoleMode(handle, ctypes.byref(mode)):
+            return False
+        return bool(kernel.SetConsoleMode(handle, (mode.value | 0x0080) & ~0x0040))
+    except Exception:
+        return False
+
+
+def configure_console_streams():
+    """Activa UTF-8, colores ANSI y evita bloqueos de consola cuando stdout/stderr estan disponibles."""
+    for stream in (sys.stdout, sys.stderr):
+        if stream is None:
+            continue
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+    disable_quick_edit()
+    return enable_ansi()
+
+
+class OpcodeConsoleLogger:
+    """Registra en tiempo real en la consola cada opcode de la sesion sin bloquear la interfaz."""
+
+    def __init__(self, log_path=None, color=None, limit=CONSOLE_BODY_BYTES, echo=None):
+        self.log_path = Path(log_path) if log_path else None
+        ansi_ok = configure_console_streams()
+        self.color = ansi_ok if color is None else bool(color)
+        self.limit = limit
+        self.echo = echo
+        self._stream = None
+        self._queue = queue.Queue() if echo is None else None
+        self._worker = None
+        if self._queue is not None:
+            self._worker = threading.Thread(target=self._writer_loop, name="opcode-console-writer", daemon=True)
+            self._worker.start()
+        self.session = Session(out=None, show_noise=False, color=self.color, limit=limit, echo=self._emit_console)
+
+    def _ensure_stream(self):
+        if self.log_path is None or self._stream is not None:
+            return
+        try:
+            self.log_path.parent.mkdir(parents=True, exist_ok=True)
+            self._stream = self.log_path.open("a", encoding="utf-8")
+            self.session.out = self._stream
+        except OSError:
+            self._stream = None
+            self.session.out = None
+
+    def _writer_loop(self):
+        while True:
+            text = self._queue.get()
+            if text is None:
+                return
+            if sys.stdout is None:
+                continue
+            try:
+                print(text, flush=True)
+            except (OSError, ValueError):
+                pass
+
+    def _emit_console(self, text):
+        if self.echo is not None:
+            self.echo(text)
+            return
+        if self._queue is not None:
+            self._queue.put(text)
+
+    def banner(self, source_path):
+        self._ensure_stream()
+        self.session.show(f"=== LoveRitmoLab · Consola de opcodes en tiempo real ({time.strftime('%Y-%m-%d %H:%M:%S')}) ===", "head")
+        self.session.show(f"Escuchando: {source_path}", "info")
+        if self.log_path:
+            self.session.show(f"Registro en disco: {self.log_path}", "info")
+
+    def notice(self, message, style="info"):
+        self._ensure_stream()
+        self.session.show(message, style)
+
+    def log_event(self, event, show_noise=False):
+        self._ensure_stream()
+        self.session.show_noise = bool(show_noise)
+        self.session.handle(event)
+
+    def summary_lines(self):
+        return [line for line in self.session.summary().splitlines() if line]
+
+    def show_summary(self):
+        self._ensure_stream()
+        self.session.show_summary()
+
+    def close(self):
+        if self._queue is not None:
+            self._queue.put(None)
+            if self._worker is not None and self._worker.is_alive():
+                self._worker.join(timeout=0.3)
+            self._worker = None
+        if self._stream is not None:
+            try:
+                self._stream.flush()
+                self._stream.close()
+            except OSError:
+                pass
+            self._stream = None
+            self.session.out = None
 
 
 def key_reader():

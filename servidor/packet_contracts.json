@@ -1,6 +1,11 @@
 {
   "packets": [
     {
+      "id": 600,
+      "name": "NULL_PACKET",
+      "transform_selector": 4294967295
+    },
+    {
       "id": 601,
       "name": "CS_LOGIN_WEB",
       "transform_selector": 4294967295
@@ -28,6 +33,11 @@
     {
       "id": 611,
       "name": "SC_ACCOUNTKICK",
+      "transform_selector": 4294967295
+    },
+    {
+      "id": 703,
+      "name": "SA_NOTIFY",
       "transform_selector": 4294967295
     },
     {
@@ -332,7 +342,7 @@
     },
     {
       "id": 1,
-      "name": "packet_1",
+      "name": "CS_LOGIN",
       "transform_selector": 1
     },
     {
@@ -2221,6 +2231,16 @@
       "transform_selector": 1
     },
     {
+      "id": 2063,
+      "name": "CS_REQ_PRODUCE_PROCESS",
+      "transform_selector": 1
+    },
+    {
+      "id": 2064,
+      "name": "SC_ANS_PRODUCE_PROCESS",
+      "transform_selector": 1
+    },
+    {
       "id": 2081,
       "name": "CS_REQ_ITEM_NOTYFY_CAST",
       "transform_selector": 1
@@ -2238,6 +2258,206 @@
     {
       "id": 2084,
       "name": "SC_ANS_FAMSTORY",
+      "transform_selector": 1
+    },
+    {
+      "id": 2055,
+      "name": "CS_REQ_CHAMPIONSHIP",
+      "transform_selector": 1
+    },
+    {
+      "id": 2056,
+      "name": "SC_ANS_CHAMPIONSHIP",
+      "transform_selector": 1
+    },
+    {
+      "id": 2059,
+      "name": "CS_REQ_TREASUREHUNT",
+      "transform_selector": 1
+    },
+    {
+      "id": 2060,
+      "name": "SC_ANS_TREASUREHUNT",
+      "transform_selector": 1
+    },
+    {
+      "id": 2061,
+      "name": "CS_REQ_GAMEMODE_INFO",
+      "transform_selector": 1
+    },
+    {
+      "id": 2062,
+      "name": "SC_ANS_GAMEMODE_INFO",
+      "transform_selector": 1
+    },
+    {
+      "id": 2085,
+      "name": "CS_REQ_CAPTURE_BATTLE",
+      "transform_selector": 1
+    },
+    {
+      "id": 2086,
+      "name": "SC_ANS_CAPTURE_BATTLE",
+      "transform_selector": 1
+    },
+    {
+      "id": 2087,
+      "name": "CS_REQ_COUPLESHOPPING",
+      "transform_selector": 1
+    },
+    {
+      "id": 2088,
+      "name": "SC_ANS_COUPLESHOPPING",
+      "transform_selector": 1
+    },
+    {
+      "id": 2089,
+      "name": "CS_REQ_CURRENT_CAPTURE_INFO",
+      "transform_selector": 1
+    },
+    {
+      "id": 2090,
+      "name": "SC_ANS_CURRENT_CAPTURE_INFO",
+      "transform_selector": 1
+    },
+    {
+      "id": 2095,
+      "name": "CS_REQ_CHALLENGE",
+      "transform_selector": 1
+    },
+    {
+      "id": 2096,
+      "name": "SC_ANS_CHALLENGE",
+      "transform_selector": 1
+    },
+    {
+      "id": 2097,
+      "name": "CS_REQ_FIGURE_SKATING",
+      "transform_selector": 1
+    },
+    {
+      "id": 2098,
+      "name": "SC_ANS_FIGURE_SKATING",
+      "transform_selector": 1
+    },
+    {
+      "id": 2099,
+      "name": "CS_REQ_LIMITEDITEM",
+      "transform_selector": 1
+    },
+    {
+      "id": 2100,
+      "name": "SC_ANS_LIMITEDITEM",
+      "transform_selector": 1
+    },
+    {
+      "id": 2101,
+      "name": "CS_REQ_STASH",
+      "transform_selector": 1
+    },
+    {
+      "id": 2102,
+      "name": "SC_ANS_STASH",
+      "transform_selector": 1
+    },
+    {
+      "id": 2103,
+      "name": "CS_REQ_TRADE",
+      "transform_selector": 1
+    },
+    {
+      "id": 2104,
+      "name": "SC_ANS_TRADE",
+      "transform_selector": 1
+    },
+    {
+      "id": 2105,
+      "name": "CS_REQ_GAMEAI",
+      "transform_selector": 1
+    },
+    {
+      "id": 2106,
+      "name": "SC_ANS_GAMEAI",
+      "transform_selector": 1
+    },
+    {
+      "id": 2117,
+      "name": "CS_REQ_PUZZLE_BOOK",
+      "transform_selector": 1
+    },
+    {
+      "id": 2118,
+      "name": "SC_ANS_PUZZLE_BOOK",
+      "transform_selector": 1
+    },
+    {
+      "id": 2119,
+      "name": "CS_REQ_AMAZING_DUO",
+      "transform_selector": 1
+    },
+    {
+      "id": 2120,
+      "name": "SC_ANS_AMAZING_DUO",
+      "transform_selector": 1
+    },
+    {
+      "id": 2123,
+      "name": "CS_REQ_ITEM_COLOR_DYE",
+      "transform_selector": 1
+    },
+    {
+      "id": 2124,
+      "name": "SC_ANS_ITEM_COLOR_DYE",
+      "transform_selector": 1
+    },
+    {
+      "id": 2131,
+      "name": "CS_REQ_YEARCOLLECTION",
+      "transform_selector": 1
+    },
+    {
+      "id": 2132,
+      "name": "SC_ANS_YEARCOLLECTION",
+      "transform_selector": 1
+    },
+    {
+      "id": 2137,
+      "name": "CS_REQ_RESERVEDITEM",
+      "transform_selector": 1
+    },
+    {
+      "id": 2138,
+      "name": "SC_ANS_RESERVEDITEM",
+      "transform_selector": 1
+    },
+    {
+      "id": 2143,
+      "name": "CS_REQ_SALESYSTEM",
+      "transform_selector": 1
+    },
+    {
+      "id": 2144,
+      "name": "SC_ANS_SALESYSTEM",
+      "transform_selector": 1
+    },
+    {
+      "id": 2145,
+      "name": "CS_REQ_SERVERTIME",
+      "transform_selector": 1
+    },
+    {
+      "id": 2146,
+      "name": "SC_ANS_SERVERTIME",
+      "transform_selector": 1
+    },
+    {
+      "id": 2169,
+      "name": "CS_REQ_ACTIONITEM",
+      "transform_selector": 1
+    },
+    {
+      "id": 2170,
+      "name": "SC_ANS_ACTIONITEM",
       "transform_selector": 1
     }
   ]

@@ -7,6 +7,7 @@ $ErrorActionPreference = 'Stop'
 $python = (Get-Command python.exe -ErrorAction Stop).Source
 $script = Join-Path (Split-Path -Parent $PSScriptRoot) 'servidor\main.py'
 $labExe = Join-Path $ClientRoot 'LoveRitmo.exe'
+$labXm = Join-Path $ClientRoot 'XIGNCODE\xm.exe'
 if (-not (Test-Path -LiteralPath $ClientRoot)) {
     & (Join-Path $PSScriptRoot 'prepare_client.ps1') -GameRoot $GameRoot -Destination $ClientRoot
 }
@@ -21,7 +22,7 @@ if ($listener) {
     $catalog = Get-Item -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'data\music-catalog.json') -ErrorAction SilentlyContinue
     if ($catalog -and $catalog.LastWriteTime -gt $latestSource) { $latestSource = $catalog.LastWriteTime }
     if ($latestSource -gt $existing.CreationDate -or $existing.CommandLine -notlike ('*--tutorials ' + $Tutorials + '*')) {
-        Get-CimInstance Win32_Process -Filter "Name = 'LoveRitmo.exe'" | Where-Object { $_.ExecutablePath -eq $labExe } | ForEach-Object { Stop-Process -Id $_.ProcessId }
+        Get-CimInstance Win32_Process -Filter "Name = 'LoveRitmo.exe' OR Name = 'xm.exe'" | Where-Object { $_.ExecutablePath -in @($labExe, $labXm) } | ForEach-Object { Stop-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
         Stop-Process -Id $existing.ProcessId
         $listener = $null
         Start-Sleep -Milliseconds 500

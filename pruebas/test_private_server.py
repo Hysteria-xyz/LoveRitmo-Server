@@ -2175,6 +2175,20 @@ class RoomTests(LobbyTests):
         await room.handle(room.watchers[0], 159, b"\x03")
         self.assertEqual(sent, [(160, bytes((1, 0, 3)))] * 2)
 
+    async def test_quickmatch_and_instance_handlers(self):
+        alice = await self.enter("alice", "secret1", "Alicia")
+        await self.enter("bob_2", "secret2", "Roberto")
+        await drain(alice)
+        await alice.send(2040, b"\x04" + bytes(14))
+        self.assertEqual(await drain(alice), [(2041, b"\x04\x00")])
+        await alice.send(2040, b"\x05")
+        self.assertEqual(await drain(alice), [(2041, b"\x04\x01" + bytes(18))])
+        await alice.send(2051, struct.pack("<BQ", 3, self.bob))
+        self.assertEqual(await drain(alice), [(2052, struct.pack("<BBQ", 3, 1, self.bob))])
+        await alice.send(2051, struct.pack("<BQ", 3, 999999))
+        self.assertEqual(await drain(alice), [(2052, b"\x03\x00")])
+        alice.close()
+
 
 PORTERO_SEED = bytes(range(32))
 PORTERO_URL = "https://portero.example/cuentas"
