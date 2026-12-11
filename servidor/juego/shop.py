@@ -17,6 +17,15 @@ OK,NOBUY,NOMONEY,NOCASH=1,2,4,5
 SALE_FOR_COUPLE,WRONG_CONDITION=10,20
 COUPLE_ITEM=11   # objetos de pareja (newcoupleiteminfotable)
 DAYS={1:1,2:7,3:30,4:0}
+# El byte de duracion que llega en la compra (104) es la opcion de la tienda (1 dia, 2 semana, 3 mes,
+# 4 indefinido: CPurchaseDayType 0x005a63cc-0x005a65d6), pero en el objeto del inventario (105, 17,
+# 18, 24, 2006 y regalos) es el tipo de periodo: 0/1 = "Periodo indefinido", 2 = por usos ("%d vez(s)",
+# InventoryGeneralItem) y 3 = tiempo restante (0x004ccceb y 0x004cae45; 0x00809270 no calcula nada con 1).
+PERIOD_NONE,PERIOD_INFINITE,PERIOD_TIME=0,1,3
+
+def period(duration,expires):
+    """Tipo de periodo para el cliente a partir de la opcion comprada y su caducidad."""
+    return PERIOD_NONE if not duration else PERIOD_TIME if expires else PERIOD_INFINITE
 
 def buy_durations(dates):
     """Duraciones que ofrece la tienda segun strBuyDate: ALL o letras A..D = dia, semana, mes, permanente."""
@@ -85,6 +94,8 @@ def check(store,prices,request,account=1):
     # Sin fecha, las opciones 2-4 darian el mismo objeto a mayor precio (la cantidad real que
     # representan no se conoce): solo se vende la primera.
     if entry['dates']=='NoneDateType' and duration!=1:return fail('duracion_invalida')
+    # Solo las opciones que la tienda ofrece (strBuyDate): 'D' es solo indefinido y 'A|B|C' no lo tiene.
+    if entry['dates']!='NoneDateType' and duration not in buy_durations(entry['dates']):return fail('duracion_invalida')
     field={2:'beat',3:'cash'}.get(request['payment'])
     if field is None or {'GMoney':'beat','Cash':'cash'}.get(entry['currency'])!=field:return fail('moneda_incompatible')
     price=entry['prices'][duration-1]
@@ -132,7 +143,7 @@ def buy(store,prices,body,account=1,now=None):
         connection.execute('INSERT INTO character_shop_items VALUES (?,?,?,?,?,?,?,?,?,?)',(uid,account,kind,sn,duration,expires,now,price,field,1))
     profile=store.profile(account)
     balances=tuple(profile[k] for k in ('beat','cash','bonus_cash','hearts','points'))
-    return encode_reply(OK,uid,sn,balances,kind=kind,duration=duration,expires=expires,purchased=now),dict(request,result='comprado',uid=uid,name=entry['name'],price=price,currency=field,avatar_class=entry['avatar_class'],expires=expires,balance=profile[field])
+    return encode_reply(OK,uid,sn,balances,kind=kind,duration=period(duration,expires),expires=expires,purchased=now),dict(request,result='comprado',uid=uid,name=entry['name'],price=price,currency=field,avatar_class=entry['avatar_class'],expires=expires,balance=profile[field])
 
 CS_ITEM_SELL, SC_ITEM_SELL = 198, 199
 

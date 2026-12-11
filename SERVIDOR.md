@@ -134,6 +134,7 @@ Hecho:
   - Puestos de la sala (88): del 1 al 6 abiertos y el 7 y el 8 cerrados; el dueño puede abrir y cerrar puestos vacíos (87). El juego cuenta con eso cuántos se pueden invitar.
   - Nombrar master (175 → 86 a toda la sala) desde el menú del jugador.
   - Corazones: el saldo va en el cuarto campo del 136 y de la 105 (antes salía 0). «❤ Enviar» (226 → 227) pasa corazones a otro jugador con el efecto en la sala. Los paquetes «Corazón x10/x50/x100» de la tienda van al inventario y suman al pulsar «Usar» (184 → 185, 128 y 136).
+  - Tienda, duración: la compra (104) manda la opción de la tienda (1 día, 2 semana, 3 mes, 4 indefinido), pero en el objeto (105, inventario 17/18/24 y regalos 139) ese byte es el tipo de periodo: 1 = indefinido, 2 = por usos, 3 = tiempo restante (0x004ccceb, 0x004cae45). El servidor guarda la opción y manda el tipo con `shop.period`. Solo se aceptan las duraciones de `strBuyDate` (`D` solo indefinido, `A|B|C` sin indefinido).
   - Tienda: el lector de tablas del juego (`servidor/comun/sylk.py`) perdía filas que empezaban con un registro de formato; ahora salen 1.176 objetos más, entre ellos «Solicitar pareja». El lanzador rehace el catálogo solo si es de una versión anterior.
   - Anillos de la pestaña Corazón (`servidor/juego/rings.py`): se comprueba a quién se manda (237 → 238), la compra (239) cobra el precio de la duración elegida y da a cada uno su anillo (el juego manda primero el de quien compra y luego el de la pareja), que llega al momento con 2006. Los dos reciben la pareja de anillo (242) y la lista al entrar (245 → 246). Cuando el juego recibe el anillo manda 243 y se activa con 244, solo para los miembros.
   - Detalles de sala (196 → 197): al elegir una sala en la lista del lobby sale quién está (nivel, chico o chica, dueño), la canción con su BPM, el tiempo que le queda si están jugando y los puestos cerrados.
@@ -218,7 +219,7 @@ Hecho:
   - Ayudantes (reglas propias): quien visita un jardín puede pedir ayudar en una maceta que está creciendo (3 ayudas gratis al día; después cuesta 3 corazones). El dueño recibe la petición al momento y la acepta o la rechaza. Con el ayudante aceptado, la cosecha suma el extra de ayudante de la maceta y el ayudante gana la experiencia y el Beat de ayudante de la semilla.
   - «Completar ya» en el jardín propio: la flor termina de crecer al momento por 1 corazón por hora que falta (mínimo 1).
   - Toda petición tiene respuesta: lo no válido solo desbloquea el jardín, sin mensaje. Sin respuesta, el jardín y su tienda dejaban de responder toda la sesión.
-- 158 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
+- 159 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
 
 **Pendiente de confirmar con el juego instalado:**
 - Mensajero, parejas y juego en pareja entre dos jugadores reales: probado con un cliente real (entra al lobby con la lista, el diario de pareja y los bloqueados) y con clientes simulados, no con dos juegos a la vez. El significado del icono de cada amigo (se envía 0) y de la primera lista del 148 (se envía vacía) no se ha descifrado.
