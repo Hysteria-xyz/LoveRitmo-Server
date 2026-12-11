@@ -40,6 +40,8 @@ Los `.py` se pueden ejecutar por su ruta desde cualquier carpeta (`.venv\Scripts
    - Router: redirige TCP 16101, 16102 y 16103 a la IP local de este PC.
 5. Vuelve a abrir `Iniciar_Servidor.bat`. El registro queda en `evidence/server-public.ndjson`.
 
+Si cambias el código del servidor y otras personas se conectan a él, la licencia (AGPL-3.0, ver [LICENSE](LICENSE)) te obliga a ofrecerles el código de tu versión, por ejemplo con un enlace a tu repositorio.
+
 Administración (`.venv\Scripts\python.exe servidor\login\accounts.py --config server.json ...`):
 
 ```

@@ -86,4 +86,14 @@ Para abrir el servidor a Internet tienes que abrir los puertos 16101, 16102 y 16
 
 Sube solo el contenido limpio del repositorio. `python herramientas/audit_release.py` comprueba que no se hayan colado recursos del juego ni datos personales. No subas `client`, `local-media`, `evidence`, `.venv`, `local_settings.json`, `server.json` ni las bases de datos de `data/`.
 
-El proyecto no descarga ni redistribuye el ejecutable original. Las dependencias de terceros conservan sus licencias. El código del proyecto aún no tiene licencia de distribución; su titular debe elegirla antes de publicarlo como código abierto.
+El proyecto no descarga ni redistribuye el ejecutable original. Las dependencias de terceros conservan sus licencias.
+
+## Licencia
+
+El código de este repositorio se publica con la **GNU Affero General Public License v3.0** ([LICENSE](LICENSE)). Copyright © 2026 Hysteria-xyz y colaboradores.
+
+- Puedes usarlo, copiarlo, cambiarlo y compartirlo, también para montar tu propio servidor.
+- Si cambias el código y lo repartes, o **montas con él un servidor al que se conectan otras personas**, tienes que ofrecer a esos jugadores el código fuente de tu versión con la misma licencia (sección 13).
+- Se ofrece sin ninguna garantía.
+
+La licencia cubre solo el código del proyecto. LoveRitmo, su ejecutable, su música, sus imágenes y sus tablas son de sus dueños y no forman parte del repositorio ni de esta licencia.
