@@ -1,6 +1,6 @@
 # Lo que falta
 
-Estado a 10 de diciembre de 2026. Aquí solo está lo que falta programar o decidir. Lo que ya está hecho y falta probar en el juego está en [PROBAR.md](PROBAR.md).
+Estado a 11 de diciembre de 2026. Aquí solo está lo que falta programar o decidir. Lo que ya está hecho y falta probar en el juego está en [PROBAR.md](PROBAR.md).
 
 ## 1. Hace falta decidir
 
@@ -14,14 +14,13 @@ El juego no trae estos datos; hay que elegirlos antes de programarlos.
 
 ## 2. Falta programar
 
-- [ ] **Música:** canciones que faltan en el catálogo. Cuando el juego las pide (157), se quedan sin respuesta y la consola avisa con `musicdata_unavailable`.
-- **Fam:** 470/0x18 (lista para el ranking de Fam, 48 bytes por Fam) contesta vacío: no se sabe qué son sus seis números.
-- **Modos de juego** que el juego no ha mandado en ninguna prueba; se harán cuando se prueben esas partes:
-  - batalla: 113, 115, 118;
-  - bomba: 149–153;
-  - cita: 161–165;
-  - partida rápida y guerra de Fam: 2040;
+- **Música:** `tutorial_mission.snb` (la música del tutorial) no se puede reconstruir: ningún audio del juego tiene una cabecera compatible.
+- **Paquetes que el juego no ha mandado en ninguna prueba;** se harán cuando se prueben esas partes:
+  - bomba: 149 (`CBombEvent_ReqBombMission`, una petición con temporizador). La puntuación (153) y la bomba (151) ya están hechas;
+  - partida rápida de Fam: 2040 (`GameStage_FamQuickMatch`, buscar rival para la Batalla Fam automáticamente);
   - instancias: 2051.
+
+  La batalla (113, 115 y 118) no tiene envío en el juego: solo aparece en la tabla de nombres.
 - **Sala:** caja de la suerte (2004/2005), solo si el servidor la hace aparecer.
 - **Otros:**
   - XIGNCODE y GameGuard: 167 y 267;

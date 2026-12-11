@@ -15,6 +15,7 @@ import tempfile
 import time
 import types
 import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -2632,6 +2633,14 @@ class FamTests(unittest.TestCase):
         [(_, _, records)] = self.send(1, 470, b"\x06")
         self.assertEqual((records[:2], len(records), records[6:13], records[26:29], records[30]), (bytes((6, 1)), 2 + 29, b"Rivales", struct.pack("<H", 2023) + bytes((11,)), 3))
         self.assertEqual(self.send(3, 470, b"\x07"), [(None, 471, bytes((7, 1)) + struct.pack("<6I", 1, 0, 0, 3, 0, 0))])
+        # Ganadores de la Batalla Fam (0x18): la semana en curso aun no cuenta; la siguiente, Rivales gana la 1.
+        self.assertEqual(self.send(1, 470, b"\x18"), [(None, 471, bytes((0x18, 0)))])
+        monday = datetime.fromtimestamp(self.now).date() - timedelta(days=datetime.fromtimestamp(self.now).weekday())
+        self.now += 7 * 86400
+        end = monday + timedelta(days=6)
+        self.assertEqual(self.send(1, 470, b"\x18"), [(None, 471, bytes((0x18, 1)) + struct.pack("<I20s6I", 1, b"Rivales", monday.year, monday.month,
+                                                                                            monday.day, end.year, end.month, end.day))])
+        self.now -= 7 * 86400
         # Ranking: Fam por puntos (Alicia 1000 + 5) y guerra (solo Fam con guerras).
         rankings = ranking.Rankings(self.store)
         [(_, fams)] = rankings.top(bytes((3,)))
@@ -2650,6 +2659,21 @@ class FamTests(unittest.TestCase):
         info = self.fam.apply_charinfo(bytes(413), (7, b"Bailarines"))
         self.assertEqual((struct.unpack_from("<I", info, 28)[0], info[32:42]), (7, b"Bailarines"))
         self.assertEqual(self.fam.apply_charinfo(bytes(413), None), bytes(413))
+
+
+class AudioOverlayTests(unittest.TestCase):
+    def test_setup_choices_exact_then_spliced_codebook(self):
+        from cliente.prepare_audio_overlay import setup_choices
+        setup = lambda body: [b"id", b"comment", b"\x05vorbis" + body]
+        tail = bytes(range(64)) + b"resto del codebook"
+        exact, other = ("a.ogg", setup(b"cabecera" + tail)), ("b.ogg", setup(b"otra" + bytes(range(64)) + b"distinto del final"))
+        self.assertEqual([(d, m) for d, _, m in setup_choices([other, exact], tail)], [("a.ogg", "matching_setup_suffix")])
+        # Sin sufijo exacto: empalme en el punto donde empieza el ancla de 64 bytes.
+        same = len(other[1][2]) - len(tail)
+        [(donor, packets, mode)] = setup_choices([other], tail)
+        self.assertEqual((donor, mode, packets[2]), ("b.ogg", "spliced_setup_codebook", other[1][2][:same] + tail))
+        self.assertEqual(setup_choices([other], b"corto"), [])
+        self.assertEqual(setup_choices([other], bytes(64) + b"x"), [])
 
 
 class WeddingExtrasTests(unittest.TestCase):

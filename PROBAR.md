@@ -58,6 +58,7 @@ Marca cada punto con `[x]` cuando funcione. Si no funciona, escribe debajo qué 
 
 ### Música
 - [ ] Probar canciones del grupo que se use. La consola avisa con `musicdata_unavailable` de las que faltan en el catálogo.
+- [ ] **Canciones recuperadas:** al abrir `Launcher.bat` sale una vez «Reintentando las canciones que no se recuperaron...». Después suenan Let Me Go (STEEP), SIGNAL (Phrenia), Reach the Stars y Five O Clock (JEKK) y Tree Of Life (Kellee Maize), también como música del lobby.
 
 ---
 
@@ -153,6 +154,7 @@ Hacen falta dos clientes, por ejemplo con Sandboxie.
   - Pasa de ronda.
   - Todas las canciones del grupo deben estar en el catálogo; si no, ese jugador se queda esperando.
   - **Guerra de Fam:** si cada equipo es de una Fam distinta, al terminar sale en el historial de guerras del Diario (ganada, empatada o perdida) y en el ranking de guerra.
+  - **Ganadores de la Batalla Fam** (470/0x18): la semana después de una guerra, la lista de ganadores muestra la temporada 1 con el nombre de la Fam y las fechas de lunes a domingo. La semana en curso no sale.
 
 ---
 

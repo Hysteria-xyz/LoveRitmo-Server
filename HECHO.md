@@ -153,6 +153,7 @@ Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENT
 - **Puntos de Fam:** 1 por cada canción que juega un miembro. Aviso a los demás al conectarse.
 - **Historia de Fam:** las 200 historias del juego; el progreso se guarda y la recompensa da los puntos de Fam de la tabla y pasa a la siguiente.
 - **Guerra de Fam:** una Batalla Fam entre dos Fam distintas queda en el historial (ganada, empatada o perdida), da puntos de Fam y cuenta para el ranking de guerra.
+- **Ganadores de la Batalla Fam** (470/0x18): una temporada por semana (de lunes a domingo); gana la Fam con más puntos de guerra (3 por victoria y 1 por empate). Salen las 20 últimas semanas terminadas.
 - **«[Fam]»** junto al nombre en la sala.
 
 ## 10. Repositorio

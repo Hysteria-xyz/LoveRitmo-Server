@@ -93,7 +93,7 @@ Por defecto, «res» es un u8: 1 = éxito.
 | 0x12/0x13 | `[s][res][si 1: u16 idx][u16 ignorado][u32 progreso]` | `[0xd5c6d4]` +0xc2 = idx, +0xc6 = target de famstory (o 0x15 por defecto), +0xca = progreso; res 1 o 2: FamStoryUpdateInfo | R 0x4672db |
 | 0x16 | `[0x16]` | `[0xd5c640]+0xf9` = 0 | R 0x4672ca |
 | 0x17 | `[0x17][u32 v]` | `[0xd5c640]+0xf9` = v | R 0x4672a1 |
-| 0x18 | `[0x18][u8 n] n×{u32; char20 nombreFam; 6×u32}` (48 B) | lista para la UI de ranking (0x61a26b) | R 0x5e76e5 |
+| 0x18 | `[0x18][u8 n] n×{u32 temporada; char20 nombreFam; 6×u32 inicio a,m,d y fin a,m,d}` (48 B) | ganadores de la Batalla Fam: «%d» y «%d.%d.%d ~ %d.%d.%d», imagen `fambattle_winner_info_list%d.png` según la paridad de la temporada (0x61a26b, 0x68bda4) | R 0x5e76e5 |
 
 Detalles:
 - ITEM del sub 0xf (R 0x5f14f1):
@@ -327,7 +327,7 @@ Respuestas:
 - 2: responder `[2][1][opción]`.
 - 6: `[6][n][…]`.
 - 7: `[7][1][6×u32]`.
-- 0x18: `[0x18][0]` si no hay datos.
+- 0x18: una temporada por semana ISO (lunes a domingo), gana la Fam con más puntos de guerra (3 por victoria, 1 por empate); solo semanas terminadas, la más reciente primero, máximo 20. `[0x18][0]` si no hay datos.
 - 0xf: páginas y terminador `[0xf][1][0]`.
 - 0x10: `[0x10][1][u32 0]` y actualizar skin_sn.
 - 0x13: Fam story (spec_eventos).

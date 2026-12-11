@@ -20,7 +20,7 @@ miembro: +1 punto. Subir de nivel (lider) con los puntos de famleveltable.
 import json
 import struct
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 NAME = 20
@@ -74,6 +74,11 @@ SUB_STORY_STATE = 0x12
 WAR_WIN, WAR_DRAW, WAR_LOSS = 1, 2, 3
 WAR_POINTS = {WAR_WIN: 30, WAR_DRAW: 10, WAR_LOSS: 5}
 WAR_HISTORY = 30
+# Historial de ganadores de la Batalla Fam (470/0x18, imagen fambattle_winner_info_list y
+# "%d.%d.%d ~ %d.%d.%d" en 0x0068bda4): una temporada por semana, de lunes a domingo; gana la Fam con
+# mas puntos de guerra esa semana (3 por victoria y 1 por empate, como el ranking 234). Solo semanas
+# terminadas y como mucho las ultimas WINNER_ROWS (48 bytes cada fila).
+WINNER_ROWS = 20
 
 # 470/471, subcomandos
 SUB_INFO, SUB_OPTION, SUB_ATTEND, SUB_UPGRADE = 1, 2, 3, 4
@@ -593,7 +598,8 @@ class FamStore:
             reply(bytes((SUB_STORY_REWARD,)) + state)
             out.extend((a, SC_GENERIC, bytes((SUB_STORY_STATE,)) + state) for a in self.accounts(fam["id"]) if a != account and online(a))
         elif sub == SUB_RANK_HISTORY:
-            reply(bytes((SUB_RANK_HISTORY, 0)))
+            rows = self.winner_history()
+            reply(bytes((SUB_RANK_HISTORY, len(rows))) + b"".join(rows))
         return out
 
     # --- historia de Fam y guerra ---------------------------------------------------------------
@@ -623,6 +629,38 @@ class FamStore:
     def war_counts(self, fam_id):
         counts = dict(self.connection.execute("SELECT result, COUNT(*) FROM fam_wars WHERE fam = ? GROUP BY result", (fam_id,)).fetchall())
         return counts.get(WAR_WIN, 0), counts.get(WAR_DRAW, 0), counts.get(WAR_LOSS, 0)
+
+    def winner_history(self):
+        """Filas de 470/0x18: <u32 temporada, char20 Fam ganadora, 6 x u32 inicio y fin (a, m, d)>,
+        de la mas reciente a la mas antigua (0x005e76e5)."""
+        def monday(played):
+            day = datetime.fromtimestamp(played).date()
+            return day - timedelta(days=day.weekday())
+        current = monday(self.clock())
+        wars = self.connection.execute("SELECT id, fam, rival, played, result FROM fam_wars ORDER BY id").fetchall()
+        if not wars:
+            return []
+        first = monday(wars[0][3])
+        weeks = {}
+        for _, fam_id, _, played, result in wars:
+            week = monday(played)
+            if week >= current:
+                continue
+            score = weeks.setdefault(week, {}).setdefault(fam_id, [0, 0, played])
+            score[0] += 3 if result == WAR_WIN else 1 if result == WAR_DRAW else 0
+            score[1] += result == WAR_WIN
+        rows = []
+        for week in sorted(weeks, reverse=True)[:WINNER_ROWS]:
+            fam_id, (_, _, played) = min(weeks[week].items(), key=lambda item: (-item[1][0], -item[1][1], item[0]))
+            # El nombre que tenia la Fam: el rival apuntado en la fila del otro equipo de esa batalla
+            # (sigue ahi aunque la Fam se haya disuelto).
+            fam = self.fam(fam_id)
+            named = self.connection.execute("SELECT rival FROM fam_wars WHERE played = ? AND fam != ?", (played, fam_id)).fetchone()
+            name = fam["name"] if fam else named[0] if named else b""
+            end = week + timedelta(days=6)
+            rows.append(struct.pack("<I20s6I", (week - first).days // 7 + 1, bytes(name)[:NAME],
+                                    week.year, week.month, week.day, end.year, end.month, end.day))
+        return rows
 
     def record_war(self, team_accounts, wins):
         """Batalla Fam entre dos equipos: team_accounts {equipo: [cuentas]}, wins {equipo: rondas ganadas}.

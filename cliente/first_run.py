@@ -91,6 +91,23 @@ def ready():
     music = json.loads((BASE / "data/music-catalog.json").read_text(encoding="utf-8"))
     if not (Path(music["media_root"]) / "Sound/BKG").is_dir():
         raise ValueError("Los recursos preparados se movieron. Conserva la carpeta del proyecto y la instalación en sus ubicaciones originales.")
+    ffmpeg = shutil.which("ffmpeg")
+    if music.get("unrecovered_files") and not music.get("splice_checked") and ffmpeg:
+        # Preparación de una versión anterior: se reintentan una vez las canciones no recuperadas.
+        print("Reintentando las canciones que no se recuperaron...", flush=True)
+        from cliente.prepare_audio_overlay import repair
+        try:
+            repaired = repair(BASE / "data/music-catalog.json", Path(ffmpeg))
+        except Exception as error:  # la música que ya funcionaba se queda como estaba
+            print("No se pudieron reintentar:", error, flush=True)
+            repaired = []
+        if repaired:
+            music = json.loads((BASE / "data/music-catalog.json").read_text(encoding="utf-8"))
+            config["missing_audio"] = music.get("unrecovered_files", [])
+            config["playable_songs"] = len([k for k in music["entries"] if k.startswith("0:")])
+            temp = BASE / "local_settings.tmp"
+            temp.write_text(json.dumps(config, indent=2), encoding="utf-8")
+            os.replace(temp, BASE / "local_settings.json")
     return True
 
 def main():
