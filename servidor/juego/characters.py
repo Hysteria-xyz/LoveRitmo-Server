@@ -14,6 +14,7 @@ class CharacterStore:
         self.connection.execute("CREATE TABLE IF NOT EXISTS character_equipped (account INTEGER PRIMARY KEY REFERENCES characters(account), uids BLOB NOT NULL CHECK(length(uids) = 20))")
         self.connection.execute("CREATE TABLE IF NOT EXISTS character_shop_items (uid INTEGER PRIMARY KEY, account INTEGER NOT NULL REFERENCES characters(account), item_type INTEGER NOT NULL, item_sn INTEGER NOT NULL, duration INTEGER NOT NULL, expires INTEGER NOT NULL, purchased INTEGER NOT NULL, price INTEGER NOT NULL, currency TEXT NOT NULL, quantity INTEGER NOT NULL)")
         self.connection.execute("CREATE TABLE IF NOT EXISTS character_equipment_extra (account INTEGER PRIMARY KEY, body_uid INTEGER NOT NULL, fullset_uid INTEGER NOT NULL, accessories BLOB NOT NULL)")
+        self.connection.execute("CREATE TABLE IF NOT EXISTS character_titles (account INTEGER PRIMARY KEY REFERENCES characters(account), title1 INTEGER NOT NULL DEFAULT 0, title2 INTEGER NOT NULL DEFAULT 0, title3 INTEGER NOT NULL DEFAULT 0, keep_title INTEGER NOT NULL DEFAULT 0)")
         self.connection.commit()
 
     PURCHASE_UID_BASE = 2000000
@@ -132,16 +133,66 @@ class CharacterStore:
         creation = self.get(account)
         if creation is None:
             raise ValueError("Character does not exist")
-        # SC_CHARINFO_DETAIL, receiver 0x005eb361 -> constructor 0x004072ed:
-        # Follow the actual PUSH sequence through factory 0x004074d5:
-        # offset 61 -> constructor arg7 -> XP (+0xad);
-        # byte65 -> arg8 -> level (+0xb5); offset57 -> arg4 -> cash (+0x9d).
-        # The three uint32 values at 66/70/74 are different profile metadata.
-        # CheckTutorial 0x005ce949 forces the tutorial whenever XP is zero, regardless
-        # of SC_SEND_TUTORIALLIST. The skip option changes this session's presentation
-        # only; no invented progress is written to the saved character.
+        # SC_CHARINFO_DETAIL (10), receiver 0x005eb361 -> constructor 0x004072ed:
+        # offset 4 -> gender flag passed to 0x00823618 (1 = male, 0 = female);
+        # offset 61 -> XP (+0xad); byte 65 -> level (+0xb5); offset 57 -> cash (+0x9d);
+        # offsets 66/70/74 -> title1/2/3 (+0xb6/ba/be); byte 78 -> keep_title (+0xc2).
         profile = self.profile(account)
-        return struct.pack("<IB20s20sIIIIIBIIIBB", account, 0, creation[:20], b"", profile["beat"], profile["points"], profile["hearts"], profile["cash"], max(profile["experience"], int(bool(tutorial_skip))), profile["level"], 0, 0, 0, 0, 0)
+        from servidor.juego.avatar_inventory import avatar_body
+        title_gender = int(avatar_body(self.current_appearance(account))[0] == 0)
+        titles, keep_title = self.titles(account)
+        return struct.pack("<IB20s20sIIIIIBIIIBB", account, title_gender, creation[:20], b"", profile["beat"], profile["points"], profile["hearts"], profile["cash"], max(profile["experience"], int(bool(tutorial_skip))), profile["level"], *titles, keep_title, 0)
+
+    def titles(self, account=1):
+        """Devuelve ((title1, title2, title3), keep_title) guardados para la cuenta."""
+        row = self.connection.execute("SELECT title1, title2, title3, keep_title FROM character_titles WHERE account = ?", (account,)).fetchone()
+        return ((row[0], row[1], row[2]), row[3]) if row else ((0, 0, 0), 0)
+
+    def grant_title(self, title_id, account=1):
+        """Anade un titulo al primer hueco libre (de derecha a izquierda). False si ya tiene los 3."""
+        if not title_id or title_id <= 0 or self.get(account) is None:
+            return False
+        (t1, t2, t3), keep = self.titles(account)
+        if t1 and t2 and t3:
+            return False
+        updated = (t2, t3, int(title_id))
+        with self.connection:
+            self.connection.execute(
+                "INSERT INTO character_titles VALUES (?, ?, ?, ?, ?) ON CONFLICT(account) DO UPDATE SET title1=excluded.title1, title2=excluded.title2, title3=excluded.title3",
+                (account, *updated, keep),
+            )
+        return True
+
+    def reset_titles(self, account=1):
+        """Restaura los tres titulos a cero (sn 16, +0xc2 = 2 en 0x00468f74)."""
+        if self.get(account) is None:
+            return
+        with self.connection:
+            self.connection.execute(
+                "INSERT INTO character_titles VALUES (?, 0, 0, 0, 2) ON CONFLICT(account) DO UPDATE SET title1=0, title2=0, title3=0, keep_title=2",
+                (account,),
+            )
+
+    def set_keep_title(self, keep=1, account=1):
+        """Activa o cambia la marca keep_title (sn 17, +0xc2 = 1 en 0x00468f08)."""
+        if self.get(account) is None:
+            return
+        with self.connection:
+            self.connection.execute(
+                "INSERT INTO character_titles VALUES (?, 0, 0, 0, ?) ON CONFLICT(account) DO UPDATE SET keep_title=excluded.keep_title",
+                (account, int(keep)),
+            )
+
+    def pop_title(self, account=1):
+        """Quita el ultimo titulo obtenido (sn 19, desplazando hacia la derecha)."""
+        if self.get(account) is None:
+            return
+        (t1, t2, _t3), keep = self.titles(account)
+        with self.connection:
+            self.connection.execute(
+                "INSERT INTO character_titles VALUES (?, 0, ?, ?, ?) ON CONFLICT(account) DO UPDATE SET title1=0, title2=excluded.title2, title3=excluded.title3",
+                (account, t1, t2, keep),
+            )
 
     def profile(self, account=1):
         creation = self.get(account)

@@ -38,7 +38,7 @@ Receptores: 0x4509de (Community, permanente) y 0x5e6ebc (NetComponent, temporal)
 Primer byte `r` (R 0x450aa2 y 0x5e6f7a):
 - **2** = sin Fam: CGuildInfo+0 = 0 y completa el paso de carga (R 0x5e6fa6–0x5e6fb3). Es lo que hace hoy el servidor.
 - **Otro valor (≠1, ≠2)**: el NetComponent sale sin completar → **la carga del lobby se queda esperando** (R 0x5e6f89 → 0x5e73e4).
-- **1** = con Fam. Cuerpo de 1182 B (R 0x450aca–0x450dfd, con desplazamientos):
+- **1** = con Fam. Cuerpo de 1162 B (máx. registrado 1166 B; R 0x450aca–0x450dfd, 0x6b2cca):
 
 | off | tipo | destino | significado |
 |---|---|---|---|
@@ -55,12 +55,12 @@ Primer byte `r` (R 0x450aa2 y 0x5e6f7a):
 | 974 | u16 | +0xbe | ? |
 | 976 | u8 | +0xc0 | ? |
 | 977 | u8 | +0xc1 | ? |
-| 978 | 6×char[20] | +0xd0[i] y CFamInfo (0x81d4bf, 0x839bcd) | nombres de rango, índice 0..5 (I: índice = clase; el 0 no se usa) |
-| 1098 | u32 (se usa el u16 bajo) | +0xc2; +0xc6 = famstory[+0xc] o 0x15 | índice de historia Fam (R 0x450d59–0x450d85; ctor: 2 y 1) |
-| 1102 | u32 | +0xca | progreso de historia (I; lo lee 0x851319) |
-| 1106 | u32 | `[0xd5c640]+0xf9` (mi personaje) | ? (I: mis puntos Fam) |
-| 1110 | char[64] | — | se lee y no se guarda (R) |
-| 1174 | u64 | — | se lee y no se guarda (R 0x406ed9) |
+| 978 | 5×char[20] | +0xd0[i] y CFamInfo (0x81d4bf, 0x839bcd) | nombres de rango, índice 1..5 (`cmp [ebp-0x14], 6`) |
+| 1078 | u32 (se usa el u16 bajo) | +0xc2; +0xc6 = famstory[+0xc] o 0x15 | índice de historia Fam (R 0x450d59–0x450d85; ctor: 2 y 1) |
+| 1082 | u32 | +0xca | progreso de historia (I; lo lee 0x851319) |
+| 1086 | u32 | `[0xd5c640]+0xf9` (mi personaje) | ? (I: mis puntos Fam) |
+| 1090 | char[64] | — | se lee y no se guarda (R) |
+| 1154 | u64 | — | se lee y no se guarda (R 0x406ed9) |
 
 - Después (R): +0 = 1, notifica a CGuildInfo+0xe0 y **envía 406** (0x450e27 y 0x5e73ac).
   - El NetComponent registra 407 → 0x5e6bc8 y **solo completa su paso de carga al recibir 407** (R 0x5e6e1a–0x5e6e23).
@@ -78,7 +78,7 @@ Primer byte `r` (R 0x450aa2 y 0x5e6f7a):
 |---|---|---|---|
 | 0 | u32 | +8 | id del personaje |
 | 4 | u8 | +0xc | **estado**: 1 = conectado. R: el contador «conectados» cuenta los ==1 (0x447fe4); el filtro «ver desconectados» lo usa (0x660185). I: 2 = desconectado (ver 486) |
-| 5 | u8 | +0xd | ? |
+| 5 | u8 | +0xd | **género**: 0 = chico (`male.png`), ≠0 = chica (`female.png`, R 0x65e605) |
 | 6 | char[20] | +0xe | nombre |
 | 26 | u8 | +0x23 | **clase 1..5** (1 líder, 2 sublíder … 5 miembro; ver §4) |
 | 27 | u8 | +0x24 (u16) | I: nivel del personaje (se compara para ordenar, 0x854f41) |
@@ -198,9 +198,9 @@ Receptor: 0x44e207.
 - R 0x442390: un nombre por caja de texto, hasta 10 caracteres, con filtro de palabras.
 - I: con un nombre vacío muestra GUILD_LEVEL_NONAME.
 
-### 434 SC_BROADCAST_NAMING_GUILDLEVEL (120 B) — `6×char[20]`, índice 0..5 (R 0x44ba39)
+### 434 SC_BROADCAST_NAMING_GUILDLEVEL (100 B) — `5×char[20]`, índice 1..5 (R 0x44ba39, 0x6b30c0)
 - Escribe en CGuildInfo y en CFamInfo.
-- I: el servidor recibe 5 nombres (clases 1..5) y difunde 6; el índice 0 vacío o igual al 1.
+- R: el cliente recibe exactamente 100 B (`5×char[20]` para clases 1..5).
 
 ### 437 CS_GUILD_CHAT — `u8 len | char[len]`, sin NUL (R 0x416047–0x416088)
 - R 0x415f8b: sin Fam muestra 95 y no envía.

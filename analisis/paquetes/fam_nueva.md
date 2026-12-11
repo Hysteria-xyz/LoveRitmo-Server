@@ -34,7 +34,7 @@ Búsqueda completa de `0x1d6` en full.asm: 34 apariciones; sin contar la tabla d
 
 | sub | Cuerpo 470 | Componente / OnEvent | UI que lo crea (R por llamador del ctor) |
 |---|---|---|---|
-| 1 | `[1][char20 nombreFam]` | RequestNewFamInfo 0x5f0ee7 | Diary 0x63085d; UpdateMyNewFamInfo 0x5f9c63, en las transiciones de escena |
+| 1 | `[1][char20 nombrePersonaje]` | RequestNewFamInfo 0x5f0ee7 | Diary 0x62f67f (pide por el dueño del diario); UpdateMyNewFamInfo 0x5f9b30 (pide por `[0xd5c640]+0x29`, mi personaje) |
 | 2 | `[2][u8 opción]` | NewFam_OptionChange 0x5efd3a | CFamOptionPopup 0x663ff8 (I: «Ingreso Disponible») |
 | 3 | `[3]` | NewFam_Attend 0x5ef620 | CUIContent_MyFamInfo 0x661169 |
 | 4 | `[4]` | NewFam_UpGrade 0x5effb9 | CUIContent_FamInfo 0x65a7ea (FAM_UPGRADE) |
@@ -160,7 +160,7 @@ MIEMBRO (R: 0x5f0a1d y 0x5d8287; objetos de 0x31 B):
 |---|---|---|---|
 | +0 | u32 | +8 | id de usuario |
 | +4 | char20 | +0xe | apodo |
-| +24 | u8 | +0xd | I |
+| +24 | u8 | +0xd | **género**: 0 = chico (`male.png`), ≠0 = chica (`female.png`, R 0x65e605) |
 | +25 | u8 | +0x23 | **rango** 0..5: índice en los nombres de rango. R 0x65e206 **sin comprobación de límites** |
 | +26 | u8 | +0x24 (u16) | número mostrado (I: nivel) |
 | +27 | u32 | +0x26 | número mostrado (I: puntos aportados) |
@@ -200,7 +200,7 @@ Peticiones (2036):
 
 | modo | cuerpo 2036 | Notas |
 |---|---|---|
-| 1 lista | `[1][char20 nombreFam]` | R: antes vacía el gestor `[0xd5c844]` |
+| 1 lista | `[1][char20 nombrePersonaje]` | R: antes vacía el gestor `[0xd5c844]`; el Diary envía el dueño del diario (`0x62f67f`) |
 | 2 escribir | `[2][char100 texto]` | |
 | 3 borrar | `[3][u32 idMensaje]` | |
 

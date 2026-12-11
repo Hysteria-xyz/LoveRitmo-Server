@@ -1151,18 +1151,51 @@ class RoomTests(LobbyTests):
         await alice.send(186, struct.pack("<HB", 14, 1))
         identifier, body = await alice.receive()
         self.assertEqual(body[:3], struct.pack("<HB", 14, 1))
-        self.assertIn(struct.unpack_from("<I", body, 3)[0], range(1, 190))
+        title_id = struct.unpack_from("<I", body, 3)[0]
+        self.assertIn(title_id, range(1, 190))
         note = struct.pack("<HBIHHHBf", 14, 2, 5, 0, 1, 2, 4, 0.5)
-        await alice.send(186, note)
-        self.assertEqual(await alice.receive(), (187, struct.pack("<HBBI", 14, 2, 0, 5) + note[7:18] + b"\0" + struct.pack("<H", 1)))
+        for step in (1, 2, 3):
+            await alice.send(186, note)
+            expected_points = 1 if step == 3 else 0
+            expected_marca = bytes((1 if step == 3 else 0,))
+            self.assertEqual(await alice.receive(), (187, struct.pack("<HBBI", 14, 2, 0, 5 * step) + note[7:18] + expected_marca + struct.pack("<H", expected_points)))
         await alice.send(186, struct.pack("<HBB", 14, 3, 0))
         self.assertEqual(await alice.receive(), (187, struct.pack("<HBB", 14, 3, 0)))
         await alice.send(186, struct.pack("<HBB", 14, 3, 0))
         self.assertEqual(await drain(alice), [])
         await alice.send(80, b"")
         packets = await drain(alice)
+        # El voto a uno mismo se acepta pero no cuenta: no hay ganador ni titulo guardado.
         self.assertEqual([i for i, _ in packets][:2], [187, 81])
-        self.assertEqual(packets[0][1], struct.pack("<HBB", 14, 4, 0))
+        self.assertEqual(packets[0][1], struct.pack("<HBB", 14, 4, 0xFF))
+        self.assertEqual(self.server.characters.titles(self.alice), ((0, 0, 0), 0))
+        # Con un ganador real se guarda el titulo y el 34 va antes del 187 sub 4 (que no se cambia).
+        winner = rooms.Seat(self.alice, 0, None, b"Alicia", self.server.characters.current_appearance(self.alice), 1, 1)
+        fake_room = types.SimpleNamespace(session=types.SimpleNamespace(mode=14, mode_state={"title": title_id}), seats={0: winner},
+                                    on_title_award=self.server.award_title)
+        awarded = rooms.Room._apply_title_award(fake_room, [(187, struct.pack("<HBB", 14, 4, 0))])
+        self.assertEqual([i for i, _ in awarded], [34, 187])
+        self.assertEqual(struct.unpack_from("<3IB", awarded[0][1], 56), (0, 0, title_id, 0))
+        self.assertEqual(awarded[1][1], struct.pack("<HBB", 14, 4, 0))
+        self.assertEqual(struct.unpack_from("<3IB", self.server.characters.detail(self.alice), 66), (0, 0, title_id, 0))
+        # Llenar los 3 huecos (0, T1, T2) -> (T1, T2, T3) y comprobar limite + objetos de tienda 16/17/19.
+        self.assertTrue(self.server.characters.grant_title(12, self.alice))
+        self.assertTrue(self.server.characters.grant_title(25, self.alice))
+        self.assertFalse(self.server.characters.grant_title(33, self.alice))
+        self.assertEqual(self.server.characters.titles(self.alice), ((title_id, 12, 25), 0))
+        from servidor.juego import shop
+        for uid, sn in ((1, 17), (2, 19), (3, 16)):
+            self.server.characters.connection.execute(
+                "INSERT INTO character_shop_items VALUES (?, ?, 8, ?, 1, 0, 0, 0, 'Cash', 1)", (900 + uid, self.alice, sn)
+            )
+        replies_keep, detail_keep = shop.use_item(self.server.characters, struct.pack("<I", 17), self.alice)
+        self.assertEqual(detail_keep["action"], "set_keep_title")
+        self.assertEqual(replies_keep[0], (shop.SC_SEND_USEITEM, struct.pack("<IB", 17, 1)))
+        self.assertEqual(self.server.characters.titles(self.alice), ((title_id, 12, 25), 1))
+        _, _ = shop.use_item(self.server.characters, struct.pack("<I", 19), self.alice)
+        self.assertEqual(self.server.characters.titles(self.alice), ((0, title_id, 12), 1))
+        _, _ = shop.use_item(self.server.characters, struct.pack("<I", 16), self.alice)
+        self.assertEqual(self.server.characters.titles(self.alice), ((0, 0, 0), 2))
         alice.close()
 
     def give(self, account, beat=0, hearts=0):
@@ -1448,10 +1481,49 @@ class RoomTests(LobbyTests):
             self.assertEqual((await bob.receive())[1], struct.pack("<HBBIIB", 12, 2, 0, 100, 1, 4) + struct.pack("<f", 0.5))
             await alice.receive()
             await bob.send(186, struct.pack("<HBIHHBf", 12, 2, 50, 0, 0, 1, 0.5))
-            packets = [await alice.receive(), await alice.receive()]
+            packets = [await alice.receive(), await alice.receive(), await alice.receive()]
             self.assertEqual(packets[0][1][:3], struct.pack("<HB", 12, 2))
             wins = (1, 0) if teams[0] == 1 else (0, 1)
             self.assertEqual(packets[1], (187, struct.pack("<HBBII", 12, 3, teams[0], *wins)))
+            # Ciclo siguiente de 187 sub 1 para que la partida continue sin vaciar duelistas.
+            self.assertEqual(packets[2], (187, struct.pack("<HBIIB", 12, 1, 0, 0, 2) + bytes((red, 1, blue, 1))))
+        # En tick_bots de modo 12 solo envian los bots que estan en el duelo activo (sin +1,000 de relleno)
+        # y al cerrar un duelo con humano sincronizado esperan a que el cliente avance de ronda.
+        session = room_runtime.RoomSession(
+            {}, mode=12, bot_count=0, songs_path=self.server.songs_path
+        )
+        session.bots = {
+            1: {"name": "Luna", "level": 10, "accuracy": 100, "appearance": [7, 6, 624, 199, 13]},
+            2: {"name": "Kai", "level": 20, "accuracy": 100, "appearance": [20, 19, 23, 21, 22]},
+            3: {"name": "Mika", "level": 30, "accuracy": 100, "appearance": [2, 1, 5, 3, 4]},
+        }
+        session.bot_count = 3
+        session.bot_scores = {1: 0, 2: 0, 3: 0}
+        session.bot_combos = {1: 0, 2: 0, 3: 0}
+        session.bot_wows = {1: 0, 2: 0, 3: 0}
+        session.songs = {1: {"BPM": 120.0, "StartDelayTime": 0.0, "Second": 60.0}}
+        session.song_id = 1
+        session.teams = {0: 2, 1: 1, 2: 2, 3: 1}
+        session.start()
+        session.bot_clock = 0.0
+        # Reloj fijo: con tiempos de prueba (0, 2.5...) el resultado no debe depender de cuanto lleva
+        # encendida la maquina (en CI recien creada time.monotonic() es menor de 300 s). Sin await dentro.
+        with mock.patch.object(room_runtime, "DUEL_NOTES", 2), mock.patch.object(room_runtime.time, "monotonic", return_value=1_000_000.0):
+            r1 = session.handle(186, struct.pack("<HB", 12, 1), slot=0)
+            self.assertEqual(len(r1), 1)
+            bot_packets = session.tick_bots(now=2.5)
+            slots_sent = {body[3] for _, body in bot_packets if len(body) >= 4 and body[2] == 2}
+            self.assertEqual(slots_sent, {session.mode_state["red"][0]})
+            # Cliente reporta ronda 1 y cierra duelo 0 -> bots del duelo 1 esperan a ronda 2.
+            n1 = session.handle(186, struct.pack("<HBIHHBf", 12, 2, 100, 1, 1, 4, 2.5), slot=0)
+            self.assertTrue(any(p == 187 and b[2] == 3 for p, b in n1))
+            self.assertEqual(session.tick_bots(now=4.5), [])
+            # Al llegar ronda 2 (duelo 1 en 2vs2) se reanudan los bots del duelo 1 y se encola ciclo 2.
+            n2 = session.handle(186, struct.pack("<HBIHHBf", 12, 2, 0, 2, 2, 0, 10.5), slot=0)
+            self.assertTrue(any(p == 187 and b[2] == 1 for p, b in n2))
+            bot_packets2 = session.tick_bots(now=12.5)
+            slots_sent2 = {body[3] for _, body in bot_packets2 if len(body) >= 4 and body[2] == 2}
+            self.assertEqual(slots_sent2, {session.mode_state["red"][1], session.mode_state["blue"][1]})
         alice.close()
         bob.close()
 
@@ -2462,10 +2534,19 @@ class FamTests(unittest.TestCase):
         self.assertEqual(self.send(1, 408, b"Bailarines".ljust(20, b"\0") + bytes(104)), [(None, 409, b"\x04")])   # sin el objeto
         self.assertEqual(self.create(), [(None, 128, struct.pack("<BBBI", 1, 1, 8, 3000001)), (None, 409, b"\x01")])
         [(_, identifier, info)] = self.send(1, 404)
-        self.assertEqual((identifier, len(info), info[0], struct.unpack_from("<I", info, 1)[0], info[5:15]), (405, 1182, 1, 7, b"Bailarines"))
+        self.assertEqual((identifier, len(info), info[0], struct.unpack_from("<I", info, 1)[0], info[5:15]), (405, 1162, 1, 7, b"Bailarines"))
         self.assertEqual(info[25:31], b"Alicia")
+        ranks_payload = b"".join(name.ljust(20, b"\0") for name in (b"Lider", b"Sub", b"Vet", b"Act", b"Miem"))
+        self.assertEqual(self.send(1, 432, ranks_payload), [(1, 434, ranks_payload)])
+        [(_, _, info_after_ranks)] = self.send(1, 404)
+        self.assertEqual((len(info_after_ranks), info_after_ranks[978:1078]), (1162, ranks_payload))
         [(_, identifier, members)] = self.send(1, 406)
         self.assertEqual((identifier, len(members), members[0], members[1 + 6:1 + 12], members[1 + 26]), (407, 40, 1, b"Alicia", 1))
+        with mock.patch("servidor.juego.avatar_inventory.avatar_body", lambda appearance: (1, 2)):
+            [(_, _, female_members)] = self.send(1, 406)
+            self.assertEqual(female_members[1 + 5], 1)
+            [(_, _, female_newfam)] = self.send(1, 470, b"\x01" + b"Alicia".ljust(20, b"\0"))
+            self.assertEqual(female_newfam[1127 + 24], 1)
         self.assertEqual(self.fams.tag(1), (7, b"Bailarines"))
         self.assertEqual(self.send(2, 408, b"bailarines".ljust(20, b"\0") + bytes(104)), [(None, 409, b"\x02")])  # nombre usado
 
@@ -2494,6 +2575,9 @@ class FamTests(unittest.TestCase):
         name = b"Bailarines".ljust(20, b"\0")
         [(_, _, info)] = self.send(3, 470, b"\x01" + name)
         self.assertEqual((info[:2], len(info), info[6:16], struct.unpack_from("<II", info, 26)), (bytes((1, 1)), 1127 + 38, b"Bailarines", (7, 1)))
+        self.assertEqual(self.send(3, 470, b"\x01" + b"Carla".ljust(20, b"\0")), [(None, 471, bytes((1, 0)))])
+        [(_, _, by_char)] = self.send(3, 470, b"\x01" + b"Alicia".ljust(20, b"\0"))
+        self.assertEqual((by_char[:2], len(by_char), by_char[6:16]), (bytes((1, 1)), 1127 + 38, b"Bailarines"))
         self.assertEqual(self.send(3, 470, b"\x01" + b"Nadie".ljust(20, b"\0")), [(None, 471, bytes((1, 0)))])
         self.assertEqual(self.send(3, 470, b"\x0a" + name), [(None, 471, b"\x0a\x01" + name)])
         self.assertEqual(self.send(3, 470, b"\x09"), [(None, 471, b"\x09\x01" + name)])
@@ -2517,6 +2601,8 @@ class FamTests(unittest.TestCase):
         # Tablon: escribir devuelve la lista, borrar devuelve el id.
         [(_, identifier, page)] = self.send(3, 2036, b"\x02" + b"Hola Fam".ljust(100, b"\0"))
         self.assertEqual((identifier, page[:4], len(page), page[8:13]), (2037, bytes((2, 1, 1, 1)), 4 + 131, b"Carla"))
+        [(_, b_id, b_page)] = self.send(1, 2036, b"\x01" + b"Alicia".ljust(20, b"\0"))
+        self.assertEqual((b_id, b_page[:4], len(b_page)), (2037, bytes((1, 1, 1, 1)), 4 + 131))
         post = struct.unpack_from("<I", page, 4)[0]
         self.assertEqual(self.send(2, 2036, b"\x03" + struct.pack("<I", post)), [(None, 2037, b"\x04")])      # no es de su Fam
         self.assertEqual(self.send(1, 2036, b"\x03" + struct.pack("<I", post)), [(None, 2037, struct.pack("<BI", 3, post))])

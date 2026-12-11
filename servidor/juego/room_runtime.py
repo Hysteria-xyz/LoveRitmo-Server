@@ -31,7 +31,7 @@ BOMB_RESPAWN_S = 2.0     # tras explotar, la bomba vuelve a salir pasado este ti
 BOMB_PENALTY = 0.2       # la explosion quita el 20 % de la puntuacion
 SURVIVAL_MISSES = 10     # Sobrevivencia (8): Miss seguidos para quedar eliminado
 # Tercera tanda (reglas propias):
-DUEL_NOTES = 40          # Batalla de puntaje (12): notas de los dos duelistas que dura cada duelo
+DUEL_NOTES = 4           # Batalla de puntaje (12): frases/compases de los duelistas por cruce (~5-6 s)
 BPP_BEAT_WOWS = 5        # Mucho Beat (13): WOW acumulados para activar el tiempo de Beat
 BPP_BEAT_NOTES = 12      # Mucho Beat (13): notas que dura el tiempo de Beat
 FIGHT_NOTES = 30         # Baile 1:1 (16): notas del luchador que dura cada pelea
@@ -712,7 +712,9 @@ class RoomSession:
             return {"beat_time": 0, "wows": 0, "left": 0}
         if self.mode == 12:
             red, blue = self.team_lists()
-            return {"red": red, "blue": blue, "duel": 0, "notes": 0, "points": {1: 0, 2: 0}, "wins": {1: 0, 2: 0}, "combo": {}}
+            return {"red": red, "blue": blue, "duel": 0, "notes": 0, "points": {1: 0, 2: 0}, "wins": {1: 0, 2: 0},
+                    "combo": {}, "cycles": 1, "rostered": False, "clock_synced": False, "client_round": 0,
+                    "wait_for_round": None, "wait_deadline": 0.0}
         if self.mode == 16:
             return {"notes": 0, "points": {1: 0, 2: 0}, "wins": {1: 0, 2: 0}}
         if self.mode == 27:
@@ -731,23 +733,67 @@ class RoomSession:
             return {"choices": {}, "sent": False}
         return {}
 
+    def ace_roster_packet(self, cumulative=False):
+        state = self.mode_state
+        pairs = [(s, i + 1) for team in (state["red"], state["blue"]) for i, s in enumerate(team)]
+        totals = (
+            [min(0xffffffff, sum(self.slot_score(s) for s in team)) for team in (state["red"], state["blue"])]
+            if cumulative
+            else [min(0xffffffff, state["points"][1]), min(0xffffffff, state["points"][2])]
+        )
+        return (187, struct.pack("<HBIIB", 12, 1, *totals, len(pairs)) + b"".join(bytes(p) for p in pairs))
+
+    def _ace_cycle_slots(self):
+        state = self.mode_state
+        cycle_len = max(len(state["red"]), len(state["blue"]))
+        if not cycle_len:
+            return 0, None, None
+        idx = state["duel"] % cycle_len
+        # Con equipos desiguales el equipo corto repite duelista (rota) para que nadie duele sin rival.
+        return (
+            cycle_len,
+            state["red"][idx % len(state["red"])] if state["red"] else None,
+            state["blue"][idx % len(state["blue"])] if state["blue"] else None,
+        )
+
+    def _close_ace_duel(self, wait_client=False, next_duel=None):
+        state = self.mode_state
+        red, blue = state["points"][1], state["points"][2]
+        result = 1 if red > blue else 2 if blue > red else 0
+        if result:
+            state["wins"][result] += 1
+        duel = state["duel"] + 1 if next_duel is None else next_duel
+        state.update(duel=duel, notes=0, points={1: 0, 2: 0})
+        if wait_client and state.get("client_round", 0) >= 1:
+            song = self.songs.get(self.song_id) or {}
+            interval = 240.0 / max(1.0, float(song.get("BPM", 120)))
+            start = max(0.0, float(song.get("StartDelayTime", 0)))
+            now_mono = time.monotonic()
+            base = now_mono if (self.bot_clock is None or abs(now_mono - self.bot_clock) < 300.0) else (
+                self.bot_clock + start + self.bot_step * interval
+            )
+            state["wait_for_round"] = duel + 1
+            state["wait_deadline"] = base + max(8.0, 6.0 * interval)
+        packets = [(187, struct.pack("<HBBII", 12, 3, result, state["wins"][1], state["wins"][2]))]
+        cycle_len = max(len(state["red"]), len(state["blue"]))
+        if cycle_len and duel >= state["cycles"] * cycle_len:
+            state["cycles"] += 1
+            packets.append(self.ace_roster_packet())
+        return packets
+
     def ace_note(self, slot, before, total, judge, moment_bytes):
         state = self.mode_state
-        duels = min(len(state["red"]), len(state["blue"]))
+        cycle_len, red_slot, blue_slot = self._ace_cycle_slots()
         combo = state["combo"][slot] = state["combo"].get(slot, 0) + 1 if judge in (2, 3, 4) else 0
         packets = [(187, struct.pack("<HBBIIB", 12, 2, slot, total, min(combo, 0x7fff), judge) + moment_bytes)]
-        if state["duel"] < duels and slot in (state["red"][state["duel"]], state["blue"][state["duel"]]):
-            team = 1 if slot == state["red"][state["duel"]] else 2
+        if cycle_len and slot in (red_slot, blue_slot) and not state.get("wait_for_round"):
+            # Con wait_for_round el cliente aun no ha pasado de ronda: no se cuenta para el duelo siguiente.
+            team = 1 if slot == red_slot else 2
             state["points"][team] += total - before
             state["notes"] += 1
             if state["notes"] >= DUEL_NOTES:
                 # Gana el duelo quien mas puntos hizo en el (regla propia); 0 = empate.
-                red, blue = state["points"][1], state["points"][2]
-                result = 1 if red > blue else 2 if blue > red else 0
-                if result:
-                    state["wins"][result] += 1
-                state.update(duel=state["duel"] + 1, notes=0, points={1: 0, 2: 0})
-                packets.append((187, struct.pack("<HBBII", 12, 3, result, state["wins"][1], state["wins"][2])))
+                packets.extend(self._close_ace_duel(wait_client=True))
         return packets
 
     def ace_score(self, sub, body, slot):
@@ -757,14 +803,41 @@ class RoomSession:
         state = self.mode_state
         if sub == 1 and len(body) == 3:
             # orden 1..4 dentro de cada equipo (sin comprobar en 0x00871f94: nunca 0 ni mas de 4).
-            pairs = [(s, i + 1) for team in (state["red"], state["blue"]) for i, s in enumerate(team)]
-            totals = [min(0xffffffff, sum(self.slot_score(s) for s in team)) for team in (state["red"], state["blue"])]
-            return [(187, struct.pack("<HBIIB", 12, 1, *totals, len(pairs)) + b"".join(bytes(p) for p in pairs))]
+            if state.get("rostered"):
+                return []
+            state["rostered"] = True
+            return [self.ace_roster_packet(cumulative=True)]
         if sub == 2 and len(body) == 16:
-            value, judge = struct.unpack_from("<I", body, 3)[0], body[11]
+            value, client_round, judge = (
+                struct.unpack_from("<I", body, 3)[0],
+                struct.unpack_from("<H", body, 9)[0],
+                body[11],
+            )
+            moment = struct.unpack_from("<f", body, 12)[0]
+            packets = []
+            if moment > 0 and not state.get("clock_synced"):
+                state["clock_synced"] = True
+                now_mono = time.monotonic()
+                if self.bot_clock is not None and abs(now_mono - self.bot_clock) < 300.0:
+                    song = self.songs.get(self.song_id) or {}
+                    interval = 240.0 / max(1.0, float(song.get("BPM", 120)))
+                    start = max(0.0, float(song.get("StartDelayTime", 0)))
+                    self.bot_clock = now_mono - moment
+                    self.bot_step = max(self.bot_step, max(0, int((moment - start) // interval)))
+            if client_round >= 1:
+                state["client_round"] = max(state.get("client_round", 0), client_round)
+                target_duel = client_round - 1
+                if target_duel > state["duel"]:
+                    packets.extend(self._close_ace_duel(wait_client=False, next_duel=target_duel))
+                if state.get("wait_for_round") and client_round >= state["wait_for_round"]:
+                    state["wait_for_round"] = None
+                cycle_len = max(len(state["red"]), len(state["blue"]))
+                if cycle_len >= 2 and client_round >= state["cycles"] * cycle_len:
+                    state["cycles"] += 1
+                    packets.append(self.ace_roster_packet())
             before = self.scores.get(slot, 0)
             total = self.add_score(slot, value)
-            return self.ace_note(slot, before, total, judge, body[12:16])
+            return [*packets, *self.ace_note(slot, before, total, judge, body[12:16])]
         raise ValueError(f"Subcomando de Batalla de puntaje no implementado: {sub}")
 
     def dance_fighter_score(self, sub, body, slot):
@@ -879,11 +952,14 @@ class RoomSession:
             return [(187, struct.pack("<HBI", 14, 1, state["title"]))]
         if sub == 2 and len(body) in (18, 20):
             # 0x008c4a6f/0x008c4b79 envian 20 bytes (18 utiles + 2 de relleno).
-            # 187 sub 2 (0x008c5040, 22 bytes): ... | u8 marca 0 | u16 valor (WOW acumulados).
-            state["wows"][slot] = state["wows"].get(slot, 0) + (body[13] == 4)
+            # 187 sub 2 (0x008c5040, 22 bytes): ... | u8 marca (barra llena) | u16 valor (puntos por barras de 3 WOW).
+            is_wow = body[13] == 4
+            wows = state["wows"][slot] = state["wows"].get(slot, 0) + is_wow
+            points = min(0xffff, wows // 3)
+            marca = int(is_wow and wows > 0 and wows % 3 == 0)
             total = self.add_score(slot, struct.unpack_from("<I", body, 3)[0])
-            return [(187, struct.pack("<HBBI", 14, 2, slot, total) + body[7:18] + b"\0"
-                     + struct.pack("<H", min(0xffff, state["wows"][slot])))]
+            return [(187, struct.pack("<HBBI", 14, 2, slot, total) + body[7:18] + bytes((marca,))
+                     + struct.pack("<H", points))]
         if sub == 3 and len(body) == 4:
             # Voto (0x008c4911 suma sin comprobar el puesto): uno por jugador y solo a puestos ocupados.
             if body[3] not in self.occupied() or slot in state["votes"]:
@@ -900,7 +976,8 @@ class RoomSession:
 
     def title_winner(self):
         occupied = self.occupied()
-        votes = [s for s in self.mode_state.get("votes", {}).values() if s in occupied]
+        # El voto a uno mismo no cuenta: si no, bastaria votarse para ganar un titulo guardado.
+        votes = [s for voter, s in self.mode_state.get("votes", {}).items() if s in occupied and s != voter]
         if not votes:
             return 0xFF
         counts = {s: votes.count(s) for s in set(votes)}
@@ -1079,6 +1156,16 @@ class RoomSession:
             self.bot_step += 1
             moment = start + self.bot_step * interval
             for slot, profile in self.bots.items():
+                if self.mode == 12:
+                    state = self.mode_state
+                    if state.get("wait_for_round"):
+                        cur = time.monotonic() if now is None else now
+                        if cur < state.get("wait_deadline", 0.0):
+                            continue
+                        state["wait_for_round"] = None
+                    cycle_len, red_slot, blue_slot = self._ace_cycle_slots()
+                    if not cycle_len or slot not in (red_slot, blue_slot):
+                        continue
                 accuracy = profile["accuracy"]
                 judge = 4 if self.rng.randrange(100) < accuracy else self.rng.randrange(4)
                 self.bot_combos[slot] = self.bot_combos[slot] + 1 if judge >= 2 else 0
@@ -1099,10 +1186,13 @@ class RoomSession:
                     packets.append((187, struct.pack("<HBBIHhHBf", 20, 1, slot, self.bot_scores[slot], 0, 1, self.bot_step, judge, moment)))
                 elif self.mode == 14:
                     state = self.mode_state
-                    wows = state["wows"].get(slot, 0) + (judge == 4)
+                    add_wow = int(judge == 4 and self.bot_step % 4 == 0)
+                    wows = state["wows"].get(slot, 0) + add_wow
                     state["wows"][slot] = wows
+                    title_pts = min(0xffff, wows // 3)
+                    marca = int(bool(add_wow) and wows > 0 and wows % 3 == 0)
                     packets.append((187, struct.pack("<HBBIHHHBfBH", 14, 2, slot, self.bot_scores[slot],
-                        0, 1, 0, judge, moment, 0, min(0xffff, wows))))
+                        0, 1, 0, judge, moment, marca, title_pts)))
                 elif self.mode == 13:
                     beat_time = self.bpp_step(judge)
                     if beat_time and judge in (3, 4):
@@ -1216,6 +1306,11 @@ class RoomSession:
                 return [(90, bytes(4)), *self.ladder_intro(slot)]
             return [(90, bytes(4))]
         if identifier == 45 and len(body) == 4:
+            if (self.started and self.mode == 12 and self.bot_step == 0 and not self.mode_state.get("clock_synced")
+                    and not self.mode_state.get("latency_shifted")):
+                # Una sola vez: si cada 45 lo empujara, los bots no arrancarian hasta la primera nota humana.
+                self.mode_state["latency_shifted"] = True
+                self.bot_clock = time.monotonic() + 5.0
             return [(46, body)]
         if identifier == 201 and not body and self.started:
             # 0x00535be6: confirmacion sin cuerpo al terminar la carga de musica.

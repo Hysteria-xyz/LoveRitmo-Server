@@ -55,6 +55,7 @@ def owned_items(store,kind,account=1,now=None):
 # Objetos generales "Corazon xN": van al inventario y suman al usarlos (184, 0x0046f4ed). El cliente
 # no tiene la cantidad en ninguna tabla; sale del nombre del objeto.
 HEART_PACKS = {34: 10, 35: 50, 36: 100, 68: 62, 69: 130, 130: 1000}
+TITLE_ITEMS = {16: "reset_titles", 17: "set_keep_title", 19: "pop_title"}
 CS_REQ_USEITEM, SC_SEND_USEITEM, SC_ITEM_DELETE = 184, 185, 128
 
 
@@ -65,9 +66,15 @@ def use_item(store, body, account=1, now=None):
         return [], dict(result='solicitud_invalida')
     sn = struct.unpack('<I', body)[0]
     hearts = HEART_PACKS.get(sn)
+    title_action = TITLE_ITEMS.get(sn)
     failed = [(SC_SEND_USEITEM, struct.pack('<IB', sn, 0))]
-    if hearts is None:
+    if hearts is None and title_action is None:
         return failed, dict(item_sn=sn, result='uso_pendiente')
+    if title_action is not None:
+        titles, keep = store.titles(account)
+        useless = keep == 1 if title_action == "set_keep_title" else not any(titles)
+        if useless:
+            return failed, dict(item_sn=sn, action=title_action, result='sin_efecto')
     connection = store.connection
     with connection:
         row = connection.execute('SELECT uid FROM character_shop_items WHERE account=? AND item_type=8 AND item_sn=? AND (expires=0 OR expires>?) ORDER BY uid LIMIT 1',
@@ -75,8 +82,15 @@ def use_item(store, body, account=1, now=None):
         if row is None:
             return failed, dict(item_sn=sn, result='sin_objeto')
         connection.execute('DELETE FROM character_shop_items WHERE uid=? AND account=?', (row[0], account))
-        connection.execute('INSERT OR IGNORE INTO character_settings(account) VALUES (?)', (account,))
-        connection.execute('UPDATE character_settings SET hearts=MIN(2147483647,hearts+?) WHERE account=?', (hearts, account))
+        if hearts is not None:
+            connection.execute('INSERT OR IGNORE INTO character_settings(account) VALUES (?)', (account,))
+            connection.execute('UPDATE character_settings SET hearts=MIN(2147483647,hearts+?) WHERE account=?', (hearts, account))
+        else:
+            # Dentro de la misma transaccion: si falla, el objeto no se pierde.
+            getattr(store, title_action)(account=account)
+    if title_action is not None:
+        return ([(SC_SEND_USEITEM, struct.pack('<IB', sn, 1)), (SC_ITEM_DELETE, struct.pack('<BBBI', 1, 1, 8, row[0]))],
+                dict(item_sn=sn, uid=row[0], action=title_action, result='usado'))
     return ([(SC_SEND_USEITEM, struct.pack('<IB', sn, 1)), (SC_ITEM_DELETE, struct.pack('<BBBI', 1, 1, 8, row[0])),
              (136, store.economic(account))], dict(item_sn=sn, uid=row[0], hearts=hearts, result='usado'))
 

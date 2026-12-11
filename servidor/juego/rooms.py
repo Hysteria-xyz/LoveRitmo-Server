@@ -109,6 +109,8 @@ class Seat:
     group: int = 0
     # (marca, nombre) de su Fam o None: el 34 la muestra como «[Fam]».
     fam: tuple = None
+    titles: tuple = (0, 0, 0)
+    keep_title: int = 0
 
 
 # Salas donde el cliente fuerza el grupo 0 (0x0040cd9d): ahi no hay espectadores.
@@ -141,6 +143,8 @@ class Room:
         self.on_results = None
         # Corrutina opcional on_change(room) cuando cambia lo que muestra la lista del lobby.
         self.on_change = None
+        # Callback opcional on_title_award(seat, title_id) -> bool al ganar titulo en modo 14.
+        self.on_title_award = None
         # Monedero opcional del servidor: beat_of(cuenta) y charge(cuenta, beat, corazones) -> paquete
         # 136 con los saldos nuevos, o None si no le alcanza. Sin el no se cobra nada.
         self.wallet = None
@@ -245,11 +249,34 @@ class Room:
     @staticmethod
     def player_packets(seat):
         packets = [(34, encode_room_player(seat.account, seat.name, seat.appearance, slot=seat.slot, level=seat.level,
-                                           experience=seat.experience, group=seat.group, fam=seat.fam))]
+                                           experience=seat.experience, group=seat.group, fam=seat.fam,
+                                           titles=seat.titles, keep_title=seat.keep_title))]
         if seat.group == 0:
             # El 41 siempre es del grupo 0 y el cliente no comprueba nulo (0x00537fee): nunca de un espectador.
             packets.append((41, bytes((1, seat.slot)) + seat.account.to_bytes(4, "little")))
         return packets
+
+    def _apply_title_award(self, packets):
+        """En Titulo arriba (14), guarda el titulo en BD y envia 34 antes del 187 sub 4."""
+        if self.session.mode != 14 or not packets:
+            return packets
+        out = []
+        title_id = self.session.mode_state.get("title", 0)
+        for identifier, payload in packets:
+            if identifier == 187 and len(payload) == 4 and payload[:3] == struct.pack("<HB", 14, 4):
+                winner = payload[3]
+                if winner != 0xFF and winner in self.seats and self.on_title_award is not None:
+                    target = self.seats[winner]
+                    # Sin hueco libre no se guarda, pero la sala sigue viendo al ganador real.
+                    if self.on_title_award(target, title_id):
+                        out.append((34, encode_room_player(
+                            target.account, target.name, target.appearance,
+                            slot=target.slot, level=target.level, experience=target.experience,
+                            group=target.group, fam=target.fam,
+                            titles=target.titles, keep_title=target.keep_title,
+                        )))
+            out.append((identifier, payload))
+        return out
 
     async def deliver(self, seats, packets):
         for seat in list(seats):
@@ -458,6 +485,7 @@ class Room:
         replies = self.session.handle(identifier, body, seat.slot)
         if replies is None:
             return False
+        replies = self._apply_title_award(replies)
         if identifier in SCORES:
             self.note_activity(seat.slot)
         if identifier == 42 and replies == [(43, b"\x02")]:
@@ -692,7 +720,8 @@ class Room:
         self.finished.clear()
         self.cancel_finish_timer()
         self.event("room_results", room_id=self.id, players=len(self.seats), song=self.session.song_id)
-        await self.deliver(self.members(), self.session.result_extras + [(81, result)])
+        extras = self._apply_title_award(self.session.result_extras)
+        await self.deliver(self.members(), extras + [(81, result)])
         if self.on_change is not None:
             await self.on_change(self)
         if self.on_results is not None:
@@ -737,6 +766,7 @@ class Room:
 
 class RoomRegistry:
     on_results = None
+    on_title_award = None
     wallet = None
 
     def __init__(self, event=None):
@@ -754,6 +784,7 @@ class RoomRegistry:
         room = Room(room_id, session, owner, self.event)
         room.on_results = self.on_results
         room.on_change = self.refresh
+        room.on_title_award = self.on_title_award
         room.wallet = self.wallet
         self.rooms[room_id] = room
         return room
