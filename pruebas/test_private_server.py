@@ -2393,6 +2393,26 @@ class RankingTests(unittest.TestCase):
         self.assertEqual(self.rankings.top(bytes((0x20,))), [(286, bytes((0x20, 0)))])   # sin foto de la semana pasada
         self.assertEqual(self.rankings.top(bytes((4,)))[0][1][:2], bytes((4, 1)))
 
+    def test_last_week_snapshot_and_previous_rank(self):
+        now = [1_700_000_000.0]
+        rankings = self.ranking.Rankings(self.store, clock=lambda: now[0])
+        self.assertEqual(rankings.request(285, bytes((0x20,))), [(286, bytes((0x20, 0)))])   # primera semana: sin foto
+        profile = self.store.profile(4)
+        profile.update(level=20, experience=2000)
+        self.store.update_profile(profile, 4)
+        self.assertEqual(rankings.request(285, bytes((0x20,))), [(286, bytes((0x20, 0)))])   # misma semana
+        now[0] += 7 * 86400
+        [(_, last)] = rankings.request(285, bytes((0x20,)))
+        self.assertEqual((last[:2], struct.unpack_from("<II", last, 2)), (bytes((0x20, 5)), (1, 4)))   # Dani ya era primero
+        profile.update(level=1, experience=100)
+        self.store.update_profile(profile, 4)
+        (_, first), _ = rankings.request(231, b"")
+        rank, account, _, _, _, _, before = struct.unpack_from("<II20sBBII", first, 3)
+        self.assertEqual((rank, account, before), (1, 2, 2))                                      # Roberto era segundo
+        self.assertEqual(struct.unpack_from("<II", first, 3 + 4 * 38), (5, 4))                     # Dani, quinto, era primero
+        self.assertEqual(struct.unpack_from("<I", first, 3 + 4 * 38 + 34)[0], 1)
+        self.assertEqual(self.ranking.Rankings(self.store, clock=lambda: now[0]).request(285, bytes((0x24,)))[0][1][:2], bytes((0x24, 1)))
+
 
 class ChangeEquipTests(unittest.TestCase):
     def test_change_equip_layout(self):

@@ -25,8 +25,9 @@ Marca cada punto con `[x]` cuando funcione. Si no funciona, escribe debajo qué 
   - Abre la ventana: deben salir los tres primeros de cada pestaña (nivel, popular, pareja y boda).
   - Cambia de página y de pestaña.
   - Busca a un jugador por nombre.
-  - Pestaña Fam: las Fam por puntos. Pestaña de guerra: solo las Fam que han jugado alguna guerra. «Semana pasada» sale vacía.
+  - Pestaña Fam: las Fam por puntos. Pestaña de guerra: solo las Fam que han jugado alguna guerra. «Semana pasada» sale vacía la primera semana; desde la segunda, muestra la clasificación del lunes.
   - En la fila de Fam salen dos números: comprobar cuál es los puntos y cuál el nivel.
+  - Desde la segunda semana, la flecha o el número de puesto anterior: comprobar que sale bien (el servidor manda el puesto de la foto del lunes, o 0 si no estaba).
 
 ### Mensajero
 - [ ] **Gritar** gratis. Lo ve todo el mundo conectado, también quien grita, y el segundo grito antes de 2 minutos no sale.

@@ -15,7 +15,7 @@ El juego no trae estos datos; hay que elegirlos antes de programarlos.
 ## 2. Falta programar
 
 - [ ] **Música:** canciones que faltan en el catálogo. Cuando el juego las pide (157), se quedan sin respuesta y la consola avisa con `musicdata_unavailable`.
-- **Fam:** el historial de puestos del ranking de Fam (470/0x18 contesta vacío) y la semana pasada del ranking.
+- **Fam:** 470/0x18 (lista para el ranking de Fam, 48 bytes por Fam) contesta vacío: no se sabe qué son sus seis números.
 - **Modos de juego** que el juego no ha mandado en ninguna prueba; se harán cuando se prueben esas partes:
   - batalla: 113, 115, 118;
   - bomba: 149–153;
@@ -31,6 +31,4 @@ No existen en este juego (no tienen ni envío ni receptor): ponerse de pie (51/5
 
 ## 3. Preparar la alfa
 
-- [ ] Instrucciones para los testers: instalar, crear cuenta y conectar.
 - [ ] Icono del ejecutable (falta la imagen).
-- [ ] Guardar en el repositorio los scripts de prueba con Sandboxie para varios clientes.

@@ -23,7 +23,7 @@ Ambos servidores corren en el mismo proceso por defecto (`--role both`). Tambié
 | `servidor/juego/` | Lobby, salas, mensajero, parejas, amigo secreto, personajes, inventario, tienda y bots |
 | `servidor/comun/` | Protocolo, cifrado, configuración y lectura de las tablas del juego |
 | `cliente/` | Lanzador, preparación y parches de la copia del juego, alerta de XIGNCODE y scripts `.ps1` |
-| `herramientas/` | Consola en vivo, informes, auditoría del paquete y firewall |
+| `herramientas/` | Consola en vivo, informes, auditoría del paquete, firewall y `otro_cliente_sandboxie.ps1` (más copias del juego con Sandboxie) |
 | `pruebas/` | Pruebas automáticas |
 | `data/` | Tablas del juego y bases de datos locales (cuentas, personajes, perfiles); las bases no se suben |
 | `evidence/` | Registros y diagnósticos locales; no se sube |
@@ -60,6 +60,8 @@ accounts.py dar <usuario> --oro 100000 --cash 5000
 1. Instala el juego original y abre `Launcher.bat` una vez (prepara tu música local).
 2. Abre `Conectar_a_Servidor.bat`, escribe la IP del servidor, tu usuario y tu contraseña.
 3. El juego se abre y entra solo: no tiene pantalla de login.
+
+La guía para los testers de la alfa está en [GUIA_TESTERS.md](GUIA_TESTERS.md).
 
 Cómo funciona (capturado con el juego real): la copia de laboratorio usa el login directo y solo envía el `ID` de `NetSetup.ini`, nunca una contraseña. Por eso el lanzador pide antes un **ticket** a la puerta de tickets (`POST /entrar`), lo escribe como `ID` y abre el juego. El ticket sirve una vez, solo desde tu IP y durante `ticket_ttl_s` segundos (300).
 
@@ -165,7 +167,7 @@ Hecho:
   - Historia (`fam_story.json`, de famstory_info): 2083 suma el valor (el cliente ya comprobó la condición) y responde 2084 con el progreso; 470/0x13 cobra la recompensa (puntos de Fam), pasa a la siguiente historia y manda 471/0x12 a los demás miembros.
   - Guerra: al terminar una Batalla Fam (modo 22) con cada equipo de una Fam distinta (la de la mayoría) se guarda en `fam_wars`. 470/6 devuelve el historial (29 bytes por guerra, las 30 últimas) y 470/7 el recuento.
   - Reglas propias: asistencia +10 puntos al día; +1 punto por canción de cada miembro; guerra 30/10/5 puntos (gana/empata/pierde).
-- Ranking (`servidor/juego/ranking.py`, `analisis/paquetes/ranking.md`): 231 → dos 232 (totales y semana), 233 → 234 páginas de 7, 235 → 236 búsqueda, 285 → 286. Reglas propias: nivel por nivel y experiencia, popular por amigos, pareja por nivel de amor, boda solo casadas; Fam por puntos y nivel, guerra de Fam por 3 × victorias + empates (solo Fam con guerras); esta semana = total; semana pasada vacía.
+- Ranking (`servidor/juego/ranking.py`, `analisis/paquetes/ranking.md`): 231 → dos 232 (totales y semana), 233 → 234 páginas de 7, 235 → 236 búsqueda, 285 → 286. Reglas propias: nivel por nivel y experiencia, popular por amigos, pareja por nivel de amor, boda solo casadas; Fam por puntos y nivel, guerra de Fam por 3 × victorias + empates (solo Fam con guerras); esta semana = total. Semana pasada: la primera consulta de cada semana (ISO, lunes) guarda en `ranking_snapshot` la foto de todos los tableros; el 285 da sus 10 primeros y el puesto anterior de cada registro sale de ella (0 si no estaba).
 - Amigo secreto, premio por correo (`analisis/paquetes/amigo_secreto_premio.md`): el aviso del juego dice que se mire el buzón. Nivel 5: accesorio SN 1452 + elección (chico) o 1462 + elección (chica), un mes; niveles 1–4: oro.
 - Correo y regalos (`servidor/juego/mail.py`, análisis en `analisis/paquetes/correo_y_regalos.md`):
   - El juego no pide el buzón: al entrar en el mensajero el servidor manda un 526 por correo, y cuando llega uno nuevo, otro en caliente (es el aviso de correo nuevo). Los correos caducan a los 30 días; buzón de 100 como máximo.
@@ -216,7 +218,7 @@ Hecho:
   - Ayudantes (reglas propias): quien visita un jardín puede pedir ayudar en una maceta que está creciendo (3 ayudas gratis al día; después cuesta 3 corazones). El dueño recibe la petición al momento y la acepta o la rechaza. Con el ayudante aceptado, la cosecha suma el extra de ayudante de la maceta y el ayudante gana la experiencia y el Beat de ayudante de la semilla.
   - «Completar ya» en el jardín propio: la flor termina de crecer al momento por 1 corazón por hora que falta (mínimo 1).
   - Toda petición tiene respuesta: lo no válido solo desbloquea el jardín, sin mensaje. Sin respuesta, el jardín y su tienda dejaban de responder toda la sesión.
-- 148 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
+- 149 pruebas automáticas (`pruebas/`: `py -3 -m unittest pruebas.test_private_server pruebas.test_distribution`), con varios clientes simulados a la vez.
 
 **Pendiente de confirmar con el juego instalado:**
 - Mensajero, parejas y juego en pareja entre dos jugadores reales: probado con un cliente real (entra al lobby con la lista, el diario de pareja y los bloqueados) y con clientes simulados, no con dos juegos a la vez. El significado del icono de cada amigo (se envía 0) y de la primera lista del 148 (se envía vacía) no se ha descifrado.

@@ -7,12 +7,17 @@ Tipos (primer byte): 0 nivel, 1 popular, 2 tercera lista de jugadores, 3 Fam, 4 
   - Pareja: por nivel de amor y experiencia de pareja; boda: solo las casadas.
   - Fam: por puntos de Fam y nivel (A = puntos, B = nivel; cual es cual en pantalla esta sin confirmar).
   - Guerra Fam: Fam con alguna guerra, por puntos de guerra (3 por victoria, 1 por empate).
-  - Esta semana repite el total; de la semana pasada no hay foto, asi que sale vacia.
+  - Esta semana repite el total.
+  - Semana pasada: la primera consulta de cada semana (lunes a domingo) guarda una foto de todos los
+    tableros. El 285 muestra los 10 primeros de esa foto, y el puesto anterior de cada registro sale de
+    ella (0 si no estaba). La primera semana no hay foto: sale vacia y todos con 0.
 
 Limites del cliente: 10 filas por tablero en 232 y 286, 7 en 234 y 236 (mas filas escriben fuera del array).
 """
 import math
 import struct
+import time
+from datetime import date
 
 CS_RANK_SUMMARY, SC_RANK_SUMMARY = 231, 232
 CS_RANK_PAGE, SC_RANK_PAGE = 233, 234
@@ -32,10 +37,49 @@ def name_field(name):
 
 
 class Rankings:
-    def __init__(self, characters, messenger=None):
+    def __init__(self, characters, messenger=None, clock=time.time):
         self.characters = characters
         self.messenger = messenger
         self.connection = characters.connection
+        self.clock = clock
+        self.previous = {}
+        self.snapshot_week = None
+        with self.connection:
+            self.connection.execute("""CREATE TABLE IF NOT EXISTS ranking_snapshot (
+                kind INTEGER NOT NULL, position INTEGER NOT NULL, key TEXT NOT NULL, record BLOB NOT NULL,
+                PRIMARY KEY (kind, position))""")
+            self.connection.execute("CREATE TABLE IF NOT EXISTS ranking_week (id INTEGER PRIMARY KEY CHECK (id = 1), week TEXT NOT NULL)")
+
+    # --- foto semanal ------------------------------------------------------------------------------
+    def week(self):
+        year, week, _ = date.fromtimestamp(self.clock()).isocalendar()
+        return f"{year}-{week:02d}"
+
+    @staticmethod
+    def key(shape, row):
+        if shape in ("fam", "war"):
+            return f"f{row[0]}"
+        return str(row[0]) if shape == "user" else f"{row[0]}-{row[1]}"
+
+    def refresh_week(self):
+        """Al empezar una semana nueva guarda la foto de todos los tableros (la "semana pasada")."""
+        week = self.week()
+        if week == self.snapshot_week:
+            return
+        stored = self.connection.execute("SELECT week FROM ranking_week WHERE id = 1").fetchone()
+        if stored is None or stored[0] != week:
+            boards = {kind: self.entries(kind, previous=False) for kind in range(7)} if stored is not None else {}
+            with self.connection:
+                self.connection.execute("INSERT OR REPLACE INTO ranking_week (id, week) VALUES (1, ?)", (week,))
+                if stored is not None:
+                    self.connection.execute("DELETE FROM ranking_snapshot")
+                    self.connection.executemany(
+                        "INSERT INTO ranking_snapshot (kind, position, key, record) VALUES (?, ?, ?, ?)",
+                        [(kind, i + 1, self.key(*entry[:2]), self.record(i + 1, entry) if i < TOP_ROWS else b"")
+                         for kind, entries in boards.items() for i, entry in enumerate(entries)])
+        self.previous = {(kind, key): position for kind, position, key in
+                         self.connection.execute("SELECT kind, position, key FROM ranking_snapshot")}
+        self.snapshot_week = week
 
     # --- datos -------------------------------------------------------------------------------------
     def name(self, account):
@@ -81,37 +125,45 @@ class Rankings:
         rows = [row + tuple(counts[row[0]]) for row in rows if row[0] in counts]
         return sorted(rows, key=lambda r: (-(3 * r[6] + r[7]), -r[6], r[0]))[:MAX_ENTRIES]
 
-    def entries(self, kind):
-        """Registros del tablero (sin el puesto) para el tipo base, o [] si no hay."""
+    def entries(self, kind, previous=True):
+        """Registros del tablero (forma, fila, puesto anterior) para el tipo base, o [] si no hay."""
         base = kind & 0x0F
         if kind & LAST_WEEK:
             return []
         if base in (FAM, FAM_WAR):
-            return [("fam" if base == FAM else "war", row) for row in self.fams(base == FAM_WAR)]
-        if base in (LEVEL, POPULAR, THIRD):
-            return [("user", row) for row in self.users(POPULAR if base == POPULAR else LEVEL)]
-        if base in (COUPLE, WEDDING):
-            return [("couple", row) for row in self.couples(base == WEDDING)]
-        return []
+            rows = [("fam" if base == FAM else "war", row) for row in self.fams(base == FAM_WAR)]
+        elif base in (LEVEL, POPULAR, THIRD):
+            rows = [("user", row) for row in self.users(POPULAR if base == POPULAR else LEVEL)]
+        elif base in (COUPLE, WEDDING):
+            rows = [("couple", row) for row in self.couples(base == WEDDING)]
+        else:
+            return []
+        lookup = self.previous if previous else {}
+        return [(shape, row, lookup.get((base, self.key(shape, row)), 0)) for shape, row in rows]
+
+    def last_week(self, kind):
+        """Los 10 primeros de la foto de la semana pasada, ya codificados."""
+        return [record for record, in self.connection.execute(
+            "SELECT record FROM ranking_snapshot WHERE kind = ? AND position <= ? ORDER BY position", (kind & 0x0F, TOP_ROWS))]
 
     def record(self, rank, entry):
-        shape, row = entry
+        shape, row, before = entry
         if shape in ("fam", "war"):
             fam_id, name, mark, master, points, level = row[:6]
             # Fam, 69 B: u32 puesto | u32 Fam | nombre[20] | u32 | lider[20] | u8 sexo | u32 | u32 A | u32 B | u32 puesto anterior.
             head = struct.pack("<II20sI20sBI", rank, fam_id, name_field(name), mark, name_field(self.name(master)), self.sex(master), 0)
             if shape == "fam":
-                return head + struct.pack("<III", points, level, 0)
+                return head + struct.pack("<III", points, level, before)
             wins, draws, losses = row[6:9]
             # Guerra, 81 B: lo mismo y 6 u32 (el ultimo, el puesto anterior).
-            return head + struct.pack("<6I", 3 * wins + draws, wins, draws, losses, points, 0)
+            return head + struct.pack("<6I", 3 * wins + draws, wins, draws, losses, points, before)
         if shape == "user":
             account, level, value = row
             # u32 puesto | u32 cuenta | nombre[20] | u8 sexo | u8 nivel | u32 valor | u32 puesto anterior (0 = igual)
-            return struct.pack("<II20sBBII", rank, account, name_field(self.name(account)), self.sex(account), min(level, 255), value, 0)
+            return struct.pack("<II20sBBII", rank, account, name_field(self.name(account)), self.sex(account), min(level, 255), value, before)
         a, b, level, exp = row
         # 66 B: u32 puesto | u32 | u32 | nombre1[20] | u8 | u32 | nombre2[20] | u8 | u32 valor | u32 puesto anterior
-        return struct.pack("<III20sBI20sBII", rank, a, b, name_field(self.name(a)), 0, 0, name_field(self.name(b)), 0, exp, 0)
+        return struct.pack("<III20sBI20sBII", rank, a, b, name_field(self.name(a)), 0, 0, name_field(self.name(b)), 0, exp, before)
 
     def rows(self, kind, start, count):
         entries = self.entries(kind)
@@ -150,7 +202,7 @@ class Rankings:
         Entre los tres primeros, pagina 0 con un registro (ventana); si no, la pagina donde esta."""
         kind, wanted = body[0], bytes(body[1:1 + NAME]).split(b"\0", 1)[0].upper()
         entries = self.entries(kind)
-        for index, (shape, row) in enumerate(entries):
+        for index, (shape, row, _) in enumerate(entries):
             if shape in ("fam", "war"):
                 found = bytes(row[1]).upper() == wanted
             else:
@@ -166,10 +218,11 @@ class Rankings:
 
     def top(self, body):
         """285 <tipo> -> 286 <tipo, n, registros> (como mucho 10, sin paginas)."""
-        records = self.rows(body[0], 0, TOP_ROWS)
+        records = self.last_week(body[0]) if body[0] & LAST_WEEK else self.rows(body[0], 0, TOP_ROWS)
         return [(SC_RANK_TOP, bytes((body[0], len(records))) + b"".join(records))]
 
     def request(self, identifier, body):
+        self.refresh_week()
         if identifier == CS_RANK_SUMMARY:
             return self.summary()
         if identifier == CS_RANK_PAGE and len(body) == 2:
