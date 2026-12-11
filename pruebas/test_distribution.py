@@ -327,12 +327,15 @@ class RealtimeOpcodeConsoleTests(unittest.TestCase):
             self.assertTrue(any(p == 187 and b[2] == 2 and len(b) == 17 for p, b in ace_bots))
             self.assertTrue(any(p == 187 and b[2] == 3 and len(b) == 12 for p, b in ace_bots))
 
-            # 5) Titulo arriba (14): acepta 186 sub 2 de 20 B, sub 4 (0e0004), voto a bots y tick_bots
+            # 5) Titulo arriba (14): acepta 186 sub 2 de 20 B (1 punto por barra de 3 WOW), sub 4 (0e0004), voto a bots y tick_bots
             title = room_runtime.RoomSession(catalog, mode=14, songs_path=songs_path, bot_count=2)
             title.start()
             pkt_14 = bytes.fromhex("0e0002e93100000000db001a000400c0c6428080")
             [(pid, t2)] = title.handle(186, pkt_14, slot=0)
-            self.assertEqual((pid, len(t2), struct.unpack_from("<H", t2, 20)[0]), (187, 22, 1))
+            self.assertEqual((pid, len(t2), t2[19], struct.unpack_from("<H", t2, 20)[0]), (187, 22, 0, 0))
+            title.handle(186, pkt_14, slot=0)
+            [(pid, t2_full)] = title.handle(186, pkt_14, slot=0)
+            self.assertEqual((pid, len(t2_full), t2_full[19], struct.unpack_from("<H", t2_full, 20)[0]), (187, 22, 1, 1))
             [(pid, t3)] = title.handle(186, struct.pack("<HBB", 14, 3, 1), slot=0)
             self.assertEqual((pid, t3), (187, struct.pack("<HBB", 14, 3, 1)))
             [(pid, t4)] = title.handle(186, bytes.fromhex("0e0004"), slot=0)

@@ -181,6 +181,16 @@ class FamStore:
     def accounts(self, fam_id):
         return [m["account"] for m in self.members(fam_id)]
 
+    def resolve_fam(self, query):
+        """En 470/1 y 2036/1 el cliente envía el apodo del personaje; se acepta también nombre de Fam si no hay personaje."""
+        target = self.account_by_name(query)
+        return self.fam_of(target) if target is not None else self.fam_by_name(query)
+
+    def gender_of(self, account):
+        from servidor.juego.avatar_inventory import avatar_body
+        appearance = self.characters.current_appearance(account)
+        return avatar_body(appearance)[0] if appearance and len(appearance) == 5 else 0
+
     def tag(self, account):
         """(marca, nombre) para el 34 de la sala, o None sin Fam."""
         fam = self.fam_of(account)
@@ -211,20 +221,20 @@ class FamStore:
 
     # --- formatos -------------------------------------------------------------------------------
     def encode_info(self, fam, account):
-        """405 con Fam (1182 bytes)."""
+        """405 con Fam (1162 bytes; el cliente registra max 1166 y lee 5 rangos 1..5)."""
         member = self.membership(account) or {"points": 0}
         body = struct.pack("<BI", 1, fam["mark"] or 1) + field(fam["name"]) + field(self.name_of(fam["master"]))
         body += field(fam["intro"], INTRO) + field(fam["url"], URL)
         body += struct.pack("<7I", 0, fam["level"], fam["points"], 0, 0, 0, 0)
         body += struct.pack("<BHBB", fam["option"], 0, 0, 0)
-        body += b"".join(field(name) for name in fam["rank_names"])
+        body += b"".join(field(name) for name in fam["rank_names"][1:])
         body += struct.pack("<III", fam["story_idx"], fam["story_progress"], member["points"]) + bytes(64) + struct.pack("<Q", 0)
-        assert len(body) == 1182
+        assert len(body) == 1162
         return body
 
     def member_record(self, member, online):
         account = member["account"]
-        return (struct.pack("<IBB", account, ONLINE if online(account) else OFFLINE, 0) + field(self.name_of(account))
+        return (struct.pack("<IBB", account, ONLINE if online(account) else OFFLINE, self.gender_of(account)) + field(self.name_of(account))
                 + struct.pack("<BBI", member["class"], min(255, self.characters.level(account)), member["points"]))
 
     def encode_members(self, fam_id, online):
@@ -253,7 +263,7 @@ class FamStore:
             attended = datetime.fromtimestamp(member["attended"]) if member["attended"] else None
             date = (attended.year, attended.month, attended.day, attended.hour, attended.minute) if attended else (0, 0, 0, 0, 0)
             body += (struct.pack("<I", account) + field(self.name_of(account))
-                     + struct.pack("<BBBIH4BB", 0, member["class"], min(255, self.characters.level(account)), member["points"],
+                     + struct.pack("<BBBIH4BB", self.gender_of(account), member["class"], min(255, self.characters.level(account)), member["points"],
                                    *date, int(online(account))))
         return body
 
@@ -381,7 +391,7 @@ class FamStore:
                 stored = b"".join(field(name) for name in names)
                 with self.connection:
                     self.connection.execute("UPDATE fams SET ranks = ? WHERE id = ?", (stored, fam["id"]))
-                to_fam(fam["id"], SC_RANK_NAMES, stored)
+                to_fam(fam["id"], SC_RANK_NAMES, stored[NAME:])
         elif identifier == CS_CHAT and body and len(body) == 1 + body[0] and body[0]:
             if fam is not None:
                 to_fam(fam["id"], SC_CHAT, field(self.name_of(account)) + bytes(body))
@@ -389,11 +399,11 @@ class FamStore:
             target = struct.unpack("<I", body)[0]
             other = self.membership(target)
             if fam is None or mine != MASTER or other is None or other["fam"] != fam["id"] or target == account:
-                reply(SC_MASTER, b"\x00")
+                reply(SC_MASTER, b"\x00" + bytes(NAME))
             else:
                 taken = self.take_item(account, ITEM_MASTER)
                 if taken is None:
-                    reply(SC_MASTER, b"\x00")
+                    reply(SC_MASTER, b"\x00" + bytes(NAME))
                 else:
                     with self.connection:
                         self.connection.execute("UPDATE fam_members SET class = ? WHERE account = ?", (MASTER, target))
@@ -406,7 +416,7 @@ class FamStore:
         elif identifier == CS_MARK and len(body) == 10:
             mark, a, b, c = struct.unpack("<I3H", body)
             if fam is None or mine != MASTER:
-                reply(SC_MARK, b"\x01")
+                reply(SC_MARK, b"\x01" + bytes(10))
             else:
                 taken = self.take_item(account, ITEM_MARK)
                 with self.connection:
@@ -420,15 +430,15 @@ class FamStore:
         elif identifier == CS_RENAME and len(body) == NAME:
             name = read_text(body)
             if fam is None or mine != MASTER:
-                reply(SC_RENAME, b"\x04")
+                reply(SC_RENAME, b"\x04" + bytes(NAME))
             elif not valid_name(name):
-                reply(SC_RENAME, b"\x03")
+                reply(SC_RENAME, b"\x03" + bytes(NAME))
             elif self.fam_by_name(name) is not None:
-                reply(SC_RENAME, b"\x02")
+                reply(SC_RENAME, b"\x02" + bytes(NAME))
             else:
                 taken = self.take_item(account, ITEM_RENAME)
                 if taken is None:
-                    reply(SC_RENAME, b"\x04")
+                    reply(SC_RENAME, b"\x04" + bytes(NAME))
                 else:
                     with self.connection:
                         self.connection.execute("UPDATE fams SET name = ?, upper_name = ? WHERE id = ?", (name, name.upper(), fam["id"]))
@@ -459,7 +469,7 @@ class FamStore:
         mine = member["class"] if member else 99
         pending = self.connection.execute("SELECT fam FROM fam_requests WHERE account = ?", (account,)).fetchone()
         if sub == SUB_INFO and len(body) == 1 + NAME:
-            wanted = self.fam_by_name(read_text(body, 1))
+            wanted = self.resolve_fam(read_text(body, 1))
             if wanted is None:
                 reply(bytes((SUB_INFO, 0)))
             else:
@@ -651,7 +661,7 @@ class FamStore:
     def board(self, account, body, member, fam):
         mode = body[0]
         if mode == 1 and len(body) == 1 + NAME:
-            wanted = self.fam_by_name(read_text(body, 1))
+            wanted = self.resolve_fam(read_text(body, 1))
             return self.board_pages(1, wanted["id"]) if wanted else [(None, SC_BOARD, b"\x04")]
         if mode == 2 and len(body) == 1 + URL and fam is not None and read_text(body, 1, URL):
             with self.connection:

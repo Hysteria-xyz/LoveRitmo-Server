@@ -140,6 +140,7 @@ class LabServer:
         self.wedding = wedding.WeddingExtras(self.couples, self.characters, self.mail, gender=self.gender_name)
         self.invites = invites.Invites()
         self.rooms.on_results = self.room_results
+        self.rooms.on_title_award = self.award_title
         self.rooms.wallet = self
         self.layout = layout
         self.bkg_hosts = tuple(bkg_hosts)
@@ -150,6 +151,14 @@ class LabServer:
             raise ValueError("room_stage must be 'info' or 'full'")
         self.room_stage = room_stage
         self.room_theme = room_theme
+
+    def award_title(self, seat, title_id):
+        """Concede el titulo ganado en Titulo arriba (14) si el jugador tiene hueco."""
+        if not self.characters.grant_title(title_id, seat.account):
+            return False
+        seat.titles, seat.keep_title = self.characters.titles(seat.account)
+        self.event("title_awarded", account_id=seat.account, title_id=title_id, titles=list(seat.titles))
+        return True
 
     def beat_of(self, account):
         return self.characters.profile(account)["beat"] if self.characters.get(account) is not None else 0
@@ -798,7 +807,8 @@ class LabServer:
         if self.room_stage == "full" and creation is not None:
             name = creation[:20].split(b"\0", 1)[0][:19]
             appearance = self.characters.current_appearance(account)
-            await send(SC_BROADCAST_JOIN_ROOM, encode_room_player(account, name, appearance, level=self.characters.level(account), experience=self.characters.profile(account)["experience"]))
+            titles, keep_title = self.characters.titles(account)
+            await send(SC_BROADCAST_JOIN_ROOM, encode_room_player(account, name, appearance, level=self.characters.level(account), experience=self.characters.profile(account)["experience"], fam=self.fams.tag(account), titles=titles, keep_title=keep_title))
             await send(SC_BROADCAST_ROOMMASTER, encode_room_master(0, 0, account))
 
     async def authenticate(self, identifier, body, ip, event):
@@ -913,8 +923,10 @@ class LabServer:
             if creation is None:
                 raise ValueError("Primero crea un personaje")
             name = creation[:20].split(b"\0", 1)[0][:19] or b"Jugador"
+            titles, keep_title = self.characters.titles(account)
             return Seat(account, 0, send, name, self.characters.current_appearance(account),
-                        self.characters.level(account), max(1, self.characters.profile(account)["experience"]), fam=self.fams.tag(account))
+                        self.characters.level(account), max(1, self.characters.profile(account)["experience"]),
+                        fam=self.fams.tag(account), titles=titles, keep_title=keep_title)
 
         async def leave_room():
             nonlocal room, seat, in_room
@@ -1162,9 +1174,11 @@ class LabServer:
                             bot_settings = {"count": 0}
                     room_session = RoomSession(self.music_catalog, request.mode, character_name=creation[:20] if creation else b"Jugador", level=self.characters.level(account), results=self.results, experience=max(1, self.characters.profile(account)["experience"]), room_name=request.name, password=request.password, theme_id=self.room_theme if self.room_theme is not None else 0, bot_count=bot_settings["count"] if self.room_stage == "full" else 0, bot_profiles=bot_settings.get("profiles"), account=account, songs_path=self.songs_path)
                     profile = self.characters.profile(account) if creation is not None else {"level": 1, "experience": 1}
+                    titles, keep_title = self.characters.titles(account) if creation is not None else ((0, 0, 0), 0)
                     seat = Seat(account, 0, send, (creation[:20] if creation else b"Jugador").split(b"\0", 1)[0][:19] or b"Jugador",
                                 self.characters.current_appearance(account) if creation is not None else [0] * 5,
-                                self.characters.level(account), max(1, profile["experience"]), fam=self.fams.tag(account))
+                                self.characters.level(account), max(1, profile["experience"]), fam=self.fams.tag(account),
+                                titles=titles, keep_title=keep_title)
                     room = self.rooms.create(room_session, seat)
                     self.event("create_room", room_id=room.id, name=request.name.decode("latin-1"), mode=request.mode, option=request.option, has_password=any(request.password), music_id=request.music_id)
                     await send(SC_CREATE_ROOM, encode_create_room_result(room.id))
@@ -1490,6 +1504,8 @@ class LabServer:
                     else:
                         packets, detail = shop.use_item(self.characters, body, account)
                         event("item_use", **detail)
+                        if seat is not None and detail.get("result") == "usado" and "action" in detail:
+                            seat.titles, seat.keep_title = self.characters.titles(account)
                         for packet in packets:
                             await send(*packet)
                 elif logged_in and lobby_reply(identifier, body) is not None:
