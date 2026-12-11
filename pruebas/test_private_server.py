@@ -2404,6 +2404,100 @@ class ChangeEquipTests(unittest.TestCase):
         self.assertEqual((body[37:40], body[57]), (b"Eva", 0))
 
 
+class FamTests(unittest.TestCase):
+    def setUp(self):
+        from servidor.juego import fam
+        from servidor.juego.characters import CharacterStore
+        self.fam = fam
+        self.store = CharacterStore(":memory:")
+        for account, name in ((1, b"Alicia"), (2, b"Roberto"), (3, b"Carla")):
+            self.store.create(name.ljust(20, b"\0") + struct.pack("<5I", 1, 2, 3, 4, 5), account)
+        self.now = 1_700_000_000.0
+        self.fams = fam.FamStore(self.store, clock=lambda: self.now)
+        self.online = lambda account: True
+
+    def send(self, account, identifier, body=b""):
+        return self.fams.request(account, identifier, bytes(body), self.online)
+
+    def create(self):
+        self.store.connection.execute("INSERT INTO character_shop_items VALUES (3000001, 1, 8, 1, 4, 0, 0, 0, 'beat', 1)")
+        return self.send(1, 408, b"Bailarines".ljust(20, b"\0") + b"Hola".ljust(100, b"\0") + struct.pack("<I", 7))
+
+    def test_create_info_and_members(self):
+        self.assertEqual(self.send(1, 404), [(None, 405, b"\x02")])
+        self.assertEqual(self.send(1, 408, b"Bailarines".ljust(20, b"\0") + bytes(104)), [(None, 409, b"\x04")])   # sin el objeto
+        self.assertEqual(self.create(), [(None, 128, struct.pack("<BBBI", 1, 1, 8, 3000001)), (None, 409, b"\x01")])
+        [(_, identifier, info)] = self.send(1, 404)
+        self.assertEqual((identifier, len(info), info[0], struct.unpack_from("<I", info, 1)[0], info[5:15]), (405, 1182, 1, 7, b"Bailarines"))
+        self.assertEqual(info[25:31], b"Alicia")
+        [(_, identifier, members)] = self.send(1, 406)
+        self.assertEqual((identifier, len(members), members[0], members[1 + 6:1 + 12], members[1 + 26]), (407, 40, 1, b"Alicia", 1))
+        self.assertEqual(self.fams.tag(1), (7, b"Bailarines"))
+        self.assertEqual(self.send(2, 408, b"bailarines".ljust(20, b"\0") + bytes(104)), [(None, 409, b"\x02")])  # nombre usado
+
+    def test_invite_join_class_chat_and_kick(self):
+        self.create()
+        self.assertEqual(self.send(1, 410, b"Roberto".ljust(20, b"\0")),
+                         [(2, 412, struct.pack("<I", 7) + b"Bailarines".ljust(20, b"\0") + b"Alicia".ljust(20, b"\0")),
+                          (None, 411, b"\x01" + b"Roberto".ljust(20, b"\0"))])
+        joined = self.send(2, 413, b"\x01" + struct.pack("<I", 7) + b"Alicia".ljust(20, b"\0"))
+        self.assertEqual([(target, identifier) for target, identifier, _ in joined], [(1, 415), (2, 415), (1, 411)])
+        self.assertEqual(len(joined[0][2]), 32)
+        self.assertEqual(self.send(2, 410, b"Carla".ljust(20, b"\0"))[0][1:], (411, b"\x04" + b"Carla".ljust(20, b"\0")))   # sin autoridad
+        self.assertEqual(self.send(1, 423, struct.pack("<IB", 2, 2)), [(1, 424, struct.pack("<IB", 2, 2)), (2, 424, struct.pack("<IB", 2, 2))])
+        self.assertEqual(self.send(2, 423, struct.pack("<IB", 1, 3)), [])                                                    # al lider no
+        self.assertEqual(self.send(2, 437, b"\x02hi"), [(1, 438, b"Roberto".ljust(20, b"\0") + b"\x02hi"), (2, 438, b"Roberto".ljust(20, b"\0") + b"\x02hi")])
+        self.assertEqual(self.send(1, 421), [(None, 422, b"\x02")])                                                       # quedan miembros
+        self.assertEqual(self.send(1, 418, struct.pack("<I", 1)), [(None, 419, struct.pack("<BII", 3, 1, 1))])            # el lider no sale
+        kicked = self.send(1, 418, struct.pack("<I", 2))
+        self.assertEqual(kicked, [(1, 419, struct.pack("<BII", 1, 1, 2)), (2, 419, struct.pack("<BII", 1, 1, 2))])
+        self.assertIsNone(self.fams.membership(2))
+        self.assertEqual(self.send(1, 421), [(None, 422, b"\x01")])
+        self.assertIsNone(self.fams.fam_of(1))
+
+    def test_new_fam_requests_attendance_inventory_and_board(self):
+        self.create()
+        name = b"Bailarines".ljust(20, b"\0")
+        [(_, _, info)] = self.send(3, 470, b"\x01" + name)
+        self.assertEqual((info[:2], len(info), info[6:16], struct.unpack_from("<II", info, 26)), (bytes((1, 1)), 1127 + 38, b"Bailarines", (7, 1)))
+        self.assertEqual(self.send(3, 470, b"\x01" + b"Nadie".ljust(20, b"\0")), [(None, 471, bytes((1, 0)))])
+        self.assertEqual(self.send(3, 470, b"\x0a" + name), [(None, 471, b"\x0a\x01" + name)])
+        self.assertEqual(self.send(3, 470, b"\x09"), [(None, 471, b"\x09\x01" + name)])
+        [(_, _, requests)] = self.send(1, 470, b"\x0c")
+        self.assertEqual((requests[:3], struct.unpack_from("<I", requests, 3)[0], requests[8:13]), (bytes((0x0C, 1, 1)), 3, b"Carla"))
+        text = b"Bienvenida a %FAMNAME%"
+        answer = self.send(1, 470, b"\x0d" + struct.pack("<IBB", 3, 1, len(text)) + text)
+        self.assertEqual([entry[:2] for entry in answer], [(1, 415), (3, 415), ("mail", 3), (None, 471)])
+        self.assertEqual(answer[2][2], b"Bienvenida a Bailarines")
+        self.assertEqual(self.fams.membership(3)["class"], 5)
+        # Asistencia una vez al dia: +10 puntos de Fam.
+        attend = self.send(3, 470, b"\x03")[0][2]
+        self.assertEqual((attend[:2], len(attend)), (bytes((3, 1)), 12))
+        self.assertEqual(self.send(3, 470, b"\x03"), [(None, 471, bytes((3, 0)))])
+        self.assertEqual(self.fams.fam_of(1)["points"], 10)
+        self.assertEqual(self.send(1, 470, b"\x04"), [(None, 471, bytes((4, 0)))])              # faltan puntos para el nivel 2
+        # Inventario: el skin y la pagina vacia que cierra la lista.
+        inventory = self.send(1, 470, b"\x0f")
+        self.assertEqual([payload[:3] for _, _, payload in inventory], [bytes((0x0F, 1, 1)), bytes((0x0F, 1, 0))])
+        self.assertEqual((len(inventory[0][2]), struct.unpack_from("<I", inventory[0][2], 7)[0]), (3 + 29, 1))
+        # Tablon: escribir devuelve la lista, borrar devuelve el id.
+        [(_, identifier, page)] = self.send(3, 2036, b"\x02" + b"Hola Fam".ljust(100, b"\0"))
+        self.assertEqual((identifier, page[:4], len(page), page[8:13]), (2037, bytes((2, 1, 1, 1)), 4 + 131, b"Carla"))
+        post = struct.unpack_from("<I", page, 4)[0]
+        self.assertEqual(self.send(2, 2036, b"\x03" + struct.pack("<I", post)), [(None, 2037, b"\x04")])      # no es de su Fam
+        self.assertEqual(self.send(1, 2036, b"\x03" + struct.pack("<I", post)), [(None, 2037, struct.pack("<BI", 3, post))])
+        self.assertEqual(self.fams.presence(1, 1), [(3, 486, struct.pack("<IBB", 1, 1, 1))])
+
+    def test_fam_tag_in_room_and_profile(self):
+        from servidor.comun import protocol
+        with mock.patch("servidor.juego.avatar_inventory.avatar_body", lambda appearance: (1, 1)):
+            player = protocol.encode_room_player(5, b"Eva", [1, 2, 3, 4, 5], fam=(7, b"Bailarines"))
+        self.assertEqual((struct.unpack_from("<I", player, 73)[0], player[77:87], player[16:19]), (7, b"Bailarines", b"Eva"))
+        info = self.fam.apply_charinfo(bytes(413), (7, b"Bailarines"))
+        self.assertEqual((struct.unpack_from("<I", info, 28)[0], info[32:42]), (7, b"Bailarines"))
+        self.assertEqual(self.fam.apply_charinfo(bytes(413), None), bytes(413))
+
+
 class WeddingExtrasTests(unittest.TestCase):
     def setUp(self):
         from servidor.juego import wedding

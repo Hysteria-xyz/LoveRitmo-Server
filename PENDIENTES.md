@@ -15,6 +15,7 @@ El juego no trae estos datos; hay que elegirlos antes de programarlos.
 ## 2. Falta programar
 
 - [ ] **Música:** canciones que faltan en el catálogo. Cuando el juego las pide (157), se quedan sin respuesta y la consola avisa con `musicdata_unavailable`.
+- **Fam:** ranking de Fam (tipos 3 y 6 del ranking), guerra de Fam (2040 y el historial 470/6, 7 y 0x18) e historia de Fam (2083 y 470/0x13).
 - **Modos de juego** que el juego no ha mandado en ninguna prueba; se harán cuando se prueben esas partes:
   - batalla: 113, 115, 118;
   - bomba: 149–153;

@@ -552,7 +552,7 @@ def encode_change_equip(player_id, name, appearance, whole_set=0xFFFFFFFF):
             + fixed_field(name, ROOM_NAME_SIZE) + b"\x00")
 
 
-def encode_room_player(player_id, name, appearance, slot=0, level=1, experience=0, group=0):
+def encode_room_player(player_id, name, appearance, slot=0, level=1, experience=0, group=0, fam=None):
     """SC_BROADCAST_JOIN_ROOM (34), receptor 0x005438b5: un jugador por paquete.
 
     Desplazamientos (cuerpo) verificados en el desensamblado: 0 uint32 identificador del
@@ -561,7 +561,8 @@ def encode_room_player(player_id, name, appearance, slot=0, level=1, experience=
     bytes; 56, 60, 64 uint32; 68 uint8; 69 y 73 uint32; 77 nombre de 20 bytes; 97..132 nueve
     uint32 de los que 105, 109, 113, 117, 121, 125 y 129 son, en ese orden, los siete uint32
     del avatar (1, cabeza, cara, torso, pantalon, zapatos, 0xffffffff);
-    133 uint32 de Fam (0 = sin Fam); 137 uint8; 138 nombre de Fam de 20 bytes; 158, 159 uint8;
+    73 marca de la Fam (con != 0 sale «[Fam]») y 77 su nombre (0x00543afc); 133 uint32, 137 uint8 y
+    138 nombre de 20 bytes van a otro gestor (0x00543c8f), no a la Fam; 158, 159 uint8;
     160 uint32; 164 uint8 con la cantidad de objetos equipados seguido de esa cantidad de
     uint32 (se envia 0) y una cola de uint32, uint32 y uint8.
     Nivel en 11 y experiencia en 12: secuencia de argumentos a 0x4074d5.
@@ -580,6 +581,10 @@ def encode_room_player(player_id, name, appearance, slot=0, level=1, experience=
     struct.pack_into("<I", body, 12, experience)
     for offset in (16, 36, 77):
         body[offset:offset + ROOM_NAME_SIZE] = fixed_field(name, ROOM_NAME_SIZE)
+    if fam is not None:
+        # Fam (0x00543afc): 73 = marca (con != 0 el jugador lleva «[Fam]») y 77 = nombre de la Fam.
+        struct.pack_into("<I", body, 73, fam[0])
+        body[77:77 + ROOM_NAME_SIZE] = fixed_field(fam[1], ROOM_NAME_SIZE)
     struct.pack_into("<I", body, 105, form)  # indice de cuerpo: 1 chico, 2 chica
     # 14 reordena cabeza/cara al llamar a 0x407a1e (0x5e5752..0x5e5767).
     # 34 llama con cara de 113 y cabeza de 109 (0x543e7a..0x543e9a).

@@ -106,6 +106,18 @@ Hacen falta dos clientes, por ejemplo con Sandboxie.
 ### Jardín
 - [ ] **Ayudantes:** ayudar en el jardín del otro (3 veces gratis al día, después 3 corazones), aceptar o rechazar la ayuda y recoger la recompensa.
 
+### Fam
+- [ ] **Crear Fam** con el objeto «Crear Fam» (SN 1) desde la tienda. Sale «Una Fam fue creada» y el lobby la muestra.
+- [ ] **Invitar** desde la Comunidad: al otro le sale la invitación. Si acepta, los dos lo ven en la lista de miembros.
+- [ ] **Pedir unirse** desde el Diario y que el líder lo acepte; al nuevo le llega el correo.
+- [ ] **Rangos, chat de Fam, presentación y URL:** los cambios llegan a los dos al momento.
+- [ ] **«[Fam]»** junto al nombre en la sala.
+- [ ] **Diario de Fam:** la pestaña de la Fam aparece, la asistencia funciona una vez al día y el tablón deja escribir y borrar.
+  - Si la pestaña de la Fam nueva no aparece: el nombre de la Fam va en la ficha (554) en un sitio sin confirmar. Avísame.
+- [ ] **Salir y expulsar**, y **disolver** cuando solo queda el líder.
+- [ ] **Cambiar líder, marca y nombre** con sus objetos de la tienda (SN 23, 707 y 709).
+- [ ] Al cambiar de canal, al otro le sale «Acaba de conectarse…» (puede salir en cada cambio de canal).
+
 ---
 
 ## 3. Con varios jugadores (4 a 8)

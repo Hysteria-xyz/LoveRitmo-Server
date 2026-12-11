@@ -141,12 +141,21 @@ Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENT
 - Medidor con puntos por partida jugada en la misma sala, y premio por correo: oro en los niveles 1 a 4 y, en el 5, el accesorio FootHold elegido (chico o chica), por un mes.
 - **Extras de boda** (solo casados): historia de amor e historia de boda con sus recompensas (EXP de boda y objetos por correo), nivel de boda que mejora el anillo (1 a 12) y «Recuerdo infinito» (un objeto deja de caducar). El árbol del amor contesta, pero no se puede jugar: no hay agua del amor.
 - **Horóscopo** del diario (298 → 299) por 1 corazón, **emoción especial** en la sala de espera (1504 → 1505) y la tienda de eventos contesta sin colgarse (211 → 212).
-- **Ranking** (231–236, 285/286): nivel, popular (por amigos), pareja y boda, con páginas y búsqueda por nombre. Fam vacío (no hay Fam).
+- **Ranking** (231–236, 285/286): nivel, popular (por amigos), pareja y boda, con páginas y búsqueda por nombre. El de Fam sigue vacío.
 
-## 9. Repositorio
+## 9. Fam
+
+- **Crear Fam** con el objeto «Crear Fam» (SN 1), con nombre, presentación y marca.
+- **Invitar** desde la Comunidad y **pedir unirse** desde el Diario (el líder o sublíder acepta o rechaza y el juego manda el correo).
+- **Salir, expulsar y disolver**, **rangos** de líder a miembro con sus nombres, **chat de Fam**, presentación, URL, marca, nombre y **nuevo líder** (estos dos con sus objetos de la tienda).
+- **Diario de Fam:** ficha de la Fam y de sus miembros, asistencia diaria (+10 puntos), subir de nivel con los puntos de la tabla del juego, inventario con el skin y **tablón** de mensajes.
+- **Puntos de Fam:** 1 por cada canción que juega un miembro. Aviso a los demás al conectarse.
+- **«[Fam]»** junto al nombre en la sala.
+
+## 10. Repositorio
 
 - **Carpetas ordenadas:** `servidor/`, `cliente/`, `herramientas/` y `pruebas/`.
 - **Manifiesto de versión y auditoría:** el paquete no incluye el juego, la música ni datos de jugadores.
 - **Comprobación en GitHub** sin conversión de finales de línea.
-- **143 pruebas automáticas** con varios clientes simulados a la vez. Ya no fallan con el PC cargado: esperan a que llegue cada respuesta en vez de un tiempo fijo.
+- **147 pruebas automáticas** con varios clientes simulados a la vez. Ya no fallan con el PC cargado: esperan a que llegue cada respuesta en vez de un tiempo fijo.
 - **Copias de seguridad** de las bases de personajes y cuentas al arrancar, cada hora y al cerrar el servidor, con las 48 últimas.

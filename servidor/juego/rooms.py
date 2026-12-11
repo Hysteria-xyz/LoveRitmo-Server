@@ -107,6 +107,8 @@ class Seat:
     experience: int
     # 0 = jugador, 1 = espectador. El cliente guarda la sala como 3 grupos x 8 puestos (clave grupo*8+puesto).
     group: int = 0
+    # (marca, nombre) de su Fam o None: el 34 la muestra como «[Fam]».
+    fam: tuple = None
 
 
 # Salas donde el cliente fuerza el grupo 0 (0x0040cd9d): ahi no hay espectadores.
@@ -243,7 +245,7 @@ class Room:
     @staticmethod
     def player_packets(seat):
         packets = [(34, encode_room_player(seat.account, seat.name, seat.appearance, slot=seat.slot, level=seat.level,
-                                           experience=seat.experience, group=seat.group))]
+                                           experience=seat.experience, group=seat.group, fam=seat.fam))]
         if seat.group == 0:
             # El 41 siempre es del grupo 0 y el cliente no comprueba nulo (0x00537fee): nunca de un espectador.
             packets.append((41, bytes((1, seat.slot)) + seat.account.to_bytes(4, "little")))

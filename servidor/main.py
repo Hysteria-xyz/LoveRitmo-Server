@@ -38,6 +38,7 @@ from servidor.juego import mail
 from servidor.juego import ranking
 from servidor.juego import shout
 from servidor.juego import wedding
+from servidor.juego import fam
 CS_HOROSCOPE, SC_HOROSCOPE, HOROSCOPE_HEARTS = 298, 299, 1
 CS_SN_EMOTION, SC_SN_EMOTION = 1504, 1505
 CS_EVENT_REWARD, SC_EVENT_REWARD = 211, 212
@@ -135,6 +136,7 @@ class LabServer:
         self.gardens.mail = self.mail
         self.rankings = ranking.Rankings(self.characters, self.messenger)
         self.shouts = shout.Shouts(self.characters, self.item_prices)
+        self.fams = fam.FamStore(self.characters)
         self.wedding = wedding.WeddingExtras(self.couples, self.characters, self.mail, gender=self.gender_name)
         self.invites = invites.Invites()
         self.rooms.on_results = self.room_results
@@ -175,7 +177,7 @@ class LabServer:
         if room.session.played_s < rooms.MIN_REWARD_S:
             self.event("room_rewards_skipped", room_id=room.id, played_s=round(room.session.played_s, 1))
             return
-        for hook in (self.song_rewards, self.manito_results, self.couple_results):
+        for hook in (self.song_rewards, self.manito_results, self.couple_results, self.fam_results):
             try:
                 await hook(room)
             except Exception as error:
@@ -459,6 +461,11 @@ class LabServer:
             return False
         return True
 
+    async def fam_results(self, room):
+        """Al terminar una partida: puntos de Fam por cada miembro que jugo (regla propia)."""
+        for seat in list(room.seats.values()):
+            self.fams.add_points(seat.account, fam.SONG_POINTS)
+
     async def manito_results(self, room):
         """Al terminar una partida: puntos para quien jugo en la misma sala que su amigo secreto."""
         present = {seat.account: seat for seat in room.seats.values()}
@@ -483,6 +490,29 @@ class LabServer:
         """A todos los conectados al game server (lobby y salas), tambien a quien lo origina."""
         for member in list(self.lobby.members):
             await self.push(member, identifier, payload)
+
+    async def fam_packet(self, account, identifier, body, send, event):
+        """Fam: guild antigua (404-497), Fam nueva (470/471) y tablon (2036/2037)."""
+        packets = self.fams.request(account, identifier, body, self.is_online)
+        event("fam", identifier=identifier, subcommand=body[0] if identifier in (fam.CS_GENERIC, fam.CS_BOARD) and body else None, replies=len(packets))
+        for target, *packet in packets:
+            if target == "mail":
+                # Respuesta a una solicitud (470/0xd): el cliente ya redacta el correo.
+                applicant, text = packet
+                notice = self.mail.deliver(applicant, mail.LETTER, mail.SYSTEM_NAME, self.messenger.name_of(applicant) or b"",
+                                           b"Fam", text[:mail.TEXT_MAX])
+                if notice:
+                    await self.push(applicant, *notice)
+            elif target is None or target == account:
+                await send(*packet)
+            else:
+                await self.push(target, *packet)
+
+    async def fam_presence(self, account, state):
+        """486 a los demas miembros de su Fam al entrar (1) o salir (2)."""
+        for target, *packet in self.fams.presence(account, state):
+            if self.is_online(target):
+                await self.push(target, *packet)
 
     async def social_packet(self, account, identifier, body, send, event):
         """Grito gratis (539 -> 540), altavoz (560 -> 561) y visitar a un amigo (562 -> 563)."""
@@ -875,7 +905,7 @@ class LabServer:
                 raise ValueError("Primero crea un personaje")
             name = creation[:20].split(b"\0", 1)[0][:19] or b"Jugador"
             return Seat(account, 0, send, name, self.characters.current_appearance(account),
-                        self.characters.level(account), max(1, self.characters.profile(account)["experience"]))
+                        self.characters.level(account), max(1, self.characters.profile(account)["experience"]), fam=self.fams.tag(account))
 
         async def leave_room():
             nonlocal room, seat, in_room
@@ -949,6 +979,7 @@ class LabServer:
                             # Login directo en el game server: igual que el paquete 5.
                             await self.replace_online(account, writer, event)
                             self.lobby.join(account, send)
+                            await self.fam_presence(account, fam.ONLINE)
                     logged_in = True
                     response = b"\x01" + struct.pack("<I", account) + b"\0" * 16 + struct.pack("<I", int(time.time())) + b"\0" * 16
                     await send(SC_LOGIN, response)
@@ -1036,6 +1067,7 @@ class LabServer:
                     # personaje que ofrece la pantalla de crear; si ya hay personaje, manda el suyo.
                     await send(6, bytes((1, self.account_gender(account), 0)))
                     self.lobby.join(account, send)
+                    await self.fam_presence(account, fam.ONLINE)
                 elif identifier == 8 and logged_in:
                     if self.characters.get(account) is None:
                         await send(9, b"\x00")
@@ -1077,6 +1109,8 @@ class LabServer:
                     await send(garden.SC_SEND_INVENTORY_FLOWERGARDEN, self.gardens.inventory(account))
                 elif logged_in and identifier in mail.HANDLED:
                     await self.mail_packet(account, identifier, body, send, event)
+                elif logged_in and identifier in fam.HANDLED:
+                    await self.fam_packet(account, identifier, body, send, event)
                 elif logged_in and identifier in (shout.CS_SHOUT, shout.CS_MEGAPHONE, CS_VISIT_FRIEND):
                     await self.social_packet(account, identifier, body, send, event)
                 elif logged_in and identifier in messenger.HANDLED and await self.messenger_packet(account, identifier, body, send, event):
@@ -1121,7 +1155,7 @@ class LabServer:
                     profile = self.characters.profile(account) if creation is not None else {"level": 1, "experience": 1}
                     seat = Seat(account, 0, send, (creation[:20] if creation else b"Jugador").split(b"\0", 1)[0][:19] or b"Jugador",
                                 self.characters.current_appearance(account) if creation is not None else [0] * 5,
-                                self.characters.level(account), max(1, profile["experience"]))
+                                self.characters.level(account), max(1, profile["experience"]), fam=self.fams.tag(account))
                     room = self.rooms.create(room_session, seat)
                     self.event("create_room", room_id=room.id, name=request.name.decode("latin-1"), mode=request.mode, option=request.option, has_password=any(request.password), music_id=request.music_id)
                     await send(SC_CREATE_ROOM, encode_create_room_result(room.id))
@@ -1360,7 +1394,8 @@ class LabServer:
                     self.event("msn_charinfo", name=requested_name.split(b"\0", 1)[0].decode("latin-1"))
                     target = self.characters.account_by_name(requested_name) or account
                     # Perfil del diario guardado con 555 (descripcion, cumpleaños, fondo, piel y pose).
-                    await send(SC_MSN_CHARINFO, messenger.apply_profile(character_info(self.characters, requested_name, target), self.messenger.profile(target)))
+                    info = messenger.apply_profile(character_info(self.characters, requested_name, target), self.messenger.profile(target))
+                    await send(SC_MSN_CHARINFO, fam.apply_charinfo(info, self.fams.tag(target)))
                 elif identifier == CS_GENERIC_GUILD and logged_in and len(body) == 21 and body[0] == GENERIC_GUILD_NEWFAM_INFO:
                     # NetComponent_RequestNewFamInfo: el cliente espera 471 para seguir cargando.
                     await send(SC_GENERIC_GUILD, encode_newfam_info_none(body))
@@ -1464,6 +1499,7 @@ class LabServer:
             if account is not None:
                 if logged_in and self.lobby.members.get(account) is not None and self.lobby.members[account].send is send:
                     try:
+                        await self.fam_presence(account, fam.OFFLINE)
                         await self.messenger_logout(account)
                     except Exception as error:
                         event("msn_logout_failed", detail=str(error))
