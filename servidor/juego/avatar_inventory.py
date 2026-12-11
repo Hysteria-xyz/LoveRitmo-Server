@@ -25,6 +25,10 @@ BODY_ITEMS = {"Form_00_Male": 2, "Form_00_Female": 3,
 @lru_cache(maxsize=1)
 def avatar_items():
     path = Path(__file__).resolve().parents[2] / "data" / "avatar-items.json"
+    if not path.is_file():
+        # Sin el juego (GitHub, pruebas) no hay catalogo de ropa: ninguna prenda se reconoce, el
+        # cuerpo sale como chico y lo que no es ropa (corazones, objetos generales) sigue funcionando.
+        return {}
     return json.loads(path.read_text(encoding="utf-8"))
 
 
@@ -121,11 +125,18 @@ def purchased_inventory(store,kind,account=1):
     selected=({extra[0]}|set(struct.unpack(f'<{len(extra[1])//4}I',extra[1]))) if extra else set()
     from datetime import datetime
     purchased=dict(store.connection.execute('SELECT uid,purchased FROM character_shop_items WHERE account=? AND item_type=?',(account,kind)))
+    rings={}
+    if kind==7 and store.connection.execute("SELECT 1 FROM sqlite_master WHERE name='ring_couples'").fetchone():
+        # Anillos de pareja (rings.py): primer u64 = clave del objeto (la del bloque de miembro de
+        # 242/246) y segundo = id de la pareja de anillo; asi el cliente los asocia y los activa.
+        rings={uid:ring for ring,a_uid,b_uid in store.connection.execute('SELECT id,a_uid,b_uid FROM ring_couples') for uid in (a_uid,b_uid)}
     records=[]
     for uid,sn,expires,duration,quantity in owned_items(store,kind,account):
         expiry=datetime.fromtimestamp(expires) if expires else None
         date=(expiry.year,expiry.month,expiry.day,expiry.hour,expiry.minute,expiry.second) if expiry else (0,)*6
-        if kind==7:
+        if kind==7 and uid in rings:
+            records.append(ACCESSORY_ITEM.pack(uid,sn,uid,int(uid in selected),duration,rings[uid],*date))
+        elif kind==7:
             records.append(ACCESSORY_ITEM.pack(uid,sn,expires,int(uid in selected),duration,purchased[uid],*date))
         elif kind==9:
             records.append(SET_ITEM.pack(uid,sn,expires,int(uid in selected),duration,*date))

@@ -44,6 +44,9 @@ DEFAULTS = {
     "canje_port": 16103,
     "ticket_ttl_s": 300,
     "ticket_length": 10,
+    # Copias de seguridad de las bases (servidor/comun/backups.py): cada cuantos segundos y cuantas se guardan.
+    "backup_interval_s": 3600,
+    "backup_keep": 48,
 }
 
 AUTH_MODES = ("local", "enenos")
@@ -101,7 +104,8 @@ def validate(raw):
                              ("handshake_timeout_s", 3, 120), ("idle_timeout_s", 30, 3600),
                              ("max_packets_per_second", 20, 10000), ("login_failures_per_ip", 1, 1000),
                              ("login_failures_per_account", 1, 1000), ("login_failure_window_s", 10, 86400),
-                             ("lockout_s", 10, 604800), ("session_ttl_s", 10, 3600)):
+                             ("lockout_s", 10, 604800), ("session_ttl_s", 10, 3600),
+                             ("backup_interval_s", 300, 86400), ("backup_keep", 1, 1000)):
         _integer(config[field], field, low, high)
     for field in ("allow_registration", "capture_login_layout"):
         if type(config[field]) is not bool:

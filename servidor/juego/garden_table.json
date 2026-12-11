@@ -1,0 +1,3405 @@
+{
+ "_origen": "GardenItemTable.slk y GardenLevel.slk del cliente (PARAM). Tiempos en minutos.",
+ "levels": [
+  0,
+  500,
+  1500,
+  3000,
+  5000,
+  7500,
+  10500,
+  14000,
+  18000,
+  22500,
+  28500,
+  36000,
+  45000,
+  55500,
+  67500,
+  83200,
+  102600,
+  125700,
+  152500,
+  183000,
+  220600,
+  265300,
+  317100,
+  376000,
+  442000,
+  519600,
+  608800,
+  709600,
+  822000,
+  946000,
+  1082200,
+  1230600,
+  1391200,
+  1564000,
+  1749000,
+  1934500,
+  2120600,
+  2307400,
+  2495000,
+  2683500,
+  2873000,
+  3063600,
+  3255400,
+  3448500,
+  3643000,
+  3839000,
+  4036500,
+  4235500,
+  4436000,
+  4638000,
+  4841500,
+  5046500,
+  5253000,
+  5461000,
+  5670500,
+  5881500,
+  6094500,
+  6309500,
+  6526500,
+  6745500,
+  6966500,
+  7189500,
+  7414500,
+  7641500,
+  7870500
+ ],
+ "items": {
+  "1": {
+   "type": 0,
+   "name": "Skin jardín básico",
+   "sell": false,
+   "condition": "Basic",
+   "currency": "GMoney",
+   "prices": [
+    100,
+    100,
+    100,
+    100
+   ],
+   "level": 1,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "2": {
+   "type": 0,
+   "name": "Jardines de Violeta",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    5000,
+    15000,
+    45000,
+    180000
+   ],
+   "level": 1,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "3": {
+   "type": 0,
+   "name": "Skin Monte Primavera",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    5000,
+    15000,
+    45000,
+    180000
+   ],
+   "level": 1,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "4": {
+   "type": 0,
+   "name": "Skin Cita Perfecta",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    600,
+    1200,
+    2400,
+    7200
+   ],
+   "level": 1,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "5": {
+   "type": 0,
+   "name": "Skin Jardín Floral",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    600,
+    1200,
+    2400,
+    7200
+   ],
+   "level": 1,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "6": {
+   "type": 1,
+   "name": "Maceta rosa básica",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    1300,
+    1300,
+    1300,
+    1300
+   ],
+   "level": 1,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "7": {
+   "type": 1,
+   "name": "Maceta de relieves",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    7800,
+    7800,
+    7800,
+    7800
+   ],
+   "level": 1,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "8": {
+   "type": 1,
+   "name": "Maceta con puntos",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    16300,
+    16300,
+    16300,
+    16300
+   ],
+   "level": 3,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "9": {
+   "type": 1,
+   "name": "Maceta con dibujos",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    24800,
+    24800,
+    24800,
+    24800
+   ],
+   "level": 5,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "10": {
+   "type": 1,
+   "name": "Maceta cerámica azul",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    26800,
+    26800,
+    26800,
+    26800
+   ],
+   "level": 7,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "11": {
+   "type": 1,
+   "name": "Maceta de corazones",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    30800,
+    30800,
+    30800,
+    30800
+   ],
+   "level": 9,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "12": {
+   "type": 1,
+   "name": "Maceta con listón",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    33300,
+    33300,
+    33300,
+    33300
+   ],
+   "level": 11,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "13": {
+   "type": 1,
+   "name": "Maceta hongo violeta",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    36300,
+    36300,
+    36300,
+    36300
+   ],
+   "level": 13,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "14": {
+   "type": 1,
+   "name": "Maceta flor dorada",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    46800,
+    46800,
+    46800,
+    46800
+   ],
+   "level": 15,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "15": {
+   "type": 1,
+   "name": "Maceta listón deflor",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    62800,
+    62800,
+    62800,
+    62800
+   ],
+   "level": 17,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "16": {
+   "type": 1,
+   "name": "Maceta flor blanca",
+   "sell": false,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    65300,
+    65300,
+    65300,
+    65300
+   ],
+   "level": 21,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "17": {
+   "type": 1,
+   "name": "Maceta sonrisa verde",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    93800,
+    93800,
+    93800,
+    93800
+   ],
+   "level": 25,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "18": {
+   "type": 1,
+   "name": "Maceta amorosa",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    97300,
+    97300,
+    97300,
+    97300
+   ],
+   "level": 29,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "19": {
+   "type": 1,
+   "name": "Maceta regadera",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    128500,
+    128500,
+    128500,
+    128500
+   ],
+   "level": 34,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "20": {
+   "type": 1,
+   "name": "Maceta oso bebé",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    600,
+    600,
+    600,
+    600
+   ],
+   "level": 1,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 3,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 2,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "21": {
+   "type": 1,
+   "name": "Maceta Café Expresso",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    600,
+    600,
+    600,
+    600
+   ],
+   "level": 1,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 3,
+   "random": 1,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "22": {
+   "type": 1,
+   "name": "Maceta osito espía",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    900,
+    900,
+    900,
+    900
+   ],
+   "level": 2,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 5,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 3,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "23": {
+   "type": 1,
+   "name": "Maceta Konfusión",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    1000,
+    1000,
+    1000,
+    1000
+   ],
+   "level": 4,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 8,
+   "random": 2,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "24": {
+   "type": 1,
+   "name": "Maceta conejo",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    1600,
+    1600,
+    1600,
+    1600
+   ],
+   "level": 6,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 9,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 5,
+   "random": 1,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "25": {
+   "type": 1,
+   "name": "Maceta gatito",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    1000,
+    1000,
+    1000,
+    1000
+   ],
+   "level": 8,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 7,
+   "random": 2,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "26": {
+   "type": 1,
+   "name": "Maceta con funda",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    1400,
+    1400,
+    1400,
+    1400
+   ],
+   "level": 10,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 6,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 9,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "27": {
+   "type": 1,
+   "name": "Maceta funda tejida",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    1400,
+    1400,
+    1400,
+    1400
+   ],
+   "level": 12,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 5,
+   "random": 1,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "28": {
+   "type": 1,
+   "name": "Maceta de pulpo",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    1600,
+    1600,
+    1600,
+    1600
+   ],
+   "level": 14,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 8,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 6,
+   "random": 2,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "29": {
+   "type": 1,
+   "name": "Maceta gato dormido",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    1400,
+    1400,
+    1400,
+    1400
+   ],
+   "level": 16,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 9,
+   "random": 2,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "30": {
+   "type": 1,
+   "name": "Maceta mono",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    1500,
+    1500,
+    1500,
+    1500
+   ],
+   "level": 18,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 8,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 8,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "31": {
+   "type": 1,
+   "name": "Maceta rana ojona",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    1400,
+    1400,
+    1400,
+    1400
+   ],
+   "level": 22,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 7,
+   "random": 2,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "32": {
+   "type": 1,
+   "name": "Maceta cerdita",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    1500,
+    1500,
+    1500,
+    1500
+   ],
+   "level": 26,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 9,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 7,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "33": {
+   "type": 1,
+   "name": "Maceta vaquita",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    1500,
+    1500,
+    1500,
+    1500
+   ],
+   "level": 30,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 10,
+   "random": 2,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "34": {
+   "type": 1,
+   "name": "Maceta sentado",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    2300,
+    2300,
+    2300,
+    2300
+   ],
+   "level": 35,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 10,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 10,
+   "random": 2,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "35": {
+   "type": 2,
+   "name": "Semilla de Forsythia",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    5000,
+    5000,
+    5000,
+    5000
+   ],
+   "level": 1,
+   "growth": 5,
+   "spoil": 60,
+   "reward": [
+    2,
+    3,
+    4,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    1,
+    2,
+    2
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "36": {
+   "type": 2,
+   "name": "Semilla Mornin Glory",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    31000,
+    31000,
+    31000,
+    31000
+   ],
+   "level": 1,
+   "growth": 30,
+   "spoil": 120,
+   "reward": [
+    9,
+    14,
+    18,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    5,
+    7,
+    9
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "37": {
+   "type": 2,
+   "name": "Semillas Consolida",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    123000,
+    123000,
+    123000,
+    123000
+   ],
+   "level": 3,
+   "growth": 120,
+   "spoil": 480,
+   "reward": [
+    35,
+    53,
+    70,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    18,
+    26,
+    35
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "38": {
+   "type": 2,
+   "name": "Hojas de Rodgersia",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    65000,
+    65000,
+    65000,
+    65000
+   ],
+   "level": 5,
+   "growth": 60,
+   "spoil": 240,
+   "reward": [
+    19,
+    29,
+    38,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    10,
+    14,
+    19
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "39": {
+   "type": 2,
+   "name": "Semillas de larkspur",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    247000,
+    247000,
+    247000,
+    247000
+   ],
+   "level": 7,
+   "growth": 240,
+   "spoil": 960,
+   "reward": [
+    58,
+    87,
+    116,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    29,
+    44,
+    58
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "40": {
+   "type": 2,
+   "name": "Semillas de Celosia",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    99000,
+    99000,
+    99000,
+    99000
+   ],
+   "level": 9,
+   "growth": 90,
+   "spoil": 360,
+   "reward": [
+    29,
+    44,
+    58,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    15,
+    22,
+    29
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "41": {
+   "type": 2,
+   "name": "Semillas de Lupinus",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    371000,
+    371000,
+    371000,
+    371000
+   ],
+   "level": 11,
+   "growth": 360,
+   "spoil": 1440,
+   "reward": [
+    86,
+    129,
+    172,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    43,
+    65,
+    86
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "42": {
+   "type": 2,
+   "name": "Semillas de Adonis",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    193000,
+    193000,
+    193000,
+    193000
+   ],
+   "level": 13,
+   "growth": 180,
+   "spoil": 720,
+   "reward": [
+    46,
+    69,
+    92,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    23,
+    35,
+    46
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "43": {
+   "type": 2,
+   "name": "Semillas Caléndula",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    375000,
+    375000,
+    375000,
+    375000
+   ],
+   "level": 15,
+   "growth": 360,
+   "spoil": 1440,
+   "reward": [
+    88,
+    132,
+    176,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    44,
+    66,
+    88
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "44": {
+   "type": 2,
+   "name": "Semillas de Ume",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    107000,
+    107000,
+    107000,
+    107000
+   ],
+   "level": 17,
+   "growth": 90,
+   "spoil": 360,
+   "reward": [
+    31,
+    47,
+    62,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    16,
+    23,
+    31
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "45": {
+   "type": 2,
+   "name": "Semillas Sarubia",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    261000,
+    261000,
+    261000,
+    261000
+   ],
+   "level": 21,
+   "growth": 240,
+   "spoil": 960,
+   "reward": [
+    62,
+    93,
+    124,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    31,
+    47,
+    62
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "46": {
+   "type": 2,
+   "name": "Semillas Jacobaea",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    145000,
+    145000,
+    145000,
+    145000
+   ],
+   "level": 25,
+   "growth": 120,
+   "spoil": 480,
+   "reward": [
+    42,
+    63,
+    84,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    21,
+    32,
+    42
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "47": {
+   "type": 2,
+   "name": "Semillas Guzmania",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    389000,
+    389000,
+    389000,
+    389000
+   ],
+   "level": 29,
+   "growth": 360,
+   "spoil": 1440,
+   "reward": [
+    92,
+    138,
+    184,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    46,
+    69,
+    92
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "48": {
+   "type": 2,
+   "name": "Semillas Armeniaca",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    514000,
+    514000,
+    514000,
+    514000
+   ],
+   "level": 34,
+   "growth": 480,
+   "spoil": 1920,
+   "reward": [
+    102,
+    153,
+    204,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    51,
+    77,
+    102
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "49": {
+   "type": 2,
+   "name": "Semillas Gerbera",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    1500,
+    1500,
+    1500,
+    1500
+   ],
+   "level": 1,
+   "growth": 180,
+   "spoil": 720,
+   "reward": [
+    59,
+    89,
+    118,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    30,
+    45,
+    59
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "50": {
+   "type": 2,
+   "name": "Semillas Crisantemo",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    2000,
+    2000,
+    2000,
+    2000
+   ],
+   "level": 1,
+   "growth": 1020,
+   "spoil": 4080,
+   "reward": [
+    210,
+    315,
+    420,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    105,
+    158,
+    210
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "51": {
+   "type": 2,
+   "name": "Semillas Nemophila",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    1500,
+    1500,
+    1500,
+    1500
+   ],
+   "level": 2,
+   "growth": 240,
+   "spoil": 960,
+   "reward": [
+    74,
+    111,
+    148,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    37,
+    56,
+    74
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "52": {
+   "type": 2,
+   "name": "Semillas de Dahlia",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    2800,
+    2800,
+    2800,
+    2800
+   ],
+   "level": 4,
+   "growth": 1440,
+   "spoil": 5760,
+   "reward": [
+    296,
+    444,
+    592,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    148,
+    222,
+    296
+   ],
+   "helper_bonus": 0,
+   "random": 1,
+   "random_kind": 15,
+   "random_sn": 36
+  },
+  "53": {
+   "type": 2,
+   "name": "Semillas de Onagra",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    1500,
+    1500,
+    1500,
+    1500
+   ],
+   "level": 6,
+   "growth": 360,
+   "spoil": 1440,
+   "reward": [
+    106,
+    159,
+    212,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    53,
+    80,
+    106
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "54": {
+   "type": 2,
+   "name": "Semillas de Camelia",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    2800,
+    2800,
+    2800,
+    2800
+   ],
+   "level": 8,
+   "growth": 1020,
+   "spoil": 4080,
+   "reward": [
+    223,
+    335,
+    446,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    112,
+    168,
+    223
+   ],
+   "helper_bonus": 0,
+   "random": 1,
+   "random_kind": 8,
+   "random_sn": 257
+  },
+  "55": {
+   "type": 2,
+   "name": "Semillas Manzanilla",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    2800,
+    2800,
+    2800,
+    2800
+   ],
+   "level": 10,
+   "growth": 480,
+   "spoil": 1920,
+   "reward": [
+    141,
+    212,
+    282,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    71,
+    106,
+    141
+   ],
+   "helper_bonus": 0,
+   "random": 1,
+   "random_kind": 8,
+   "random_sn": 7
+  },
+  "56": {
+   "type": 2,
+   "name": "Semillas de Lila",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    2300,
+    2300,
+    2300,
+    2300
+   ],
+   "level": 12,
+   "growth": 1440,
+   "spoil": 5760,
+   "reward": [
+    294,
+    441,
+    588,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    147,
+    221,
+    294
+   ],
+   "helper_bonus": 0,
+   "random": 1,
+   "random_kind": 8,
+   "random_sn": 9
+  },
+  "57": {
+   "type": 2,
+   "name": "Semillas de Lebaron",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    2000,
+    2000,
+    2000,
+    2000
+   ],
+   "level": 14,
+   "growth": 480,
+   "spoil": 1920,
+   "reward": [
+    133,
+    200,
+    266,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    67,
+    100,
+    133
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "58": {
+   "type": 2,
+   "name": "Semillas Lisianthus",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    3600,
+    3600,
+    3600,
+    3600
+   ],
+   "level": 16,
+   "growth": 1440,
+   "spoil": 5760,
+   "reward": [
+    312,
+    468,
+    624,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    156,
+    234,
+    312
+   ],
+   "helper_bonus": 0,
+   "random": 1,
+   "random_kind": 15,
+   "random_sn": 38
+  },
+  "59": {
+   "type": 2,
+   "name": "Semillas de Altea",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    2000,
+    2000,
+    2000,
+    2000
+   ],
+   "level": 18,
+   "growth": 1020,
+   "spoil": 4080,
+   "reward": [
+    218,
+    327,
+    436,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    109,
+    164,
+    218
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "60": {
+   "type": 2,
+   "name": "Semillas de Peonia",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    2800,
+    2800,
+    2800,
+    2800
+   ],
+   "level": 22,
+   "growth": 720,
+   "spoil": 2880,
+   "reward": [
+    197,
+    296,
+    394,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    99,
+    148,
+    197
+   ],
+   "helper_bonus": 0,
+   "random": 1,
+   "random_kind": 8,
+   "random_sn": 259
+  },
+  "61": {
+   "type": 2,
+   "name": "Semillas de Magnolia",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    2300,
+    2300,
+    2300,
+    2300
+   ],
+   "level": 26,
+   "growth": 1440,
+   "spoil": 5760,
+   "reward": [
+    301,
+    452,
+    602,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    151,
+    226,
+    301
+   ],
+   "helper_bonus": 0,
+   "random": 1,
+   "random_kind": 8,
+   "random_sn": 34
+  },
+  "62": {
+   "type": 2,
+   "name": "Semillas Nomeolvides",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    2300,
+    2300,
+    2300,
+    2300
+   ],
+   "level": 30,
+   "growth": 720,
+   "spoil": 2880,
+   "reward": [
+    195,
+    293,
+    390,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    98,
+    147,
+    195
+   ],
+   "helper_bonus": 0,
+   "random": 1,
+   "random_kind": 8,
+   "random_sn": 417
+  },
+  "63": {
+   "type": 2,
+   "name": "Semillas de Mimosa",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    3600,
+    3600,
+    3600,
+    3600
+   ],
+   "level": 35,
+   "growth": 1440,
+   "spoil": 5760,
+   "reward": [
+    322,
+    483,
+    644,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    161,
+    242,
+    322
+   ],
+   "helper_bonus": 0,
+   "random": 1,
+   "random_kind": 15,
+   "random_sn": 38
+  },
+  "64": {
+   "type": 0,
+   "name": "Skin Senda Primavera",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    600,
+    1200,
+    2400,
+    7200
+   ],
+   "level": 5,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "65": {
+   "type": 0,
+   "name": "Skin Botón de Cerezo",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    600,
+    1200,
+    2400,
+    7200
+   ],
+   "level": 10,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "66": {
+   "type": 1,
+   "name": "Maceta con cerca",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    64800,
+    64800,
+    64800,
+    64800
+   ],
+   "level": 19,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "67": {
+   "type": 1,
+   "name": "Maceta Pulpo Tímido",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    1700,
+    1700,
+    1700,
+    1700
+   ],
+   "level": 20,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 10,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 5,
+   "random": 2,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "68": {
+   "type": 2,
+   "name": "Semillas Damasquino",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    259000,
+    259000,
+    259000,
+    259000
+   ],
+   "level": 19,
+   "growth": 240,
+   "spoil": 960,
+   "reward": [
+    62,
+    93,
+    124,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    31,
+    47,
+    62
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "69": {
+   "type": 2,
+   "name": "Semillas Dienteleón",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    2800,
+    2800,
+    2800,
+    2800
+   ],
+   "level": 20,
+   "growth": 1440,
+   "spoil": 5760,
+   "reward": [
+    304,
+    456,
+    608,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    152,
+    228,
+    304
+   ],
+   "helper_bonus": 0,
+   "random": 1,
+   "random_kind": 8,
+   "random_sn": 352
+  },
+  "70": {
+   "type": 0,
+   "name": "Skin trebol de amor",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    600,
+    1200,
+    2400,
+    7200
+   ],
+   "level": 5,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "71": {
+   "type": 0,
+   "name": "Skin carta de amor",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    600,
+    1200,
+    2400,
+    7200
+   ],
+   "level": 10,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "72": {
+   "type": 0,
+   "name": "Illois skin",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    600,
+    1200,
+    2400,
+    7200
+   ],
+   "level": 15,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "73": {
+   "type": 0,
+   "name": "Skin Flor reposando",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    600,
+    1200,
+    2400,
+    7200
+   ],
+   "level": 15,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "74": {
+   "type": 1,
+   "name": "Maceta de mariquita",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    289000,
+    289000,
+    289000,
+    289000
+   ],
+   "level": 23,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "75": {
+   "type": 1,
+   "name": "Maceta de pingüino",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    1700,
+    1700,
+    1700,
+    1700
+   ],
+   "level": 24,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 7,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 7,
+   "random": 3,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "76": {
+   "type": 2,
+   "name": "Semilla de Iris",
+   "sell": true,
+   "condition": "",
+   "currency": "GMoney",
+   "prices": [
+    203000,
+    203000,
+    203000,
+    203000
+   ],
+   "level": 23,
+   "growth": 180,
+   "spoil": 720,
+   "reward": [
+    49,
+    74,
+    98,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    25,
+    37,
+    49
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "77": {
+   "type": 2,
+   "name": "Semilla de Mirto",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    2800,
+    2800,
+    2800,
+    2800
+   ],
+   "level": 24,
+   "growth": 720,
+   "spoil": 2880,
+   "reward": [
+    198,
+    297,
+    396,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    99,
+    149,
+    198
+   ],
+   "helper_bonus": 0,
+   "random": 1,
+   "random_kind": 15,
+   "random_sn": 36
+  },
+  "78": {
+   "type": 0,
+   "name": "Skin laguna",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    600,
+    1200,
+    2400,
+    7200
+   ],
+   "level": 20,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "79": {
+   "type": 0,
+   "name": "Skin balcón floral",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    600,
+    1200,
+    2400,
+    7200
+   ],
+   "level": 20,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "80": {
+   "type": 1,
+   "name": "Maceta molesta",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    1800,
+    1800,
+    1800,
+    1800
+   ],
+   "level": 3,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 7,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 7,
+   "random": 2,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "81": {
+   "type": 1,
+   "name": "Maceta kawaii",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    2200,
+    2200,
+    2200,
+    2200
+   ],
+   "level": 11,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 9,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 9,
+   "random": 3,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "82": {
+   "type": 2,
+   "name": "Semillas de lila",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    3900,
+    3900,
+    3900,
+    3900
+   ],
+   "level": 3,
+   "growth": 1680,
+   "spoil": 6720,
+   "reward": [
+    320,
+    480,
+    0,
+    384,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    160,
+    240,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 1,
+   "random_kind": 15,
+   "random_sn": 36
+  },
+  "83": {
+   "type": 2,
+   "name": "Semillas de cerezo",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    4700,
+    4700,
+    4700,
+    4700
+   ],
+   "level": 11,
+   "growth": 1680,
+   "spoil": 6720,
+   "reward": [
+    357,
+    536,
+    0,
+    428,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    179,
+    268,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 1,
+   "random_kind": 15,
+   "random_sn": 38
+  },
+  "84": {
+   "type": 1,
+   "name": "Maseta galesa",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    1800,
+    1800,
+    1800,
+    1800
+   ],
+   "level": 28,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 8,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 8,
+   "random": 2,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "85": {
+   "type": 2,
+   "name": "Semilla de margarita",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    3900,
+    3900,
+    3900,
+    3900
+   ],
+   "level": 9,
+   "growth": 1680,
+   "spoil": 6720,
+   "reward": [
+    323,
+    485,
+    0,
+    388,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    162,
+    243,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 1,
+   "random_kind": 8,
+   "random_sn": 352
+  },
+  "86": {
+   "type": 0,
+   "name": "Skin Jardín morado",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    600,
+    1200,
+    2400,
+    7200
+   ],
+   "level": 0,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "87": {
+   "type": 1,
+   "name": "Maceta panda menta",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    2800,
+    2800,
+    2800,
+    2800
+   ],
+   "level": 0,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "88": {
+   "type": 2,
+   "name": "Semillas de azafrán",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    5200,
+    5200,
+    5200,
+    5200
+   ],
+   "level": 0,
+   "growth": 1920,
+   "spoil": 7680,
+   "reward": [
+    409,
+    614,
+    0,
+    491,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    205,
+    307,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 1,
+   "random_kind": 15,
+   "random_sn": 38
+  },
+  "89": {
+   "type": 0,
+   "name": "Skin Amor Ideal",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    600,
+    1200,
+    2400,
+    7200
+   ],
+   "level": 25,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "90": {
+   "type": 1,
+   "name": "Hola Osito",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    2800,
+    2800,
+    2800,
+    2800
+   ],
+   "level": 21,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 12,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 15,
+   "random": 3,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "91": {
+   "type": 2,
+   "name": "Semillas Statis",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    6300,
+    6300,
+    6300,
+    6300
+   ],
+   "level": 21,
+   "growth": 2100,
+   "spoil": 8400,
+   "reward": [
+    492,
+    738,
+    0,
+    590,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    246,
+    369,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 1,
+   "random_kind": 15,
+   "random_sn": 38
+  },
+  "92": {
+   "type": 1,
+   "name": "Maceta Bebé",
+   "sell": false,
+   "condition": "",
+   "currency": "",
+   "prices": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "level": 0,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "93": {
+   "type": 2,
+   "name": "Semillas del lirio",
+   "sell": false,
+   "condition": "",
+   "currency": "",
+   "prices": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "level": 0,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "96": {
+   "type": 1,
+   "name": "Oso bebé",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    3600,
+    3600,
+    3600,
+    3600
+   ],
+   "level": 7,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 15,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 18,
+   "random": 3,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "97": {
+   "type": 2,
+   "name": "Semillas de Stoke",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    7100,
+    7100,
+    7100,
+    7100
+   ],
+   "level": 17,
+   "growth": 2400,
+   "spoil": 9600,
+   "reward": [
+    558,
+    837,
+    0,
+    670,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    279,
+    419,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 1,
+   "random_kind": 15,
+   "random_sn": 38
+  },
+  "98": {
+   "type": 0,
+   "name": "Jardín en la Playa",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    600,
+    1200,
+    2400,
+    7200
+   ],
+   "level": 13,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "99": {
+   "type": 1,
+   "name": "Maceta Welly",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    3900,
+    3900,
+    3900,
+    3900
+   ],
+   "level": 9,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 18,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 18,
+   "random": 3,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "100": {
+   "type": 2,
+   "name": "Semillas de Anémona",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    7900,
+    7900,
+    7900,
+    7900
+   ],
+   "level": 19,
+   "growth": 2400,
+   "spoil": 9600,
+   "reward": [
+    572,
+    858,
+    0,
+    0,
+    129
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    286,
+    429,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 1,
+   "random_kind": 15,
+   "random_sn": 38
+  },
+  "101": {
+   "type": 0,
+   "name": "Luz de estrellas",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    600,
+    1200,
+    2400,
+    7200
+   ],
+   "level": 13,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 0,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "102": {
+   "type": 1,
+   "name": "Maceta Gatito Bebé",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    4400,
+    4400,
+    4400,
+    4400
+   ],
+   "level": 5,
+   "growth": 0,
+   "spoil": 0,
+   "reward": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bonus": 18,
+   "helper_reward": [
+    0,
+    0,
+    0
+   ],
+   "helper_bonus": 22,
+   "random": 3,
+   "random_kind": 0,
+   "random_sn": 0
+  },
+  "103": {
+   "type": 2,
+   "name": "Semilla de Acacia",
+   "sell": true,
+   "condition": "",
+   "currency": "Cash",
+   "prices": [
+    7900,
+    7900,
+    7900,
+    7900
+   ],
+   "level": 7,
+   "growth": 2880,
+   "spoil": 11520,
+   "reward": [
+    651,
+    977,
+    0,
+    781,
+    0
+   ],
+   "bonus": 0,
+   "helper_reward": [
+    326,
+    489,
+    0
+   ],
+   "helper_bonus": 0,
+   "random": 1,
+   "random_kind": 15,
+   "random_sn": 0
+  }
+ }
+}

@@ -2,6 +2,7 @@ import struct
 from dataclasses import dataclass
 
 
+CS_LOGIN = 0x0001
 SC_LOGIN = 0x0002
 # Primer byte de SC_LOGIN cuando falla. El receptor (NetComponent_LoginDirect 0x005db259) acepta
 # solo 1; cualquier otro valor llega a la ventana 0x005c9461, que muestra el mensaje [valor - 2]
@@ -73,6 +74,96 @@ STAMP_SELECTOR_ATTEND = 2
 STAMP_ATTEND_UNAVAILABLE = 5
 CS_REQ_LOGINEVENT = 0x030A
 SC_ANS_LOGINEVENT = 0x030B
+# Tienda y economia (Shop & Economy)
+SC_SEND_ECONOMIC = 0x0088
+CS_REQ_ECONOMIC = 0x00B6
+CS_USER_EVENT_SHOP_BUY = 0x00D3
+SC_USER_EVENT_SHOP_BUY = 0x00D4
+CS_WORD_EVENT_SHOP_INFO = 0x00DD
+SC_WORD_EVENT_SHOP_INFO = 0x00DE
+CS_WORD_EVENT_SHOP_APP = 0x00DF
+SC_WORD_EVENT_SHOP_APP = 0x00E0
+SC_ANS_CASHEVENT = 0x030F
+CS_REQ_PRODUCE_PROCESS = 0x080F
+SC_ANS_PRODUCE_PROCESS = 0x0810
+CS_REQ_SALESYSTEM = 0x085F
+SC_ANS_SALESYSTEM = 0x0860
+SHOP_ECONOMY_PACKETS = (
+    SC_SEND_ECONOMIC, CS_REQ_ECONOMIC,
+    CS_USER_EVENT_SHOP_BUY, SC_USER_EVENT_SHOP_BUY,
+    CS_WORD_EVENT_SHOP_INFO, SC_WORD_EVENT_SHOP_INFO,
+    CS_WORD_EVENT_SHOP_APP, SC_WORD_EVENT_SHOP_APP,
+    SC_ANS_CASHEVENT,
+    CS_REQ_PRODUCE_PROCESS, SC_ANS_PRODUCE_PROCESS,
+    CS_REQ_SALESYSTEM, SC_ANS_SALESYSTEM,
+)
+# Opcodes adicionales de sistema/eventos incorporados para prueba de compatibilidad
+NULL_PACKET = 0x0258
+SA_NOTIFY = 0x02BF
+CS_REQ_CHAMPIONSHIP = 0x0807
+SC_ANS_CHAMPIONSHIP = 0x0808
+CS_REQ_TREASUREHUNT = 0x080B
+SC_ANS_TREASUREHUNT = 0x080C
+CS_REQ_GAMEMODE_INFO = 0x080D
+SC_ANS_GAMEMODE_INFO = 0x080E
+CS_REQ_CAPTURE_BATTLE = 0x0825
+SC_ANS_CAPTURE_BATTLE = 0x0826
+CS_REQ_COUPLESHOPPING = 0x0827
+SC_ANS_COUPLESHOPPING = 0x0828
+CS_REQ_CURRENT_CAPTURE_INFO = 0x0829
+SC_ANS_CURRENT_CAPTURE_INFO = 0x082A
+CS_REQ_CHALLENGE = 0x082F
+SC_ANS_CHALLENGE = 0x0830
+CS_REQ_FIGURE_SKATING = 0x0831
+SC_ANS_FIGURE_SKATING = 0x0832
+CS_REQ_LIMITEDITEM = 0x0833
+SC_ANS_LIMITEDITEM = 0x0834
+CS_REQ_STASH = 0x0835
+SC_ANS_STASH = 0x0836
+CS_REQ_TRADE = 0x0837
+SC_ANS_TRADE = 0x0838
+CS_REQ_GAMEAI = 0x0839
+SC_ANS_GAMEAI = 0x083A
+CS_REQ_PUZZLE_BOOK = 0x0845
+SC_ANS_PUZZLE_BOOK = 0x0846
+CS_REQ_AMAZING_DUO = 0x0847
+SC_ANS_AMAZING_DUO = 0x0848
+CS_REQ_ITEM_COLOR_DYE = 0x084B
+SC_ANS_ITEM_COLOR_DYE = 0x084C
+CS_REQ_YEARCOLLECTION = 0x0853
+SC_ANS_YEARCOLLECTION = 0x0854
+CS_REQ_RESERVEDITEM = 0x0859
+SC_ANS_RESERVEDITEM = 0x085A
+CS_REQ_SERVERTIME = 0x0861
+SC_ANS_SERVERTIME = 0x0862
+CS_REQ_ACTIONITEM = 0x0879
+SC_ANS_ACTIONITEM = 0x087A
+EXTENDED_PACKETS = (
+    NULL_PACKET, SA_NOTIFY,
+    CS_REQ_CHAMPIONSHIP, SC_ANS_CHAMPIONSHIP,
+    CS_REQ_TREASUREHUNT, SC_ANS_TREASUREHUNT,
+    CS_REQ_GAMEMODE_INFO, SC_ANS_GAMEMODE_INFO,
+    CS_REQ_CAPTURE_BATTLE, SC_ANS_CAPTURE_BATTLE,
+    CS_REQ_COUPLESHOPPING, SC_ANS_COUPLESHOPPING,
+    CS_REQ_CURRENT_CAPTURE_INFO, SC_ANS_CURRENT_CAPTURE_INFO,
+    CS_REQ_CHALLENGE, SC_ANS_CHALLENGE,
+    CS_REQ_FIGURE_SKATING, SC_ANS_FIGURE_SKATING,
+    CS_REQ_LIMITEDITEM, SC_ANS_LIMITEDITEM,
+    CS_REQ_STASH, SC_ANS_STASH,
+    CS_REQ_TRADE, SC_ANS_TRADE,
+    CS_REQ_GAMEAI, SC_ANS_GAMEAI,
+    CS_REQ_PUZZLE_BOOK, SC_ANS_PUZZLE_BOOK,
+    CS_REQ_AMAZING_DUO, SC_ANS_AMAZING_DUO,
+    CS_REQ_ITEM_COLOR_DYE, SC_ANS_ITEM_COLOR_DYE,
+    CS_REQ_YEARCOLLECTION, SC_ANS_YEARCOLLECTION,
+    CS_REQ_RESERVEDITEM, SC_ANS_RESERVEDITEM,
+    CS_REQ_SERVERTIME, SC_ANS_SERVERTIME,
+    CS_REQ_ACTIONITEM, SC_ANS_ACTIONITEM,
+)
+CS_REQ_QUICKMATCH = 0x07F8
+SC_ANS_QUICKMATCH = 0x07F9
+CS_REQ_INSTANCE = 0x0803
+SC_ANS_INSTANCE = 0x0804
 CREATE_ROOM_PASSWORD_SIZE = 8
 
 MUSICDATA_NAME_SIZE = 16
@@ -538,7 +629,21 @@ def encode_room_master(slot, flag, master_id, value=0):
     return struct.pack("<BBII", slot, flag, master_id, value)
 
 
-def encode_room_player(player_id, name, appearance, slot=0, level=1, experience=0):
+SC_SEND_CHANGEEQUIP = 83
+
+
+def encode_change_equip(player_id, name, appearance, whole_set=0xFFFFFFFF):
+    """83 a los demas de la sala tras guardar ropa (receptor 0x00544b77): u32 cuenta | 7 u32 (forma, cabeza,
+    cara, torso, pantalon, zapatos, conjunto; como el 34 en 105..129) | u32 0 | u8 0 | nombre[20] |
+    u8 cantidad de accesorios (0). Busca la cuenta sin comprobar nulo: solo a quien la tiene en su sala."""
+    from servidor.juego.avatar_inventory import avatar_body
+    _gender, form = avatar_body(appearance)
+    head, face, top, bottom, shoes = appearance
+    return (struct.pack("<I7IIB", player_id, form, head, face, top, bottom, shoes, whole_set, 0, 0)
+            + fixed_field(name, ROOM_NAME_SIZE) + b"\x00")
+
+
+def encode_room_player(player_id, name, appearance, slot=0, level=1, experience=0, group=0, fam=None):
     """SC_BROADCAST_JOIN_ROOM (34), receptor 0x005438b5: un jugador por paquete.
 
     Desplazamientos (cuerpo) verificados en el desensamblado: 0 uint32 identificador del
@@ -547,7 +652,8 @@ def encode_room_player(player_id, name, appearance, slot=0, level=1, experience=
     bytes; 56, 60, 64 uint32; 68 uint8; 69 y 73 uint32; 77 nombre de 20 bytes; 97..132 nueve
     uint32 de los que 105, 109, 113, 117, 121, 125 y 129 son, en ese orden, los siete uint32
     del avatar (1, cabeza, cara, torso, pantalon, zapatos, 0xffffffff);
-    133 uint32 de Fam (0 = sin Fam); 137 uint8; 138 nombre de Fam de 20 bytes; 158, 159 uint8;
+    73 marca de la Fam (con != 0 sale «[Fam]») y 77 su nombre (0x00543afc); 133 uint32, 137 uint8 y
+    138 nombre de 20 bytes van a otro gestor (0x00543c8f), no a la Fam; 158, 159 uint8;
     160 uint32; 164 uint8 con la cantidad de objetos equipados seguido de esa cantidad de
     uint32 (se envia 0) y una cola de uint32, uint32 y uint8.
     Nivel en 11 y experiencia en 12: secuencia de argumentos a 0x4074d5.
@@ -560,11 +666,16 @@ def encode_room_player(player_id, name, appearance, slot=0, level=1, experience=
     gender, form = avatar_body(appearance)
     struct.pack_into("<I", body, 0, player_id)
     body[4] = slot
+    body[5] = group  # 0 jugadores, 1 espectadores (info+9, 0x0054394a)
     body[10] = gender  # primer argumento de 0x407a1e
     body[11] = level
     struct.pack_into("<I", body, 12, experience)
     for offset in (16, 36, 77):
         body[offset:offset + ROOM_NAME_SIZE] = fixed_field(name, ROOM_NAME_SIZE)
+    if fam is not None:
+        # Fam (0x00543afc): 73 = marca (con != 0 el jugador lleva «[Fam]») y 77 = nombre de la Fam.
+        struct.pack_into("<I", body, 73, fam[0])
+        body[77:77 + ROOM_NAME_SIZE] = fixed_field(fam[1], ROOM_NAME_SIZE)
     struct.pack_into("<I", body, 105, form)  # indice de cuerpo: 1 chico, 2 chica
     # 14 reordena cabeza/cara al llamar a 0x407a1e (0x5e5752..0x5e5767).
     # 34 llama con cara de 113 y cabeza de 109 (0x543e7a..0x543e9a).

@@ -9,7 +9,7 @@ El repositorio solo contiene código. No incluye el juego, la música, las imág
 - **Login server y game server** en el mismo programa o por separado, abiertos a Internet con cuentas propias (contraseñas con scrypt) o con **Cuenta Eñeños**.
 - **Entrada al juego con ticket de un solo uso**: el lanzador pide el ticket y abre el juego, que entra solo. La alerta de XIGNCODE se acepta automáticamente.
 - **Lobby compartido**: chat con antispam, ocupación de canales y ficha de otros jugadores.
-- **Salas multijugador**: hasta 6 jugadores, dueño de la sala, chat, elección de canción y resultados conjuntos.
+- **Salas multijugador**: hasta 8 jugadores, dueño de la sala, chat, elección de canción y resultados conjuntos.
 - **Personaje e inventario**: ropa, conjuntos guardados, tienda y monedas (oro, cash, puntos y corazones).
 - **Mensajero**:
   - amigos con grupos, solicitudes y aviso de conexión;
@@ -47,6 +47,7 @@ Extrae el proyecto en una carpeta escribible, fuera del juego y de Archivos de p
 | Conectarme a un servidor con usuario y contraseña | `Conectar_a_Servidor.bat` |
 | Conectarme con mi Cuenta Eñeños | `Conectar_con_Cuenta_Enenos.bat` |
 | Jugar solo en mi PC (bots, autoplay) | `Launcher.bat` → Lanzar juego |
+| Probar con varios jugadores en un PC | `herramientas\otro_cliente_sandboxie.ps1` (con Sandboxie-Plus; ver [GUIA_TESTERS.md](GUIA_TESTERS.md)) |
 
 Para abrir el servidor a Internet tienes que abrir los puertos 16101, 16102 y 16103 en el firewall y en el router. Los pasos están en [SERVIDOR.md](SERVIDOR.md#montar-el-servidor-pc-anfitrión). El juego original nunca se modifica: se trabaja sobre una copia en `client\`.
 
@@ -75,8 +76,8 @@ Para abrir el servidor a Internet tienes que abrir los puertos 16101, 16102 y 16
 
 ## Límites conocidos
 
-- **Funciones sin implementar**: correo del mensajero, bodas, anillos del sistema antiguo de parejas, objetos de pareja, eventos y algunos modos especiales. Además, la lista de salas y entrar en una sala todavía no tienen sus paquetes identificados.
-- **Sin probar entre dos personas**: el mensajero y las parejas se han probado con el juego real y con clientes simulados, no con dos personas jugando a la vez.
+- **Funciones sin implementar**: caja aleatoria, combinación «Lala Jackpot», agua del árbol del amor, eventos de sellos y palabras, y los modos que el juego no ha enviado nunca (batalla, bomba, cita, partida rápida e instancias). Lista completa en [PENDIENTES.md](PENDIENTES.md).
+- **Sin probar en el juego**: mucho de lo programado solo ha pasado las pruebas automáticas; lo que falta probar está en [PROBAR.md](PROBAR.md). Para la alfa, ver [GUIA_TESTERS.md](GUIA_TESTERS.md).
 - **Música**: solo se recupera el audio cuya cabecera puede reconstruirse con los recursos de tu instalación y que FFmpeg valida. Algunas canciones y el tutorial pueden no funcionar.
 - **Bots, autoplay y HUD**: los bots simulan puntuaciones sin todas las reglas y el autoplay no cubre todos los modos. El HUD panorámico es experimental (4:3 por defecto): algún elemento puede quedar descolocado, sobre todo en 21:9.
 - **Errores de preparación**: se guardan en `evidence/setup-error.log`. Los diagnósticos exportados pueden contener nombres y rutas locales; revísalos antes de compartirlos.
