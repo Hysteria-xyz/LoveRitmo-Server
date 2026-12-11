@@ -94,7 +94,7 @@ Hacen falta dos clientes, por ejemplo con Sandboxie.
 - [ ] **Emoción especial** (objeto de la sala de espera): se gasta el objeto y los dos ven el efecto.
 - [ ] **Caja de la suerte** (2004/2005): esperar en la sala de espera (sale cada 4 a 10 minutos y se va al minuto).
   - Los dos la ven; la grande dice «Ya llegué~~!!!» en el chat.
-  - El primero que la pulsa se la queda: los dos ven la animación y al ganador le sale «Recibiste Beats~~!» o «Recibiste corazones~~!» y le suben.
+  - El primero que la pulsa se la queda: los dos ven la animación y al ganador le sale «Recibiste Beats~~!», «Recibiste corazones~~!» o «Recibiste EXP~~!» y le suben (la experiencia, también el nivel si toca).
   - Si nadie la pulsa, se va; si se empieza la partida, también. Al volver a la sala no reaparece.
 
 ### Parejas
@@ -194,4 +194,4 @@ Estos valores no salen del juego; los decidimos nosotros:
 | Puntos de Fam | +10 por asistencia al día y +1 por canción de cada miembro |
 | Guerra de Fam | 30 puntos de Fam si gana, 10 si empata y 5 si pierde |
 | Ranking de guerra | 3 por victoria y 1 por empate |
-| Caja de la suerte | cada 4 a 10 min en la sala de espera, dura 60 s; 300 Beat o 3 corazones; la grande (10 %), 10 corazones |
+| Caja de la suerte | cada 4 a 10 min en la sala de espera, dura 60 s; 300 Beat, 3 corazones o 100 de EXP; la grande (10 %), 10 corazones |

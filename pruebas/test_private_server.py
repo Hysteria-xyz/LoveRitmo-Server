@@ -1484,6 +1484,18 @@ class RoomTests(LobbyTests):
         self.assertEqual(packets[1:], [(2005, b"\x04\x01"), (2005, b"\x02\x00\x01")])
         self.assertEqual(self.server.characters.profile(bob_account)["beat"], beat + 300)
         self.assertEqual(await drain(alice), [(2005, b"\x02\x00\x01")])
+        # Caja de experiencia: el 254 sub 5 se la suma en la sala de espera.
+        room.lucky.rng = mock.Mock(random=lambda: 0.5, choice=lambda kinds: lucky_box.KIND_EXP)
+        await room.deliver(room.members(), [room.lucky.appear()])
+        self.assertEqual(await bob.receive(), (2005, bytes((1, 0, 2, 101))))
+        experience = self.server.characters.profile(bob_account)["experience"]
+        await bob.send(2004, b"\x03")
+        await bob.send(2004, b"\x04\x02")
+        packets = await drain(bob)
+        self.assertIn((254, struct.pack("<HII", 5, bob_account, 100)), packets)
+        self.assertEqual(self.server.characters.profile(bob_account)["experience"], experience + 100)
+        self.assertEqual(room.session.humans[1]["experience"], experience + 100)
+        await drain(alice)
         # Una caja sin abrir se va al empezar la partida.
         await room.deliver(room.members(), [room.lucky.appear()])
         await drain(bob)

@@ -703,11 +703,18 @@ class Room:
             opened = self.lucky.open(seat.account, body[1])
             if opened is None:
                 return False
-            (beat, hearts), mine, gone = opened
+            (beat, hearts, experience), mine, gone = opened
             packets = [mine]
             if self.wallet is not None:
-                packets.insert(0, self.wallet.give(seat.account, beat, hearts))
-            self.event("lucky_box_opened", room_id=self.id, account_id=seat.account, beat=beat, hearts=hearts)
+                if experience:
+                    packets.insert(0, self.wallet.give_experience(seat.account, experience))
+                    human = self.session.humans.get(seat.slot) if seat.group == 0 else None
+                    if human is not None:
+                        # La siguiente partida parte de la experiencia nueva, como tras una cancion.
+                        human["level"], human["experience"] = self.wallet.level_of(seat.account)
+                if beat or hearts:
+                    packets.insert(0, self.wallet.give(seat.account, beat, hearts))
+            self.event("lucky_box_opened", room_id=self.id, account_id=seat.account, beat=beat, hearts=hearts, experience=experience)
             await self.deliver([seat], packets)
             await self.deliver(self.members(), [gone])
             return True

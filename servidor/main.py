@@ -185,6 +185,23 @@ class LabServer:
         self.characters.update_profile(profile, account)
         return 136, self.characters.economic(account)
 
+    def give_experience(self, account, amount):
+        """Suma experiencia (caja de la suerte) y sube el nivel. Devuelve el 254 sub 5 que la sala de espera
+        suma a la experiencia del jugador y con el que recalcula su nivel (0x00533c02)."""
+        from servidor.juego.rewards import level_for_experience
+        profile = self.characters.profile(account)
+        profile["experience"] = min(2147483647, profile["experience"] + amount)
+        try:
+            profile["level"] = min(99, max(profile["level"], level_for_experience(profile["experience"])))
+        except ValueError:
+            pass  # sin LevelTable (instalacion del juego) el nivel no cambia
+        self.characters.update_profile(profile, account)
+        return 254, struct.pack("<HII", 5, account, amount)
+
+    def level_of(self, account):
+        profile = self.characters.profile(account)
+        return profile["level"], profile["experience"]
+
     def add_beat(self, account, amount):
         """Suma oro (beat) al personaje y devuelve el paquete 136 con los saldos nuevos."""
         profile = self.characters.profile(account)

@@ -12,8 +12,10 @@ Solo la sala de espera (CGameStage_WaitingRoom_Renew) escucha el 2005 (0x0053ae0
   4 r       con r = 1 se muestra el texto del premio.
 El cliente manda 2004 <3> una sola vez por caja al pulsarla (0x005900fc).
 
-El juego no dice cuando aparece ni que da: las reglas de abajo son propias. Solo Beat y corazones,
-que se pagan con el 136; los objetos dependen de la caja aleatoria, que esta sin decidir.
+El juego no dice cuando aparece ni que da: las reglas de abajo son propias. Beat y corazones se pagan
+con el 136; la experiencia con el 254 SC_ANS_GENERICINFO sub 5 <u16 5 | u32 cuenta | u32 exp>, que la
+sala de espera suma y con la que recalcula el nivel (0x00533c02). Los objetos dependen de la caja
+aleatoria, que esta sin decidir.
 """
 import random
 import struct
@@ -21,14 +23,14 @@ import struct
 CS_LUCKY_BOX, SC_LUCKY_BOX = 2004, 2005
 APPEAR, LEAVE, WINNER, OPENED = 1, 2, 3, 4
 CLICK, OPEN = 3, 4
-KIND_BEAT, KIND_HEART = 0, 10
+KIND_BEAT, KIND_HEART, KIND_EXP = 0, 10, 101
 
 # Reglas propias.
 LUCKY_MIN_S, LUCKY_MAX_S = 240.0, 600.0   # espera entre cajas en una sala de espera con gente
 LUCKY_LIFE_S = 60.0                       # si nadie la pulsa, se va pasado este tiempo
 HUGE_CHANCE = 0.1                         # probabilidad de la caja grande
-PRIZES = {KIND_BEAT: (300, 0), KIND_HEART: (0, 3)}   # (Beat, corazones)
-HUGE_PRIZE = (0, 10)
+PRIZES = {KIND_BEAT: (300, 0, 0), KIND_HEART: (0, 3, 0), KIND_EXP: (0, 0, 100)}   # (Beat, corazones, exp)
+HUGE_PRIZE = (0, 10, 0)
 
 
 class LuckyBox:
@@ -41,7 +43,7 @@ class LuckyBox:
         """Saca una caja nueva y devuelve el 2005 sub 1 para toda la sala."""
         self.serial = self.serial % 255 + 1
         huge = self.rng.random() < HUGE_CHANCE
-        kind = KIND_HEART if huge else self.rng.choice((KIND_BEAT, KIND_HEART))
+        kind = KIND_HEART if huge else self.rng.choice((KIND_BEAT, KIND_HEART, KIND_EXP))
         self.box = {"huge": huge, "id": self.serial, "kind": kind, "winner": None}
         return self.shown()
 
@@ -70,7 +72,7 @@ class LuckyBox:
         return SC_LUCKY_BOX, bytes((WINNER,)) + struct.pack("<I", account)
 
     def open(self, account, box_id):
-        """2004 <4, b> del ganador: ((Beat, corazones), 2005 sub 4 para el, 2005 sub 2 para todos), o None."""
+        """2004 <4, b> del ganador: ((Beat, corazones, exp), 2005 sub 4 para el, 2005 sub 2 para todos), o None."""
         box = self.box
         if box is None or box["winner"] != account or box["id"] != box_id:
             return None
