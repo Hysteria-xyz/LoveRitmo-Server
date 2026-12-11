@@ -8,7 +8,7 @@ if exist "..\.venv\Scripts\pythonw.exe" (
 if exist "..\.venv\Scripts\python.exe" (
     "..\.venv\Scripts\python.exe" "%~dp0music_porter.py"
     if errorlevel 1 pause
-    exit /b %errorlevel%
+    exit /b
 )
 py -3 "%~dp0music_porter.py"
 if errorlevel 1 pause

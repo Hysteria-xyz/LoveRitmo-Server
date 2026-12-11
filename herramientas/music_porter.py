@@ -239,7 +239,9 @@ def sylk_rows(text: str) -> list[dict[int, str]]:
         if not line.startswith("C;"):
             continue
         value = None
-        for part in line.split(";")[1:]:
+        # En SYLK un ';' dentro de un valor se escribe ';;'.
+        for part in line.replace(";;", "\0").split(";")[1:]:
+            part = part.replace("\0", ";")
             if part.startswith("Y"):
                 y = int(part[1:])
             elif part.startswith("X"):
@@ -294,7 +296,27 @@ def candidate_keys(executable: Path) -> list[bytes]:
     return keys
 
 
-def decode_spak_table(spak_path: Path, executable: Path) -> tuple[bytearray, str]:
+def decode_table_text(plain: bytes) -> tuple[str, str]:
+    """Texto de la tabla y la codificacion con la que se leyo, para volver a escribirla igual.
+
+    Las tablas del cliente estan en cp1252 y pueden llevar bytes basura tras la marca final 'E'
+    (relleno del cifrado); se descartan, igual que al reescribir la tabla."""
+    for marker in (b"\r\nE\r\n", b"\nE\n"):
+        end = plain.rfind(marker)
+        if end >= 0:
+            plain = plain[: end + len(marker)]
+            break
+    for encoding in ("utf-8", "cp1252"):
+        try:
+            return plain.decode(encoding), encoding
+        except UnicodeDecodeError:
+            continue
+    # latin-1 nunca falla y conserva cada byte tal cual al volver a codificar.
+    return plain.decode("latin-1"), "latin-1"
+
+
+def decode_spak_table(spak_path: Path, executable: Path) -> tuple[bytearray, str, str]:
+    """Devuelve (cabecera QPACK, texto SYLK, codificacion del texto)."""
     entry = next(qpack_entries(spak_path))
     raw_bytes = spak_path.read_bytes()
     prefix = bytearray(raw_bytes[: entry["offset"]])
@@ -303,17 +325,22 @@ def decode_spak_table(spak_path: Path, executable: Path) -> tuple[bytearray, str
         raise ValueError(f"Longitud cifrada invalida en {spak_path}")
     for key in candidate_keys(executable):
         plain = table_xor(Blowfish(executable, key).decrypt(payload)).rstrip(b"\0")
-        try:
-            text = plain.decode("utf-8")
-        except UnicodeDecodeError:
-            text = plain.decode("cp1252", errors="replace")
+        text, encoding = decode_table_text(plain)
         if text.startswith("ID;") or "\nC;" in text[:2000]:
-            return prefix, text
+            return prefix, text, encoding
     raise ValueError(f"No se pudo descifrar {spak_path}")
 
 
-def encode_spak_table(prefix: bytearray, sylk_text: str, executable: Path) -> bytes:
-    plain = sylk_text.encode("utf-8")
+def encode_table_text(sylk_text: str, encoding: str, label: str) -> bytes:
+    try:
+        return sylk_text.encode(encoding)
+    except UnicodeEncodeError as error:
+        bad = sylk_text[error.start:error.end]
+        raise ValueError(f"{label}: el texto {bad!r} no se puede guardar en la codificacion de la tabla ({encoding})") from error
+
+
+def encode_spak_table(prefix: bytearray, sylk_text: str, executable: Path, encoding: str = "utf-8") -> bytes:
+    plain = encode_table_text(sylk_text, encoding, "Tabla PARAM")
     plain += bytes((-len(plain)) % 8)
     cipher = Blowfish(executable, table_key(executable))
     encrypted = cipher.encrypt(table_xor(plain))
@@ -347,8 +374,11 @@ def format_musictable_row(y_index: int, row: dict[int, str], col_count: int) -> 
     lines = []
     for col in range(1, col_count + 1):
         val = str(row.get(col, ""))
-        if "\r" in val or "\n" in val or '"' in val:
+        if "\r" in val or "\n" in val or '"' in val or "\0" in val:
             raise ValueError(f"Valor no compatible en columna {col}: {val!r}")
+        if col in NUMERIC_MUSIC_COLS and val != "" and not re.fullmatch(r"-?\d+(\.\d+)?", val):
+            raise ValueError(f"La columna {col} debe ser numerica: {val!r}")
+        val = val.replace(";", ";;")
         cell = f"K{val}" if (col in NUMERIC_MUSIC_COLS and val != "") else f'K"{val}"'
         prefix = f"C;Y{y_index};X{col};" if col == 1 else f"C;X{col};"
         lines.append(prefix + cell)
@@ -508,7 +538,7 @@ def list_source_songs(
     """Lista canciones del cliente origen (opcionalmente filtrando las que ya estan en LoveRitmo)."""
     source_root = source_root.resolve(strict=True)
     src_exe = find_source_executable(source_root, source_exe)
-    _, src_txt = decode_spak_table(source_root / "MediaPath" / "PARAM" / "musictable.slk.spak", src_exe)
+    _, src_txt, _ = decode_spak_table(source_root / "MediaPath" / "PARAM" / "musictable.slk.spak", src_exe)
     src_rows = sylk_rows(src_txt)
     hdr = src_rows[0]
     src_bkg = source_root / "MediaPath" / "Sound" / "BKG"
@@ -516,7 +546,7 @@ def list_source_songs(
     existing_titles: set[tuple[str, str, str]] = set()
     if only_new and server_root is not None:
         ctx = load_server_context(server_root)
-        _, dst_txt = decode_spak_table(ctx["overlay"] / "PARAM" / "musictable.slk.spak", ctx["target_exe"])
+        _, dst_txt, _ = decode_spak_table(ctx["overlay"] / "PARAM" / "musictable.slk.spak", ctx["target_exe"])
         for r in sylk_rows(dst_txt)[1:]:
             if r.get(1, "").isdigit():
                 existing_titles.add((r.get(2, "").strip().casefold(), r.get(3, "").strip().casefold(), r.get(4, "").strip()))
@@ -538,7 +568,7 @@ def list_source_songs(
 def list_overlay_songs(server_root: Path) -> tuple[dict[int, str], list[dict[int, str]]]:
     """Lista todas las canciones presentes en el overlay de LoveRitmo-Server con .snb jugable."""
     ctx = load_server_context(server_root)
-    _, dst_txt = decode_spak_table(ctx["overlay"] / "PARAM" / "musictable.slk.spak", ctx["target_exe"])
+    _, dst_txt, _ = decode_spak_table(ctx["overlay"] / "PARAM" / "musictable.slk.spak", ctx["target_exe"])
     dst_rows = sylk_rows(dst_txt)
     hdr = dst_rows[0]
     entries = ctx["catalog"].get("entries", {})
@@ -546,37 +576,60 @@ def list_overlay_songs(server_root: Path) -> tuple[dict[int, str], list[dict[int
     return hdr, playable
 
 
+AUDIO_NAME = re.compile(r"[A-Za-z0-9_\-]{1,64}")
+
+
+def _safe_audio_name(name: str) -> str:
+    """Nombre de audio sin rutas: viene de tablas o de paquetes .zip ajenos."""
+    name = name.strip()
+    if not AUDIO_NAME.fullmatch(name):
+        raise ValueError(f"Nombre de audio no permitido: {name!r} (solo letras, numeros, '_' y '-')")
+    return name
+
+
 def _apply_ogg_songs_to_overlay(
     ctx: dict,
     song_items: list[tuple[dict[int, str], dict[int, str], bytes]],
     log=lambda msg: None,
 ) -> list[dict]:
-    """Inserta filas y audios .ogg validados en el overlay de LoveRitmo-Server."""
+    """Inserta filas y audios .ogg validados en el overlay de LoveRitmo-Server.
+
+    Primero prepara y valida todo en memoria; solo si todo es correcto escribe los audios nuevos
+    (sin pisar ninguno existente), luego hashes, catalogo y canciones, y la musictable al final.
+    """
     overlay = ctx["overlay"]
     target_exe = ctx["target_exe"]
     catalog = ctx["catalog"]
     settings = ctx["settings"]
     server_root = ctx["server_root"]
+    bkg = (overlay / "Sound" / "BKG").resolve()
 
-    mt_prefix, dst_music_txt = decode_spak_table(overlay / "PARAM" / "musictable.slk.spak", target_exe)
+    mt_prefix, dst_music_txt, mt_encoding = decode_spak_table(overlay / "PARAM" / "musictable.slk.spak", target_exe)
     dst_rows = sylk_rows(dst_music_txt)
     dst_hdr = dst_rows[0]
     expected_cols = [dst_hdr[c] for c in sorted(dst_hdr)]
 
+    def owner_of(r: dict[int, str]) -> tuple[str, str]:
+        return (r.get(2, "").strip().casefold(), r.get(3, "").strip().casefold())
+
     existing_ids = {int(r[1]) for r in dst_rows[1:] if r.get(1, "").isdigit()}
     existing_sn = {int(r[7]) for r in dst_rows[1:] if r.get(7, "").isdigit()}
     file_owners: dict[str, set[tuple[str, str]]] = {}
+    # SN de cada audio ya instalado, por cancion y archivo: otra dificultad del mismo tema lo comparte.
+    installed_sn: dict[tuple[tuple[str, str], str], int] = {}
     for r in dst_rows[1:]:
         fn = r.get(6, "").strip().casefold()
         if fn:
-            file_owners.setdefault(fn, set()).add((r.get(2, "").strip().casefold(), r.get(3, "").strip().casefold()))
+            file_owners.setdefault(fn, set()).add(owner_of(r))
+            if r.get(7, "").isdigit():
+                installed_sn.setdefault((owner_of(r), fn), int(r[7]))
     existing_titles = {
-        (r.get(2, "").strip().casefold(), r.get(3, "").strip().casefold(), r.get(4, "").strip())
+        (*owner_of(r), r.get(4, "").strip())
         for r in dst_rows[1:]
         if r.get(1, "").isdigit()
     }
 
-    sh_prefix, dst_hash_txt = decode_spak_table(overlay / "PARAM" / "soundhashtable.slk.spak", target_exe)
+    sh_prefix, dst_hash_txt, sh_encoding = decode_spak_table(overlay / "PARAM" / "soundhashtable.slk.spak", target_exe)
     hash_rows = sylk_rows(dst_hash_txt)
     existing_hashes = {
         r.get(1, "").strip().casefold(): r.get(2, "").strip().lower()
@@ -593,9 +646,23 @@ def _apply_ogg_songs_to_overlay(
     sh_body, sh_max_y = clean_sylk_body(dst_hash_txt)
     songs_list = json.loads(ctx["songs_path"].read_text(encoding="utf-8")) if ctx["songs_path"].is_file() else []
 
+    def next_free() -> int:
+        return max(existing_ids | existing_sn | {2138}) + 1
+
+    def reusable(snb_key: str) -> bool:
+        """Audio ya instalado y jugable: se puede compartir sin volver a escribirlo."""
+        return snb_key in existing_catalog_by_file and snb_key in existing_hashes and (bkg / snb_key).is_file()
+
+    def name_taken(name: str) -> bool:
+        key = f"{name}.snb".casefold()
+        return name.casefold() in file_owners or key in existing_hashes or key in planned_files or (bkg / f"{name}.snb").exists()
+
     added_mt_lines: list[str] = []
     added_sh_lines: list[str] = []
-    audio_cache: dict[str, tuple[str, str, str]] = {}
+    planned_files: dict[str, tuple[str, bytes]] = {}  # clave -> (nombre real, bytes .snb)
+    audio_info: dict[str, tuple[str, str, str]] = {}  # clave -> (header_hex, key_hex, md5)
+    renamed: dict[tuple[tuple[str, str], str], str] = {}  # (cancion, archivo original) -> archivo final
+    sn_map: dict[tuple[tuple[str, str], str], int] = {}  # (cancion, archivo final) -> SoundSourceSN
     results: list[dict] = []
 
     for src_hdr, raw_row, ogg_bytes in song_items:
@@ -603,7 +670,7 @@ def _apply_ogg_songs_to_overlay(
         if src_cols != expected_cols:
             raise ValueError("Las columnas de musictable no coinciden con las de LoveRitmo")
         row = dict(raw_row)
-        song_owner = (row.get(2, "").strip().casefold(), row.get(3, "").strip().casefold())
+        song_owner = owner_of(row)
         title_key = (*song_owner, row.get(4, "").strip())
         if title_key in existing_titles:
             log(f"Omitida (ya existe): {row.get(2)} [Dif {row.get(4)}]")
@@ -612,32 +679,57 @@ def _apply_ogg_songs_to_overlay(
 
         sid = int(row[1])
         sn = int(row[7])
-        if sid in existing_ids or sn in existing_sn:
-            sid = max(existing_ids | existing_sn | {2138}) + 1
-            row[1] = str(sid)
-            row[7] = str(sid)
+        if sid in existing_ids:
+            sid = next_free()
+        row[1] = str(sid)
+        existing_ids.add(sid)
 
-        base_fn = row.get(6, "").strip()
-        fn_key = base_fn.casefold()
-        owners = file_owners.get(fn_key, set())
-        if owners and song_owner not in owners:
-            base_fn = f"imp_{sid}"
-            row[6] = base_fn
-            fn_key = base_fn.casefold()
+        # Archivo de audio: el original si es de esta cancion y no pisa nada; si no, uno nuevo.
+        original_fn = _safe_audio_name(row.get(6, ""))
+        rename_key = (song_owner, original_fn.casefold())
+        if rename_key in renamed:
+            base_fn = renamed[rename_key]
+        else:
+            base_fn = original_fn
+            key = f"{base_fn}.snb".casefold()
+            owners = file_owners.get(base_fn.casefold(), set())
+            conflict = (owners and song_owner not in owners) or (
+                key not in planned_files and not reusable(key) and (key in existing_hashes or (bkg / f"{base_fn}.snb").exists())
+            )
+            if conflict:
+                base_fn, suffix = f"imp_{sid}", 1
+                while name_taken(base_fn):
+                    base_fn, suffix = f"imp_{sid}_{suffix}", suffix + 1
+            renamed[rename_key] = base_fn
+        row[6] = base_fn
         snb_filename = f"{base_fn}.snb"
         snb_key = snb_filename.casefold()
-        dst_snb = overlay / "Sound" / "BKG" / snb_filename
+        dst_snb = (bkg / snb_filename).resolve()
+        if dst_snb.parent != bkg:
+            raise ValueError(f"Ruta de audio fuera de Sound/BKG: {snb_filename}")
 
-        if snb_key in audio_cache:
-            header_hex, key_hex, digest = audio_cache[snb_key]
-        elif dst_snb.is_file() and snb_key in existing_catalog_by_file and snb_key in existing_hashes:
+        # Todas las dificultades que comparten audio comparten SoundSourceSN.
+        audio_key = (song_owner, base_fn.casefold())
+        if audio_key in sn_map:
+            sn = sn_map[audio_key]
+        elif audio_key in installed_sn:
+            sn = installed_sn[audio_key]
+        elif sn in existing_sn:
+            sn = next_free()
+        sn_map[audio_key] = sn
+        row[7] = str(sn)
+        existing_sn.add(sn)
+
+        if snb_key in audio_info:
+            header_hex, key_hex, digest = audio_info[snb_key]
+        elif reusable(snb_key):
             cached = existing_catalog_by_file[snb_key]
             header_hex, key_hex, digest = cached["header_hex"], cached["key_hex"], existing_hashes[snb_key]
         else:
             snb_bytes, header_hex, key_hex = encrypt_ogg_to_snb(ogg_bytes, target_exe)
             digest = client_md5(snb_bytes)
-            write_atomic(dst_snb, snb_bytes)
-            audio_cache[snb_key] = (header_hex, key_hex, digest)
+            planned_files[snb_key] = (snb_filename, snb_bytes)
+        audio_info[snb_key] = (header_hex, key_hex, digest)
 
         if snb_key not in existing_hashes:
             sh_max_y += 1
@@ -655,16 +747,13 @@ def _apply_ogg_songs_to_overlay(
             "reconstruction": "matching_setup_suffix",
         }
         catalog["entries"][f"0:{sid}"] = entry_data
-        existing_catalog_by_file[snb_key] = entry_data
         songs_list = [entry for entry in songs_list if int(entry.get("ID", -1)) != sid]
         songs_list.append(parse_song_record(dst_hdr, row))
 
-        existing_ids.add(sid)
-        existing_sn.add(int(row[7]))
-        file_owners.setdefault(fn_key, set()).add(song_owner)
+        file_owners.setdefault(base_fn.casefold(), set()).add(song_owner)
         existing_titles.add(title_key)
 
-        log(f"Importada ID {sid}: {row.get(2)} (Dif {row.get(4)}, {snb_filename})")
+        log(f"Preparada ID {sid}: {row.get(2)} (Dif {row.get(4)}, {snb_filename})")
         results.append({
             "id": sid,
             "title": row.get(2, ""),
@@ -676,26 +765,41 @@ def _apply_ogg_songs_to_overlay(
             "status": "imported",
         })
 
-    if added_mt_lines:
-        updated_mt_txt = mt_body + "\r\n".join(added_mt_lines) + "\r\nE\r\n"
-        write_atomic(overlay / "PARAM" / "musictable.slk.spak", encode_spak_table(mt_prefix, updated_mt_txt, target_exe))
-        updated_sh_txt = sh_body + ("\r\n".join(added_sh_lines) + "\r\n" if added_sh_lines else "") + "E\r\n"
-        if added_sh_lines:
-            write_atomic(overlay / "PARAM" / "soundhashtable.slk.spak", encode_spak_table(sh_prefix, updated_sh_txt, target_exe))
+    if not added_mt_lines:
+        return results
 
-        tables_dir = server_root / "evidence" / "tables"
-        tables_dir.mkdir(parents=True, exist_ok=True)
-        write_atomic(tables_dir / "musictable.slk", updated_mt_txt)
-        write_atomic(tables_dir / "soundhashtable.slk", updated_sh_txt)
-        reconstructed_copy = overlay / "soundhashtable.reconstructed.slk"
-        if reconstructed_copy.is_file():
-            write_atomic(reconstructed_copy, updated_sh_txt)
+    # Todo cifrado y validado antes de tocar el disco.
+    updated_mt_txt = mt_body + "\r\n".join(added_mt_lines) + "\r\nE\r\n"
+    updated_sh_txt = sh_body + ("\r\n".join(added_sh_lines) + "\r\n" if added_sh_lines else "") + "E\r\n"
+    mt_spak = encode_spak_table(mt_prefix, updated_mt_txt, target_exe, mt_encoding)
+    sh_spak = encode_spak_table(sh_prefix, updated_sh_txt, target_exe, sh_encoding) if added_sh_lines else None
+    mt_plain = encode_table_text(updated_mt_txt, mt_encoding, "musictable")
+    sh_plain = encode_table_text(updated_sh_txt, sh_encoding, "soundhashtable")
 
-        write_atomic(ctx["catalog_path"], json.dumps(catalog, indent=2))
-        write_atomic(ctx["songs_path"], json.dumps(songs_list))
-        settings["playable_songs"] = sum(1 for k in catalog["entries"] if k.startswith("0:"))
-        write_atomic(ctx["settings_path"], json.dumps(settings, indent=2))
+    for snb_filename, snb_bytes in planned_files.values():
+        if (bkg / snb_filename).exists():
+            raise ValueError(f"{snb_filename} ya existe en Sound/BKG: no se sobrescribe")
+    for snb_filename, snb_bytes in planned_files.values():
+        write_atomic(bkg / snb_filename, snb_bytes)
+    if sh_spak is not None:
+        write_atomic(overlay / "PARAM" / "soundhashtable.slk.spak", sh_spak)
 
+    tables_dir = server_root / "evidence" / "tables"
+    tables_dir.mkdir(parents=True, exist_ok=True)
+    write_atomic(tables_dir / "soundhashtable.slk", sh_plain)
+    reconstructed_copy = overlay / "soundhashtable.reconstructed.slk"
+    if reconstructed_copy.is_file():
+        write_atomic(reconstructed_copy, sh_plain)
+
+    write_atomic(ctx["catalog_path"], json.dumps(catalog, indent=2))
+    write_atomic(ctx["songs_path"], json.dumps(songs_list))
+    settings["playable_songs"] = sum(1 for k in catalog["entries"] if k.startswith("0:"))
+    write_atomic(ctx["settings_path"], json.dumps(settings, indent=2))
+
+    # La musictable al final: hasta aqui el juego no ve ninguna cancion nueva.
+    write_atomic(tables_dir / "musictable.slk", mt_plain)
+    write_atomic(overlay / "PARAM" / "musictable.slk.spak", mt_spak)
+    log(f"Importadas {sum(1 for r in results if r['status'] == 'imported')} entradas.")
     return results
 
 
@@ -715,7 +819,7 @@ def import_from_client(
     if ffmpeg is None:
         raise FileNotFoundError("Se necesita ffmpeg.exe para validar los audios desde el cliente origen.")
 
-    _, src_txt = decode_spak_table(source_root / "MediaPath" / "PARAM" / "musictable.slk.spak", src_exe)
+    _, src_txt, _ = decode_spak_table(source_root / "MediaPath" / "PARAM" / "musictable.slk.spak", src_exe)
     src_rows = sylk_rows(src_txt)
     src_hdr = src_rows[0]
     wanted = set(song_ids)
@@ -732,7 +836,7 @@ def import_from_client(
     ogg_cache: dict[str, bytes] = {}
     items: list[tuple[dict[int, str], dict[int, str], bytes]] = []
     for row in chosen:
-        fn = row[6].strip()
+        fn = _safe_audio_name(row[6])
         snb_name = f"{fn}.snb"
         key = snb_name.casefold()
         if key not in ogg_cache:
@@ -772,7 +876,7 @@ def export_song_package(
         ffmpeg = ffmpeg_path.resolve(strict=True) if ffmpeg_path else default_ffmpeg()
         if ffmpeg is None:
             raise FileNotFoundError("Se necesita ffmpeg.exe para validar los audios al empaquetar desde cliente.")
-        _, txt = decode_spak_table(source_root / "MediaPath" / "PARAM" / "musictable.slk.spak", src_exe)
+        _, txt, _ = decode_spak_table(source_root / "MediaPath" / "PARAM" / "musictable.slk.spak", src_exe)
         all_rows = sylk_rows(txt)
         hdr = all_rows[0]
         chosen = [r for r in all_rows[1:] if r.get(1, "").isdigit() and int(r[1]) in wanted]
@@ -782,7 +886,7 @@ def export_song_package(
         donors = collect_donors(source_root / "MediaPath")
         src_bkg = source_root / "MediaPath" / "Sound" / "BKG"
         for row in chosen:
-            fn = row[6].strip()
+            fn = _safe_audio_name(row[6])
             ogg_rel = f"audio/{fn}.ogg"
             if ogg_rel not in ogg_files:
                 log(f"Reconstruyendo {fn}.snb...")
@@ -794,7 +898,7 @@ def export_song_package(
         if server_root is None:
             raise ValueError("Indica la carpeta de LoveRitmo-Server.")
         ctx = load_server_context(server_root)
-        _, txt = decode_spak_table(ctx["overlay"] / "PARAM" / "musictable.slk.spak", ctx["target_exe"])
+        _, txt, _ = decode_spak_table(ctx["overlay"] / "PARAM" / "musictable.slk.spak", ctx["target_exe"])
         all_rows = sylk_rows(txt)
         hdr = all_rows[0]
         chosen = [r for r in all_rows[1:] if r.get(1, "").isdigit() and int(r[1]) in wanted]
@@ -806,7 +910,7 @@ def export_song_package(
             entry = entries.get(f"0:{sid}")
             if not entry:
                 raise ValueError(f"La cancion {sid} no tiene entrada de catalogo en music-catalog.json")
-            fn = row[6].strip()
+            fn = _safe_audio_name(row[6])
             ogg_rel = f"audio/{fn}.ogg"
             if ogg_rel not in ogg_files:
                 snb_path = ctx["overlay"] / "Sound" / "BKG" / entry["filename"]
@@ -859,7 +963,7 @@ def inspect_song_package(package_zip: Path, server_root: Path | None = None) -> 
     if server_root is not None:
         try:
             ctx = load_server_context(server_root)
-            _, dst_txt = decode_spak_table(ctx["overlay"] / "PARAM" / "musictable.slk.spak", ctx["target_exe"])
+            _, dst_txt, _ = decode_spak_table(ctx["overlay"] / "PARAM" / "musictable.slk.spak", ctx["target_exe"])
             for r in sylk_rows(dst_txt)[1:]:
                 if r.get(1, "").isdigit():
                     existing_titles.add((r.get(2, "").strip().casefold(), r.get(3, "").strip().casefold(), r.get(4, "").strip()))
@@ -985,7 +1089,9 @@ def launch_gui(initial_server: Path | None = None, initial_source: Path | None =
                 res = worker()
             except Exception as err:
                 append_log(f"ERROR: {err}")
-                root.after(0, lambda: (progress.stop(), busy.__setitem__("value", False), status_var.set(f"Error: {err}"), messagebox.showerror("Error", str(err))))
+                # Python borra `err` al salir del except: se pasa el texto ya calculado.
+                message = str(err)
+                root.after(0, lambda message=message: (progress.stop(), busy.__setitem__("value", False), status_var.set(f"Error: {message}"), messagebox.showerror("Error", message)))
                 return
 
             def finish():
