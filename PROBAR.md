@@ -1,6 +1,6 @@
 # Lo que falta probar en el juego
 
-Estado a 10 de diciembre de 2026. Todo esto pasa las pruebas automáticas, pero no se ha probado con el juego.
+Estado a 10 de diciembre de 2026. Todo esto ya está programado y pasa las pruebas automáticas, pero no se ha probado con el juego. Lo que falta programar o decidir está en [PENDIENTES.md](PENDIENTES.md).
 
 **Cómo probar:**
 - Deja abierta la consola en vivo (`herramientas\live_console.py`). Cualquier petición que el servidor no conoce sale como `!!` con su número. Apúntalo.
@@ -77,7 +77,7 @@ Hacen falta dos clientes, por ejemplo con Sandboxie.
 - [ ] **Espectadores:**
   - Pasar a mirar y volver.
   - Jugar una partida con un espectador: no juega, pero ve la partida y los resultados.
-  - El chat del espectador.
+  - El chat del espectador (el grupo del 48 no está comprobado en el cliente).
   - El dueño no puede pasar a mirar.
 - [ ] **Emoción especial** (objeto de la sala de espera): se gasta el objeto y los dos ven el efecto.
 
@@ -93,7 +93,7 @@ Hacen falta dos clientes, por ejemplo con Sandboxie.
   - La ceremonia sale en la sala y después aparece el diario de casados.
 - [ ] **Extras de boda** (casados):
   - **Historia de amor y de boda:** avanzan jugando, se cobra la recompensa y llega el correo con los objetos.
-  - **Anillo de boda:** mejora al subir de nivel de boda. Se ve al volver a abrir el diario.
+  - **Anillo de boda:** mejora al subir de nivel de boda. Se ve al volver a abrir el diario. El nivel de boda solo se ve en el anillo: en el diario sigue saliendo el nivel de pareja.
   - **«Recuerdo infinito»:** el objeto elegido deja de caducar y el 357 se gasta.
   - **Árbol del amor:** debe contestar sin colgarse, aunque no se puede jugar (no hay agua del amor).
 - [ ] **Divorcio:** pedido (el otro lo acepta) e inmediato.
@@ -116,6 +116,7 @@ Hacen falta dos clientes, por ejemplo con Sandboxie.
   - No deja empezar con una pareja incompleta.
   - El marcador y el medidor de corazón se mueven.
   - En los resultados sale la compatibilidad.
+  - Ajustar el medidor de corazón si se llena demasiado rápido o demasiado lento.
 - [ ] **Escenario amistoso, Parejas al ataque y Salta salta** (9, 15 y 19):
   - Suben las puntuaciones y el medidor.
   - En Parejas al ataque llega el tiempo de Beat.
