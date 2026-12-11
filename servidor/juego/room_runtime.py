@@ -21,10 +21,9 @@ LADDER_TEAM_MAX = 4      # escalera del destino: como mucho 4 por equipo (0x0054
 BONUS_BEAT_MODES = (13, 15, 21, 25, 30)
 # Reglas propias de la segunda tanda (el servidor original las decidia y el cliente no las trae):
 NPC_JUDGES, NPC_WEIGHTS = (4, 3, 2, 1, 0), (40, 30, 18, 8, 4)   # Torneo (27): juicios del rival y su probabilidad
-NPC_SHARE = {4: 1.0, 3: 0.8, 2: 0.5, 1: 0.2, 0: 0.0}             # puntos del rival: parte de la media del jugador
+TOURNAMENT_MULT = {4: 1.0, 3: 0.75, 2: 0.5, 1: 0.25, 0: 0.0}      # factor por juicio para empatar en WOW vs WOW
 BALANCE_STEP = 2         # la barra se mueve 2 por cada punto de juicio de diferencia (sin KO: entre 1 y 100)
-STARS_START = 3          # Capturar WOW (23): estrellas al empezar
-WOW_STREAK_STEAL = 10    # WOW seguidos para quitarle una estrella al rival que mas tiene
+STARS_START = 100        # Capturar WOW (23): cada jugador (humano o bot) empieza con 100 estrellas
 TITLE_COUNT = 189        # Titulo arriba (14): ids de titletable
 BOMB_PASS_S = 8.0        # Revientate bomba (4): sin nota del portador en este tiempo la bomba pasa
 BOMB_RESPAWN_S = 2.0     # tras explotar, la bomba vuelve a salir pasado este tiempo
@@ -46,6 +45,7 @@ MONSTER_HEARTS = 5                        # MonsterInfo.slk Cost_Heart: segunda 
 # 30-70 %, < 30 %). El tipo es el del jefe (1 bomba, 2 notas, 3 caos, 4 oso polar).
 MONSTER_ATTACK_EVERY = (40, 25, 15)
 LADDER_BOXES = (10, 30, 50, 100)          # Escalera (21): Beat de las cajas de premio
+LADDER_RUNG_BEATS = (5, 10, 15, 20)       # Escalera (21): Beat extra al colocar un peldano con el lapiz (regla propia)
 LADDER_RUNGS = 72                          # 24 filas de 3 (constructor 0x0089baca)
 FAM_ROUNDS = 3           # Batalla Fam: 3 rondas, gana quien llega a 2 victorias
 # Modos con parejas (Fiesta de parejas = 3; el cliente muestra los cuatro botones de color en 3, 9, 15
@@ -584,6 +584,8 @@ class RoomSession:
                 self.round_state["finale"] = True
                 return [(187, struct.pack("<HB", 20, 5))]
         elif mode == 21:
+            if sub == 1 and len(body) == 3:
+                return self.ladder_intro(slot)
             if sub == 5 and len(body) >= 18:
                 if body[13] == 4:
                     self.mode_state["wows"][slot] = self.mode_state["wows"].get(slot, 0) + 1
@@ -603,7 +605,7 @@ class RoomSession:
         """Casillas de la escalera: rojo a la izquierda (0..3) y azul a la derecha (4..7), al azar."""
         places = {}
         for team, start in ((1, 0), (2, 4)):
-            members = sorted(s for s in self.humans if self.teams.get(s) == team)[:4]
+            members = sorted(s for s in self.occupied() if self.teams.get(s) == team)[:4]
             for slot, place in zip(members, self.rng.sample(range(start, start + 4), len(members))):
                 places[slot] = place
         return places
@@ -634,9 +636,13 @@ class RoomSession:
             return []
         state["rungs"][index] = op == 0
         state["wows"][slot] -= 1
+        bonus_type = 1 if op == 0 else 0
+        bonus_value = self.rng.choice(LADDER_RUNG_BEATS) if bonus_type else 0
+        if bonus_value:
+            self.pair_beat[slot] = min(BONUS_BEAT_MAX, self.pair_beat.get(slot, 0) + bonus_value)
         self.only_sender = [(187, struct.pack("<HBB", 21, 2, 1))]
-        # puesto | desconectado | a b c d | tipo de bonus (0 = ninguno) | u16 valor
-        return [(187, struct.pack("<HBBB", 21, 3, slot, op) + bytes((a, b, c, d, 0)) + struct.pack("<H", 0))]
+        # puesto | desconectado | a b c d | tipo de bonus (1 = Beat, 0x89a1fc) | u16 valor
+        return [(187, struct.pack("<HBBB", 21, 3, slot, op) + bytes((a, b, c, d, bonus_type)) + struct.pack("<H", bonus_value))]
 
     def ladder_paths(self):
         """Recorrido de la escalera: de cada casilla izquierda (carril p) a la derecha (4 + carril)."""
@@ -718,11 +724,19 @@ class RoomSession:
         if self.mode == 16:
             return {"notes": 0, "points": {1: 0, 2: 0}, "wins": {1: 0, 2: 0}}
         if self.mode == 27:
-            return {"npc": 0, "balance": 50}
+            return {"npc": 0, "balance": 50, "last_npc": 2, "mision": 0, "last_base": 5000}
         if self.mode == 25:
             return {team: {"state": 0, "wows": 0, "left": 0, "streak": 0} for team in (1, 2)}
         if self.mode == 23:
-            return {"stars": {slot: STARS_START for slot in self.humans}, "streak": {}, "last": {}}
+            return {
+                "stars": {slot: STARS_START for slot in self.occupied()},
+                "last_judge": {},
+                "charged": {},
+                "bot_gauge": {},
+                "bot_fever": {},
+                "last": {},
+                "intro": set(),
+            }
         if self.mode == 14:
             return {"title": self.rng.randint(1, TITLE_COUNT), "votes": {}, "wows": {}}
         if self.mode == 4:
@@ -871,23 +885,51 @@ class RoomSession:
             return packets
         raise ValueError(f"Subcomando de Baile 1:1 no implementado: {sub}")
 
+    @staticmethod
+    def _clamp_tournament_balance(balance, players, npc):
+        """Mantiene 1..100 y el lado de la barra acorde al marcador total (0x008e48c7 cierra si es 0)."""
+        balance = max(1, min(100, balance))
+        if players > npc:
+            return max(51, balance)
+        if npc > players:
+            return min(49, balance)
+        return balance
+
+    def tournament_packet(self, slot, total, tail, npc_judge):
+        """Paquete 187 sub 1 de Torneo de batalla (28 B, 0x008e43fa)."""
+        state = self.mode_state
+        players = min(0xffffffff, sum(self.slot_score(s) for s in self.occupied()))
+        state["balance"] = self._clamp_tournament_balance(state["balance"], players, state["npc"])
+        return (
+            struct.pack("<HBIBIBB", 27, 1, players, state["balance"], state["npc"], npc_judge, 1)
+            + bytes((slot,)) + struct.pack("<I", total) + tail[:9]
+        )
+
     def tournament_score(self, sub, body, slot):
-        """Torneo de batalla (27). 186 de 16 bytes (0x008e3caf) -> 187 de 28 (0x008e43fa): puntos de los
-        jugadores | barra 0..100 | puntos del rival | juicio del rival | 1 | puesto, total y el resto."""
-        if sub != 1 or len(body) != 16:
+        """Torneo de batalla (27). 186 de 16/18 bytes (0x008e3caf pone 0x12=18) -> 187 de 28 (0x008e43fa):
+        puntos de los jugadores | barra 0..100 | puntos del rival | juicio del rival | 1 | puesto, total y el resto."""
+        if sub != 1 or len(body) not in (16, 18):
             raise ValueError("Juicio de Torneo inválido")
         value, = struct.unpack_from("<I", body, 3)
-        judge = body[11]
+        mision, judge = struct.unpack_from("<HB", body, 9)
         total = self.add_score(slot, value)
         state = self.mode_state
         npc = self.rng.choices(NPC_JUDGES, NPC_WEIGHTS)[0]
-        average = total / max(1, self.judgement_counts.get(slot, 1))
-        state["npc"] = min(0xffffffff, state["npc"] + int(average * NPC_SHARE[npc]))
-        if judge in NPC_SHARE:
+        state["last_npc"] = npc
+        state["mision"] = mision
+        mult = TOURNAMENT_MULT.get(judge, 0.0)
+        if mult > 0 and value > 0:
+            base = value / mult
+            state["last_base"] = base
+        else:
+            base = state.get("last_base") or (total / max(1, self.judgement_counts.get(slot, 1)))
+        bot_bonus = len(self.bots) * 850
+        state["npc"] = min(0xffffffff, state["npc"] + int(round((base + bot_bonus) * TOURNAMENT_MULT[npc])))
+        if judge in TOURNAMENT_MULT:
+            # Solo cambia la barra si hay diferencia de juicio: WOW vs WOW deja el mismo balance (choque modo 3),
+            # WOW vs BIEN sube rojo y BIEN vs WOW baja hacia azul.
             state["balance"] = max(1, min(100, state["balance"] + BALANCE_STEP * (judge - npc)))
-        players = min(0xffffffff, sum(self.scores.get(s, 0) for s in self.humans))
-        return [(187, struct.pack("<HBIBIBB", 27, 1, players, state["balance"], state["npc"], npc, 1)
-                 + bytes((slot,)) + struct.pack("<I", total) + body[7:16])]
+        return [(187, self.tournament_packet(slot, total, body[7:16], npc))]
 
     def team_pang_score(self, sub, body, slot):
         """Equipo Pang Pang (25). 186 como el del 15 -> 187 sin subcomando (0x008e0bfc): puntos rojo y azul,
@@ -919,31 +961,83 @@ class RoomSession:
                  + bytes((slot,)) + struct.pack("<I", total) + body[7:11] + body[13:18]
                  + struct.pack("<H", min(0xffff, self.pair_beat[slot])))]
 
+    def _wow_fighter_record(self, slot, star_delta=0, tail=None):
+        """Registro de 24 bytes de Capturar WOW (0x008d7c2c): puesto | u32 total | 13 bytes | u16 estrellas HUD | i32 delta."""
+        state = self.mode_state
+        stars = state["stars"].setdefault(slot, STARS_START)
+        if tail is None:
+            tail = state["last"].get(slot) or struct.pack("<HBHHBfB", 0, 0, 0xFFFF, 0, 0xFF, 0.0, 0)
+        # Cuando f (tail[12]) != 0, el cliente busca BONE_RSTAR_{N}_{S|L}, que solo existe para pares 2..14
+        # (ej. impar 1 o 3 devuelve NULL y crashea en 0x008d6552). Para f == 0 existe BONE_YSTAR_1..7.
+        if star_delta > 0:
+            star_delta = min(14, star_delta + (star_delta % 2)) if tail[12] else min(7, star_delta)
+        return bytes((slot,)) + struct.pack("<I", self.slot_score(slot)) + tail[:13] + struct.pack("<Hi", min(0xFFFF, max(0, stars)), star_delta)
+
+    def wow_fighter_intro(self, slot):
+        """Estrellas iniciales de todos los jugadores al entrar al escenario (89 -> 0x008069c8)."""
+        state = self.mode_state
+        if slot in state["intro"]:
+            return []
+        state["intro"].add(slot)
+        slots = sorted(self.occupied())
+        idle = struct.pack("<HBHHBfB", 0, 0, 0xFFFF, 0, 0xFF, 0.0, 0)
+        records = [self._wow_fighter_record(s, 0, idle) for s in slots]
+        return [(187, struct.pack("<HBB", 23, 1, len(records)) + b"".join(records))]
+
+    def wow_fighter_step(self, slot, judge, tail):
+        """Capturar WOW (23): si sacas WOW robas 1 estrella a cada rival sin WOW; si no sacas WOW pierdes 1 estrella."""
+        state = self.mode_state
+        state["last"][slot] = tail[:13]
+        state["stars"].setdefault(slot, STARS_START)
+        if judge not in (0, 1, 2, 3, 4):
+            # 0xFF (255) es paquete de progreso/frase del cliente, no un UY/fallo real.
+            return [(187, struct.pack("<HBB", 23, 1, 1) + self._wow_fighter_record(slot, 0, tail))]
+
+        def victim_tail(v):
+            prev = state["last"].get(v) or b"\0" * 13
+            return struct.pack("<HBHHBfB", 0, prev[2], 0xFFFF, 0, 0xFF, 0.0, 0)
+
+        rivals = [s for s in sorted(self.occupied()) if s != slot]
+        if judge == 4:
+            state["last_judge"][slot] = 4
+            state["charged"][slot] = False
+            victims = [
+                v for v in rivals
+                if state["stars"].get(v, STARS_START) > 0
+                and state["last_judge"].get(v) in (0, 1, 2, 3)
+                and not state["charged"].get(v, False)
+            ]
+            if victims:
+                gained = len(victims)
+                state["stars"][slot] += gained
+                records = [self._wow_fighter_record(slot, gained, tail)]
+                for v in victims:
+                    state["stars"][v] -= 1
+                    state["charged"][v] = True
+                    records.append(self._wow_fighter_record(v, -1, victim_tail(v)))
+                return [(187, struct.pack("<HBB", 23, 1, len(records)) + b"".join(records))]
+            return [(187, struct.pack("<HBB", 23, 1, 1) + self._wow_fighter_record(slot, 0, tail))]
+
+        state["last_judge"][slot] = judge
+        state["charged"][slot] = False
+        wow_rivals = [r for r in rivals if state["last_judge"].get(r) == 4]
+        if wow_rivals and state["stars"].get(slot, STARS_START) > 0:
+            thief = wow_rivals[0]
+            state["stars"].setdefault(thief, STARS_START)
+            state["stars"][slot] -= 1
+            state["stars"][thief] += 1
+            state["charged"][slot] = True
+            return [(187, struct.pack("<HBB", 23, 1, 2)
+                     + self._wow_fighter_record(thief, 1)
+                     + self._wow_fighter_record(slot, -1, tail))]
+        return [(187, struct.pack("<HBB", 23, 1, 1) + self._wow_fighter_record(slot, 0, tail))]
+
     def wow_fighter_score(self, sub, body, slot):
-        """Capturar WOW (23). 186 de 20 bytes (0x008d74f7) -> 187 con registros de 24 (0x008d7c2c): puesto,
-        total, el resto del 186, u16 SoloWOW (0xFFFF = nadie) e i32 estrellas (<0 = efecto de perderlas)."""
+        """Capturar WOW (23). 186 de 20 bytes (0x008d74f7) -> 187 con registros de 24 (0x008d7c2c)."""
         if sub != 1 or len(body) != 20:
             raise ValueError("Juicio de Capturar WOW inválido")
-        state = self.mode_state
-        total = self.add_score(slot, struct.unpack_from("<I", body, 3)[0])
-        state["last"][slot] = body[7:20]
-        state["stars"].setdefault(slot, STARS_START)
-        state["streak"][slot] = state["streak"].get(slot, 0) + 1 if body[14] == 4 else 0
-
-        def record(s, star_value, solo=0xFFFF):
-            return bytes((s,)) + struct.pack("<I", self.scores.get(s, 0)) + state["last"][s] + struct.pack("<Hi", solo, star_value)
-
-        victims = [s for s in self.humans if s != slot and s in state["last"] and state["stars"].get(s, 0) > 0]
-        if state["streak"][slot] >= WOW_STREAK_STEAL and victims:
-            # Le quita una estrella al rival que mas tiene (regla propia).
-            state["streak"][slot] = 0
-            victim = max(victims, key=lambda s: (state["stars"][s], -s))
-            state["stars"][victim] -= 1
-            state["stars"][slot] += 1
-            records = [record(slot, state["stars"][slot], slot), record(victim, -1)]
-            return [(187, struct.pack("<HBB", 23, 1, 2) + b"".join(records)),
-                    (187, struct.pack("<HBB", 23, 1, 1) + record(victim, state["stars"][victim]))]
-        return [(187, struct.pack("<HBB", 23, 1, 1) + record(slot, state["stars"][slot]))]
+        self.add_score(slot, struct.unpack_from("<I", body, 3)[0])
+        return self.wow_fighter_step(slot, body[14], body[7:20])
 
     def title_score(self, sub, body, slot):
         """Titulo arriba (14). 187 con subcomando 1..4 (un 0 o mas de 4 cierra el cliente, 0x008c4404)."""
@@ -1143,7 +1237,7 @@ class RoomSession:
     def tick_bots(self, now=None):
         if not self.started or self.bot_clock is None or not self.bots:
             return []
-        if self.mode not in (1, 2, 6, 7, 8, 12, 13, 14, 20, 27, 28, 29, 30):
+        if self.mode not in (1, 2, 6, 7, 8, 12, 13, 14, 20, 21, 23, 27, 28, 29, 30):
             return []
         song = self.songs[self.song_id]
         elapsed = (time.monotonic() if now is None else now) - self.bot_clock
@@ -1201,6 +1295,30 @@ class RoomSession:
                         0, 1, 0, judge, moment, beat_time, self.pair_beat.get(slot, 0))))
                 elif self.mode == 12:
                     packets.extend(self.ace_note(slot, before, self.bot_scores[slot], judge, struct.pack("<f", moment)))
+                elif self.mode == 21:
+                    if self.mode_state.get("result") is None:
+                        packets.append((187, struct.pack("<HBBIHHHBf", 21, 5, slot, self.bot_scores[slot],
+                            0, 0xFFFF, 0, judge, moment)))
+                elif self.mode == 23:
+                    state = self.mode_state
+                    fever_left = state["bot_fever"].get(slot, 0)
+                    if fever_left > 0:
+                        state["bot_fever"][slot] = fever_left - 1
+                        bot_gauge = 100 if fever_left > 1 else 0
+                        if fever_left == 1:
+                            state["bot_gauge"][slot] = 0
+                    else:
+                        g = state["bot_gauge"].get(slot, 0)
+                        g = min(100, g + (5 if judge == 4 else 3 if judge == 3 else 0))
+                        state["bot_gauge"][slot] = g
+                        bot_gauge = g
+                        if g >= 100:
+                            state["bot_fever"][slot] = 5
+                    bot_tail = struct.pack("<HBHHBfB", 0, bot_gauge, 0xFFFF, 1, judge, moment, 0)
+                    packets.extend(self.wow_fighter_step(slot, judge, bot_tail))
+                elif self.mode == 27:
+                    tail = struct.pack("<HHBf", 1, self.mode_state.get("mision", 0), judge, moment)
+                    packets.append((187, self.tournament_packet(slot, self.bot_scores[slot], tail, self.mode_state.get("last_npc", 2))))
                 elif self.mode == 8:
                     packets.append((180, self.survival_score(slot, self.bot_scores[slot], tail)))
                 elif self.mode in (2, 7):
@@ -1318,6 +1436,8 @@ class RoomSession:
                 self.bot_clock = time.monotonic()
             if self.started and self.mode == 21:
                 return [(90, bytes(4)), *self.ladder_intro(slot)]
+            if self.started and self.mode == 23:
+                return [(90, bytes(4)), *self.wow_fighter_intro(slot)]
             return [(90, bytes(4))]
         if identifier == 45 and len(body) == 4:
             if (self.started and self.mode == 12 and self.bot_step == 0 and not self.mode_state.get("clock_synced")

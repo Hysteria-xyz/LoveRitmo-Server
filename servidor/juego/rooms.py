@@ -147,6 +147,8 @@ class Room:
         self.on_change = None
         # Callback opcional on_title_award(seat, title_id) -> bool al ganar titulo en modo 14.
         self.on_title_award = None
+        # Validador opcional resolve_theme(cuenta, theme_id) -> int para salas VIP en el 38.
+        self.resolve_theme = None
         # Monedero opcional del servidor: beat_of(cuenta) y charge(cuenta, beat, corazones) -> paquete
         # 136 con los saldos nuevos, o None si no le alcanza. Sin el no se cobra nada.
         self.wallet = None
@@ -316,7 +318,7 @@ class Room:
                 icons[slot] = ICON_GIRL
         name = bytes(self.session.room_name).split(b"\0", 1)[0][:19]
         return struct.pack("<IBB20sBIBB24sIIII", self.id, int(bool(self.session.started)), int(self.has_password()),
-                           name, self.session.room_mode, 0, len(occupied), self.open_count(), bytes(icons), 0, 0, 0, 0)
+                           name, self.session.room_mode, self.session.theme_id, len(occupied), self.open_count(), bytes(icons), 0, 0, 0, 0)
 
     # --- entrar y salir ---------------------------------------------------------------------------
     def join(self, seat, password=bytes(CREATE_ROOM_PASSWORD_SIZE)):
@@ -488,7 +490,10 @@ class Room:
             if seat.slot != self.master:
                 await self.deliver([seat], [self.info_packet()])
                 return False
+            previous_theme = self.session.theme_id
             self.session.update_room(body)
+            if self.resolve_theme is not None and self.session.theme_id != previous_theme:
+                self.session.theme_id = self.resolve_theme(seat.account, self.session.theme_id)
             await self.deliver(self.members(), [self.info_packet()])
             return True
         if identifier == 38:
@@ -846,6 +851,7 @@ class Room:
 class RoomRegistry:
     on_results = None
     on_title_award = None
+    resolve_theme = None
     wallet = None
 
     def __init__(self, event=None):
@@ -864,6 +870,7 @@ class RoomRegistry:
         room.on_results = self.on_results
         room.on_change = self.refresh
         room.on_title_award = self.on_title_award
+        room.resolve_theme = self.resolve_theme
         room.wallet = self.wallet
         room.start_lucky()
         self.rooms[room_id] = room
