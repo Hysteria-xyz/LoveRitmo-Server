@@ -1,5 +1,6 @@
 if __package__ in (None, ""):  # ejecutado como archivo: la raiz del repositorio da acceso a los paquetes
     import sys as _sys, pathlib as _pathlib; _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[1]))
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -384,6 +385,89 @@ class MusicPorterTests(unittest.TestCase):
         updated = update_soundhashtable_hashes(body, {"bkg995.snb": "newhash"})
         self.assertIn('C;X2;Y2;K"newhash"\r\n', updated)
         self.assertIn('C;X2;Y3;K"keephash"\r\n', updated)
+
+
+    def test_find_compatible_packets_anchor_repeated_earlier(self):
+        from herramientas.music_porter import find_compatible_packets
+        anchor = bytes(range(64))
+        donor_setup = b"P" * 50 + anchor + b"Q" * 50 + anchor + b"XYZ" + b"T" * 120
+        snb_suffix = anchor + b"ABC" + b"T" * 120
+        [(_, packets, method)] = find_compatible_packets([(Path("d.ogg"), [b"id", b"com", donor_setup])], snb_suffix)
+        self.assertEqual((method, packets[2]), ("spliced_setup_codebook", donor_setup[:-len(snb_suffix)] + snb_suffix))
+
+
+class MusicPorterRepairTests(unittest.TestCase):
+    """Reparar canciones en el overlay sin el juego: tablas en texto plano y sin cifrado."""
+
+    HEADER = ("ID", "Title", "Artist", "Difficulty", "BPM", "FileName", "SoundSourceSN")
+
+    def setUp(self):
+        from herramientas import music_porter as mp
+        self.mp = mp
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.overlay = self.root / "overlay"
+        (self.overlay / "PARAM").mkdir(parents=True)
+        (self.overlay / "Sound" / "BKG").mkdir(parents=True)
+        for target, fake in (("decode_spak_table", lambda path, exe: (b"", path.read_text(encoding="utf-8"), "utf-8")),
+                             ("encode_spak_table", lambda prefix, text, exe, encoding="utf-8": text.encode(encoding)),
+                             ("encrypt_ogg_to_snb", lambda ogg, exe: (b"SNB" + ogg, "aa", "bb"))):
+            patcher = patch.object(mp, target, fake)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.addCleanup(self.tmp.cleanup)
+
+    def sylk(self, rows):
+        lines = ["ID;PWXL;N;E"]
+        for y, row in enumerate(rows, 1):
+            for x, value in enumerate(row, 1):
+                cell = f"K{value}" if (y > 1 and x in self.mp.NUMERIC_MUSIC_COLS) else f'K"{value}"'
+                lines.append(f"C;Y{y};X{x};{cell}")
+        return "\r\n".join(lines) + "\r\nE\r\n"
+
+    def install(self, rows, hashes, catalog=None, files=()):
+        (self.overlay / "PARAM" / "musictable.slk.spak").write_text(self.sylk([self.HEADER, *rows]), encoding="utf-8")
+        (self.overlay / "PARAM" / "soundhashtable.slk.spak").write_text(
+            self.sylk([("Filename", "MD5"), *hashes.items()]), encoding="utf-8")
+        for name in files:
+            (self.overlay / "Sound" / "BKG" / name).write_bytes(b"original")
+        self.ctx = {"overlay": self.overlay, "target_exe": self.root / "x.exe", "catalog": {"entries": dict(catalog or {})},
+                    "settings": {}, "server_root": self.root, "songs_path": self.root / "songs.json",
+                    "catalog_path": self.root / "catalog.json", "settings_path": self.root / "settings.json"}
+        self.ctx["songs_path"].write_text("[]", encoding="utf-8")
+
+    def item(self, *row):
+        header = {i: name for i, name in enumerate(self.HEADER, 1)}
+        return header, {i: str(v) for i, v in enumerate(row, 1)}, b"OggS" + bytes(2000)
+
+    def musictable(self):
+        return (self.overlay / "PARAM" / "musictable.slk.spak").read_text(encoding="utf-8")
+
+    def test_repairs_missing_catalog_entry_and_songs_json(self):
+        self.install([(100, "Tema", "Autor", 1, 120, "a01", 100)], {"a01.snb": "h"}, files=["a01.snb"])
+        before = self.musictable()
+        [result] = self.mp._apply_ogg_songs_to_overlay(self.ctx, [self.item(100, "Tema", "Autor", 1, 120, "a01", 100)])
+        self.assertEqual((result["status"], result["id"]), ("repaired", 100))
+        self.assertIn("0:100", self.ctx["catalog"]["entries"])
+        self.assertEqual(self.musictable(), before)
+        songs = json.loads(self.ctx["songs_path"].read_text(encoding="utf-8"))
+        self.assertEqual([s["ID"] for s in songs], [100])
+
+    def test_same_title_and_id_from_other_artist_is_a_new_song(self):
+        self.install([(100, "Tema", "Autor", 1, 120, "a01", 100)], {"a01.snb": "h"},
+                     catalog={"0:100": {"filename": "a01.snb", "header_hex": "", "key_hex": ""}}, files=["a01.snb"])
+        [result] = self.mp._apply_ogg_songs_to_overlay(self.ctx, [self.item(100, "Tema", "Otro", 1, 120, "b01", 100)])
+        self.assertEqual(result["status"], "imported")
+        self.assertNotEqual(result["id"], 100)
+        self.assertEqual((self.overlay / "Sound" / "BKG" / "a01.snb").read_bytes(), b"original")
+
+    def test_does_not_repair_audio_shared_with_another_song(self):
+        self.install([(100, "Tema", "Autor", 1, 120, "s01", 100), (101, "Otro", "Gente", 1, 120, "s01", 100)],
+                     {"s01.snb": "h"}, files=["s01.snb"])
+        [result] = self.mp._apply_ogg_songs_to_overlay(self.ctx, [self.item(100, "Tema", "Autor", 1, 120, "s01", 100)])
+        self.assertEqual(result["status"], "shared_audio")
+        self.assertEqual((self.overlay / "Sound" / "BKG" / "s01.snb").read_bytes(), b"original")
+        self.assertEqual(self.ctx["catalog"]["entries"], {})
 
 
 if __name__ == "__main__": unittest.main()

@@ -439,8 +439,9 @@ def find_compatible_packets(
         anchor = suffix[:64]
         spliced: list[tuple[Path, list[bytes], str]] = []
         for donor, pk in donors:
-            idx = pk[2].find(anchor)
-            if idx > 0 and len(pk[2]) - idx == len(suffix):
+            # El ancla tiene que estar justo donde empezaria el sufijo (puede repetirse antes).
+            idx = len(pk[2]) - len(suffix)
+            if idx > 0 and pk[2][idx:idx + 64] == anchor:
                 spliced.append((donor, [pk[0], pk[1], pk[2][:idx] + suffix], "spliced_setup_codebook"))
         return spliced
     return []
@@ -450,7 +451,8 @@ def reconstruct_ogg_from_snb(
     snb_path: Path,
     donors: list[tuple[Path, list[bytes]]],
     ffmpeg_path: Path | None = None,
-) -> tuple[bytes, str]:
+) -> tuple[bytes, str, str]:
+    """Devuelve (ogg, nombre del donador, metodo). Un empalme de codebook solo se acepta validado por FFmpeg."""
     data = snb_path.read_bytes()
     start = data.find(b"OggS")
     if start < 0:
@@ -464,11 +466,20 @@ def reconstruct_ogg_from_snb(
     choices = find_compatible_packets(donors, suffix)
     if not choices:
         raise ValueError(f"No hay cabecera donadora compatible para {snb_path.name}")
-    donor_path, packets, _ = choices[0]
-    ogg = rebuild_ogg(data, *packets)
-    if ffmpeg_path is not None:
-        validate_ogg_with_ffmpeg(ogg, ffmpeg_path, snb_path.name)
-    return ogg, donor_path.name
+    errors: list[str] = []
+    for donor_path, packets, method in choices:
+        if method == "spliced_setup_codebook" and ffmpeg_path is None:
+            errors.append(f"{donor_path.name}: el empalme de codebook necesita FFmpeg para validarse")
+            continue
+        try:
+            ogg = rebuild_ogg(data, *packets)
+            if ffmpeg_path is not None:
+                validate_ogg_with_ffmpeg(ogg, ffmpeg_path, snb_path.name)
+        except ValueError as err:
+            errors.append(f"{donor_path.name}: {err}")
+            continue
+        return ogg, donor_path.name, method
+    raise ValueError(f"Ningun donador sirve para {snb_path.name}: " + "; ".join(errors))
 
 
 def encrypt_ogg_to_snb(
@@ -638,7 +649,7 @@ def update_soundhashtable_hashes(sh_body: str, updates: dict[str, str]) -> str:
 
 def _apply_ogg_songs_to_overlay(
     ctx: dict,
-    song_items: list[tuple[dict[int, str], dict[int, str], bytes]],
+    song_items: list[tuple],
     log=lambda msg: None,
 ) -> list[dict]:
     """Inserta o repara filas y audios .ogg validados en el overlay de LoveRitmo-Server.
@@ -663,9 +674,6 @@ def _apply_ogg_songs_to_overlay(
 
     existing_ids = {int(r[1]) for r in dst_rows[1:] if r.get(1, "").isdigit()}
     existing_sn = {int(r[7]) for r in dst_rows[1:] if r.get(7, "").isdigit()}
-    existing_id_rows: dict[int, dict[int, str]] = {
-        int(r[1]): r for r in dst_rows[1:] if r.get(1, "").isdigit()
-    }
     file_owners: dict[str, set[tuple[str, str]]] = {}
     # SN de cada audio ya instalado, por cancion y archivo: otra dificultad del mismo tema lo comparte.
     installed_sn: dict[tuple[tuple[str, str], str], int] = {}
@@ -715,23 +723,22 @@ def _apply_ogg_songs_to_overlay(
     planned_files: dict[str, tuple[str, bytes]] = {}  # clave -> (nombre real, bytes .snb)
     repair_files: set[str] = set()
     catalog_dirty = False
+    songs_dirty = False
     audio_info: dict[str, tuple[str, str, str]] = {}  # clave -> (header_hex, key_hex, md5)
     renamed: dict[tuple[tuple[str, str], str], str] = {}  # (cancion, archivo original) -> archivo final
     sn_map: dict[tuple[tuple[str, str], str], int] = {}  # (cancion, archivo final) -> SoundSourceSN
     results: list[dict] = []
 
-    for src_hdr, raw_row, ogg_bytes in song_items:
+    for src_hdr, raw_row, ogg_bytes, *extra in song_items:
+        reconstruction = extra[0] if extra else "matching_setup_suffix"
         src_cols = [src_hdr[c] for c in sorted(src_hdr)]
         if src_cols != expected_cols:
             raise ValueError("Las columnas de musictable no coinciden con las de LoveRitmo")
         row = dict(raw_row)
         song_owner = owner_of(row)
         title_key = (*song_owner, row.get(4, "").strip())
+        # Misma cancion = mismo titulo, artista y dificultad. El ID no basta: cada servidor asigna los suyos.
         existing_row = existing_title_rows.get(title_key)
-        if existing_row is None and row.get(1, "").isdigit():
-            by_id = existing_id_rows.get(int(row[1]))
-            if by_id is not None and by_id.get(2, "").strip().casefold() == song_owner[0]:
-                existing_row = by_id
 
         is_repair = False
         if existing_row is not None:
@@ -746,7 +753,15 @@ def _apply_ogg_songs_to_overlay(
                 log(f"Omitida (ya existe): {row.get(2)} [Dif {row.get(4)}]")
                 results.append({"id": existing_sid, "title": row.get(2, ""), "difficulty": row.get(4, ""), "status": "already_installed"})
                 continue
+            if file_owners.get(base_fn.casefold(), set()) - {song_owner} and not reusable(existing_snb.casefold()):
+                # Reescribirlo cambiaria el audio de otra cancion que usa el mismo archivo.
+                log(f"Omitida (audio {existing_snb} compartido con otra cancion): {row.get(2)} [Dif {row.get(4)}]")
+                results.append({"id": existing_sid, "title": row.get(2, ""), "difficulty": row.get(4, ""), "status": "shared_audio"})
+                continue
             row = dict(existing_row)
+            if not any(int(entry.get("ID", -1)) == existing_sid for entry in songs_list):
+                songs_list.append(parse_song_record(dst_hdr, row))
+                songs_dirty = True
             sid = existing_sid
             is_repair = True
         else:
@@ -821,6 +836,7 @@ def _apply_ogg_songs_to_overlay(
             added_mt_lines.extend(format_musictable_row(mt_max_y, row, len(dst_hdr)))
             songs_list = [entry for entry in songs_list if int(entry.get("ID", -1)) != sid]
             songs_list.append(parse_song_record(dst_hdr, row))
+            songs_dirty = True
             file_owners.setdefault(base_fn.casefold(), set()).add(song_owner)
             existing_title_rows[title_key] = row
 
@@ -828,7 +844,7 @@ def _apply_ogg_songs_to_overlay(
             "key_hex": key_hex,
             "header_hex": header_hex,
             "filename": snb_filename,
-            "reconstruction": "matching_setup_suffix",
+            "reconstruction": reconstruction,
         }
         catalog["entries"][f"0:{sid}"] = entry_data
         existing_catalog_by_file[snb_key] = entry_data
@@ -879,10 +895,11 @@ def _apply_ogg_songs_to_overlay(
         write_atomic(ctx["catalog_path"], json.dumps(catalog, indent=2))
         settings["playable_songs"] = sum(1 for k in catalog["entries"] if k.startswith("0:"))
         write_atomic(ctx["settings_path"], json.dumps(settings, indent=2))
+    if songs_dirty:
+        write_atomic(ctx["songs_path"], json.dumps(songs_list))
 
     # La musictable al final: hasta aqui el juego no ve ninguna cancion nueva.
     if mt_spak is not None and mt_plain is not None:
-        write_atomic(ctx["songs_path"], json.dumps(songs_list))
         tables_dir.mkdir(parents=True, exist_ok=True)
         write_atomic(tables_dir / "musictable.slk", mt_plain)
         write_atomic(overlay / "PARAM" / "musictable.slk.spak", mt_spak)
@@ -925,18 +942,18 @@ def import_from_client(
         raise ValueError("No se encontraron archivos .ogg donadores en el cliente origen.")
 
     src_bkg = source_root / "MediaPath" / "Sound" / "BKG"
-    ogg_cache: dict[str, bytes] = {}
-    items: list[tuple[dict[int, str], dict[int, str], bytes]] = []
+    ogg_cache: dict[str, tuple[bytes, str]] = {}
+    items: list[tuple] = []
     for row in chosen:
         fn = _safe_audio_name(row[6])
         snb_name = f"{fn}.snb"
         key = snb_name.casefold()
         if key not in ogg_cache:
             log(f"Reconstruyendo y validando audio {snb_name}...")
-            ogg_bytes, donor_name = reconstruct_ogg_from_snb(src_bkg / snb_name, donors, ffmpeg)
-            log(f"  Audio valido ({snb_name}, donador {donor_name})")
-            ogg_cache[key] = ogg_bytes
-        items.append((src_hdr, row, ogg_cache[key]))
+            ogg_bytes, donor_name, method = reconstruct_ogg_from_snb(src_bkg / snb_name, donors, ffmpeg)
+            log(f"  Audio valido ({snb_name}, donador {donor_name}, {method})")
+            ogg_cache[key] = (ogg_bytes, method)
+        items.append((src_hdr, row, *ogg_cache[key]))
 
     return _apply_ogg_songs_to_overlay(ctx, items, log=log)
 
@@ -986,8 +1003,8 @@ def export_song_package(
             ogg_rel = f"audio/{fn}.ogg"
             if ogg_rel not in ogg_files:
                 log(f"Reconstruyendo {fn}.snb...")
-                ogg_bytes, donor_name = reconstruct_ogg_from_snb(src_bkg / f"{fn}.snb", donors, ffmpeg)
-                log(f"  Validado {fn}.ogg (donador {donor_name})")
+                ogg_bytes, donor_name, method = reconstruct_ogg_from_snb(src_bkg / f"{fn}.snb", donors, ffmpeg)
+                log(f"  Validado {fn}.ogg (donador {donor_name}, {method})")
                 ogg_files[ogg_rel] = ogg_bytes
             packaged_rows.append({"row": {str(c): row.get(c, "") for c in sorted(hdr)}, "audio": ogg_rel})
     elif source_mode == "overlay":
