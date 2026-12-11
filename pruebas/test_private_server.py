@@ -2488,6 +2488,40 @@ class FamTests(unittest.TestCase):
         self.assertEqual(self.send(1, 2036, b"\x03" + struct.pack("<I", post)), [(None, 2037, struct.pack("<BI", 3, post))])
         self.assertEqual(self.fams.presence(1, 1), [(3, 486, struct.pack("<IBB", 1, 1, 1))])
 
+    def test_story_war_and_fam_ranking(self):
+        from servidor.juego import ranking
+        self.create()
+        self.send(1, 410, b"Roberto".ljust(20, b"\0"))
+        self.send(2, 413, b"\x01" + struct.pack("<I", 7) + b"Alicia".ljust(20, b"\0"))
+        fam_id = self.fams.fam_of(1)["id"]
+        # Historia 1: objetivo 10, recompensa 1000 puntos de Fam.
+        self.assertEqual(self.send(1, 2083, struct.pack("<HIQ", 1, 4, fam_id)), [(None, 2084, struct.pack("<BHHIQ", 0, 1, 0, 4, 0))])
+        self.assertEqual(self.send(1, 470, b"\x13" + struct.pack("<H", 1)), [(None, 471, bytes((0x13, 0)))])   # aun no llega
+        self.assertEqual(self.send(2, 2083, struct.pack("<HIQ", 1, 50, fam_id))[0][2], struct.pack("<BHHIQ", 0, 1, 0, 10, 0))
+        self.assertEqual(self.send(3, 2083, struct.pack("<HIQ", 1, 5, 0)), [])                                     # sin Fam
+        state = struct.pack("<BHHI", 1, 2, 0, 0)
+        self.assertEqual(self.send(1, 470, b"\x13" + struct.pack("<H", 1)), [(None, 471, b"\x13" + state), (2, 471, b"\x12" + state)])
+        self.assertEqual(self.fams.fam_of(1)["points"], 1000)
+        [(_, _, info)] = self.send(1, 470, b"\x01" + b"Bailarines".ljust(20, b"\0"))
+        # Guerra: Carla crea otra Fam y gana a la de Alicia en Batalla Fam.
+        self.store.connection.execute("INSERT INTO character_shop_items VALUES (3000002, 3, 8, 1, 4, 0, 0, 0, 'beat', 1)")
+        self.send(3, 408, b"Rivales".ljust(20, b"\0") + bytes(100) + struct.pack("<I", 9))
+        self.assertIsNone(self.fams.record_war({1: [1], 2: [2]}, {1: 2, 2: 1}))                                  # misma Fam
+        war = self.fams.record_war({1: [1, 2], 2: [3]}, {1: 1, 2: 2})
+        self.assertEqual(war["results"], {1: self.fam.WAR_LOSS, 2: self.fam.WAR_WIN})
+        [(_, _, records)] = self.send(1, 470, b"\x06")
+        self.assertEqual((records[:2], len(records), records[6:13], records[26:29], records[30]), (bytes((6, 1)), 2 + 29, b"Rivales", struct.pack("<H", 2023) + bytes((11,)), 3))
+        self.assertEqual(self.send(3, 470, b"\x07"), [(None, 471, bytes((7, 1)) + struct.pack("<6I", 1, 0, 0, 3, 0, 0))])
+        # Ranking: Fam por puntos (Alicia 1000 + 5) y guerra (solo Fam con guerras).
+        rankings = ranking.Rankings(self.store)
+        [(_, fams)] = rankings.top(bytes((3,)))
+        self.assertEqual((fams[:2], len(fams), fams[10:20], struct.unpack_from("<I", fams, 30)[0], fams[34:40]), (bytes((3, 2)), 2 + 2 * 69, b"Bailarines", 7, b"Alicia"))
+        self.assertEqual(struct.unpack_from("<II", fams, 2 + 57), (1005, 1))
+        [(_, wars)] = rankings.top(bytes((6,)))
+        self.assertEqual((wars[:2], len(wars), wars[10:17], struct.unpack_from("<I", wars, 2 + 57)[0]), (bytes((6, 2)), 2 + 2 * 81, b"Rivales", 3))
+        self.assertEqual(rankings.find(bytes((3,)) + b"rivales".ljust(20, b"\0"))[0][1][:3], bytes((3, 0, 1)))
+        self.assertEqual(rankings.find(bytes((3,)) + b"Nadie".ljust(20, b"\0")), [(236, bytes((3, 0, 0)))])
+
     def test_fam_tag_in_room_and_profile(self):
         from servidor.comun import protocol
         with mock.patch("servidor.juego.avatar_inventory.avatar_body", lambda appearance: (1, 1)):

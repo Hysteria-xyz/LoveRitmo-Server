@@ -126,7 +126,7 @@ u8 1 | nU×usuario(0x10) | nU×usuario(0x11) | nC×pareja(0x14) | nW×boda(0x15)
   - t2: igual que t0 (no se ve).
   - t4 parejas: `couples` ORDER BY level DESC, exp DESC. nombres = a, b; valor = exp.
   - t5 bodas: igual, filtrando `married = 1`.
-  - t3/t6 (Fam): listas vacías (no hay Fam).
+  - t3/t6 (Fam): implementados en el servidor con la Fam (`servidor/juego/fam.py`).
   - Usuario: sexo = 2 si `character_gender(...) == "Female"` y si no 1. id = cuenta. nombre = `creation[:20]`.
 * **Semana / semana pasada**:
   - Tabla opcional `ranking_snapshot(tipo, semana, puesto, clave, valor)`, con una foto cada lunes.

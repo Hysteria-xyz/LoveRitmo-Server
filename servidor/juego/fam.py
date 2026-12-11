@@ -17,9 +17,11 @@ gasta el SN 23 y cambiar el nombre el SN 709; la marca gasta el SN 707 si se tie
 es gratis para el lider). Asistencia: una al dia, +10 puntos de Fam. Cada cancion jugada por un
 miembro: +1 punto. Subir de nivel (lider) con los puntos de famleveltable.
 """
+import json
 import struct
 import time
 from datetime import datetime
+from pathlib import Path
 
 NAME = 20
 INTRO = 800
@@ -47,7 +49,7 @@ CS_RENAME, SC_RENAME, SC_RENAME_ALL = 495, 496, 497
 CS_GENERIC, SC_GENERIC = 470, 471
 CS_BOARD, SC_BOARD = 2036, 2037
 HANDLED = {CS_INFO, CS_MEMBERS, CS_CREATE, CS_INVITE, CS_JOIN, CS_KICK, CS_DISSOLVE, CS_CLASS, CS_INTRO,
-           CS_RANK_NAMES, CS_CHAT, CS_URL, CS_MASTER, CS_MARK, CS_RENAME, CS_GENERIC, CS_BOARD}
+           CS_RANK_NAMES, CS_CHAT, CS_URL, CS_MASTER, CS_MARK, CS_RENAME, CS_GENERIC, CS_BOARD, 2083}
 
 MASTER, SUBMASTER, MEMBER = 1, 2, 5
 ONLINE, OFFLINE = 1, 2
@@ -64,6 +66,14 @@ LEVEL_POINTS = [0, 1000, 5000, 12000, 20000, 35000, 60000, 100000, 150000, 25000
                 510000, 610000, 712800, 1622025, 2731725, 4185000, 6566400]
 LEVEL_MEMBERS = [100, 100, 100, 100, 110, 120, 130, 140] + [150] * 12
 DEFAULT_RANKS = [b"", b"Lider", b"Sublider", b"Veterano", b"Activo", b"Miembro"]
+# Historia de Fam (famstory_info): objetivo y recompensa en puntos de Fam (tipo 101) de cada historia.
+STORIES = json.loads(Path(__file__).with_name("fam_story.json").read_text(encoding="utf-8"))["stories"]
+CS_STORY, SC_STORY = 2083, 2084
+SUB_STORY_STATE = 0x12
+# Guerra de Fam (Batalla Fam, modo 22): resultado 1 gana, 2 empata, 3 pierde. Puntos: regla propia.
+WAR_WIN, WAR_DRAW, WAR_LOSS = 1, 2, 3
+WAR_POINTS = {WAR_WIN: 30, WAR_DRAW: 10, WAR_LOSS: 5}
+WAR_HISTORY = 30
 
 # 470/471, subcomandos
 SUB_INFO, SUB_OPTION, SUB_ATTEND, SUB_UPGRADE = 1, 2, 3, 4
@@ -116,6 +126,13 @@ class FamStore:
                 points INTEGER NOT NULL DEFAULT 0, attended REAL NOT NULL DEFAULT 0, joined REAL NOT NULL)""")
             self.connection.execute("""CREATE TABLE IF NOT EXISTS fam_requests (
                 account INTEGER PRIMARY KEY, fam INTEGER NOT NULL, sent REAL NOT NULL)""")
+            self.connection.execute("""CREATE TABLE IF NOT EXISTS fam_wars (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, fam INTEGER NOT NULL, rival BLOB NOT NULL,
+                played REAL NOT NULL, result INTEGER NOT NULL)""")
+            columns = {row[1] for row in self.connection.execute("PRAGMA table_info(fams)")}
+            for column, default in (("story_idx", 1), ("story_progress", 0), ("story_done", 0)):
+                if column not in columns:
+                    self.connection.execute(f"ALTER TABLE fams ADD COLUMN {column} INTEGER NOT NULL DEFAULT {default}")
             self.connection.execute("""CREATE TABLE IF NOT EXISTS fam_board (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, fam INTEGER NOT NULL, author INTEGER NOT NULL,
                 text BLOB NOT NULL, written REAL NOT NULL)""")
@@ -134,12 +151,12 @@ class FamStore:
 
     def fam(self, fam_id):
         row = self.connection.execute(
-            "SELECT id, name, master, intro, url, mark, emblem_a, emblem_b, emblem_c, level, points, option, ranks, skin, created "
-            "FROM fams WHERE id = ?", (fam_id,)).fetchone()
+            "SELECT id, name, master, intro, url, mark, emblem_a, emblem_b, emblem_c, level, points, option, ranks, skin, created, "
+            "story_idx, story_progress, story_done FROM fams WHERE id = ?", (fam_id,)).fetchone()
         if row is None:
             return None
         keys = ("id", "name", "master", "intro", "url", "mark", "emblem_a", "emblem_b", "emblem_c", "level", "points",
-                "option", "ranks", "skin", "created")
+                "option", "ranks", "skin", "created", "story_idx", "story_progress", "story_done")
         fam = dict(zip(keys, row))
         names = [fam["ranks"][i * NAME:(i + 1) * NAME].split(b"\0", 1)[0] for i in range(RANK_NAMES)]
         fam["rank_names"] = [name or default for name, default in zip(names, DEFAULT_RANKS)] if fam["ranks"] else list(DEFAULT_RANKS)
@@ -201,7 +218,7 @@ class FamStore:
         body += struct.pack("<7I", 0, fam["level"], fam["points"], 0, 0, 0, 0)
         body += struct.pack("<BHBB", fam["option"], 0, 0, 0)
         body += b"".join(field(name) for name in fam["rank_names"])
-        body += struct.pack("<III", 1, 0, member["points"]) + bytes(64) + struct.pack("<Q", 0)
+        body += struct.pack("<III", fam["story_idx"], fam["story_progress"], member["points"]) + bytes(64) + struct.pack("<Q", 0)
         assert len(body) == 1182
         return body
 
@@ -420,6 +437,8 @@ class FamStore:
                     to_fam(fam["id"], SC_RENAME_ALL, field(name))
         elif identifier == CS_GENERIC and body:
             out.extend(self.generic(account, body, online, member, fam))
+        elif identifier == CS_STORY:
+            out.extend(self.story(account, body))
         elif identifier == CS_BOARD and body:
             out.extend(self.board(account, body, member, fam))
         return out
@@ -473,9 +492,17 @@ class FamStore:
             else:
                 reply(bytes((SUB_UPGRADE, 0)))
         elif sub == SUB_RECORDS:
-            reply(bytes((SUB_RECORDS, 0)))
+            # 29 bytes por guerra: u32, rival[20], u16 año, u8 mes, u8 dia, u8 resultado (1/2/3).
+            wars = self.wars(fam["id"]) if fam else []
+            records = b""
+            for war_id, rival, played, result in wars:
+                moment = datetime.fromtimestamp(played)
+                records += struct.pack("<I", war_id) + field(rival) + struct.pack("<HBBB", moment.year, moment.month, moment.day, result)
+            reply(bytes((SUB_RECORDS, len(wars))) + records)
         elif sub == SUB_RECORD:
-            reply(bytes((SUB_RECORD, 1)) + bytes(24))
+            # Recuento de guerras (inferido): ganadas, empatadas, perdidas, puntos de guerra y dos a 0.
+            wins, draws, losses = self.war_counts(fam["id"]) if fam else (0, 0, 0)
+            reply(bytes((SUB_RECORD, 1)) + struct.pack("<6I", wins, draws, losses, 3 * wins + draws, 0, 0))
         elif sub == SUB_REQUEST_STATE:
             requested = self.fam(pending[0]) if pending else None
             reply(bytes((SUB_REQUEST_STATE, int(requested is not None))) + field(requested["name"] if requested else b""))
@@ -542,11 +569,70 @@ class FamStore:
                 reply(struct.pack("<BBI", SUB_SKIN, 1, 0))
             else:
                 reply(bytes((SUB_SKIN, 0)))
-        elif sub == SUB_STORY_REWARD:
-            reply(bytes((SUB_STORY_REWARD, 0)))
+        elif sub == SUB_STORY_REWARD and len(body) == 3:
+            idx = struct.unpack_from("<H", body, 1)[0]
+            if fam is None or fam["story_done"] or idx != fam["story_idx"] or fam["story_progress"] < STORIES[idx - 1]["target"]:
+                reply(bytes((SUB_STORY_REWARD, 0)))
+                return out
+            last = idx == len(STORIES)
+            with self.connection:
+                self.connection.execute("UPDATE fams SET points = points + ?, story_idx = ?, story_progress = ?, story_done = ? WHERE id = ?",
+                                        (STORIES[idx - 1]["points"], idx if last else idx + 1, fam["story_progress"] if last else 0, int(last), fam["id"]))
+            state = self.story_state(self.fam(fam["id"]))
+            reply(bytes((SUB_STORY_REWARD,)) + state)
+            out.extend((a, SC_GENERIC, bytes((SUB_STORY_STATE,)) + state) for a in self.accounts(fam["id"]) if a != account and online(a))
         elif sub == SUB_RANK_HISTORY:
             reply(bytes((SUB_RANK_HISTORY, 0)))
         return out
+
+    # --- historia de Fam y guerra ---------------------------------------------------------------
+    @staticmethod
+    def story_state(fam):
+        """[res][u16 historia][u16][u32 progreso] (471/0x12 y 0x13)."""
+        return struct.pack("<BHHI", 1, fam["story_idx"], 0, fam["story_progress"])
+
+    def story(self, account, body):
+        """2083 <u16 historia, u32 valor, u64 Fam>: el cliente ya comprobo la condicion tras la partida.
+        Responde 2084 <u8, u16 historia, u16, u32 progreso, u64>."""
+        fam = self.fam_of(account)
+        if fam is None or len(body) != 14:
+            return []
+        idx, value = struct.unpack_from("<HI", body)
+        if idx == fam["story_idx"] and not fam["story_done"]:
+            target = STORIES[idx - 1]["target"]
+            fam["story_progress"] = min(target, fam["story_progress"] + min(value, target))
+            with self.connection:
+                self.connection.execute("UPDATE fams SET story_progress = ? WHERE id = ?", (fam["story_progress"], fam["id"]))
+        return [(None, SC_STORY, struct.pack("<BHHIQ", 0, fam["story_idx"], 0, fam["story_progress"], 0))]
+
+    def wars(self, fam_id):
+        return self.connection.execute("SELECT id, rival, played, result FROM fam_wars WHERE fam = ? ORDER BY id DESC LIMIT ?",
+                                       (fam_id, WAR_HISTORY)).fetchall()
+
+    def war_counts(self, fam_id):
+        counts = dict(self.connection.execute("SELECT result, COUNT(*) FROM fam_wars WHERE fam = ? GROUP BY result", (fam_id,)).fetchall())
+        return counts.get(WAR_WIN, 0), counts.get(WAR_DRAW, 0), counts.get(WAR_LOSS, 0)
+
+    def record_war(self, team_accounts, wins):
+        """Batalla Fam entre dos equipos: team_accounts {equipo: [cuentas]}, wins {equipo: rondas ganadas}.
+        Solo cuenta si cada equipo es de una Fam distinta (la de la mayoria). Devuelve el detalle o None."""
+        fams = {}
+        for team, accounts in team_accounts.items():
+            ids = [m["fam"] for m in map(self.membership, accounts) if m]
+            if ids:
+                fams[team] = max(set(ids), key=ids.count)
+        if sorted(fams) != [1, 2] or fams[1] == fams[2]:
+            return None
+        now = self.clock()
+        names = {team: self.fam(fam_id)["name"] for team, fam_id in fams.items()}
+        results = {}
+        with self.connection:
+            for team, other in ((1, 2), (2, 1)):
+                result = WAR_WIN if wins.get(team, 0) > wins.get(other, 0) else WAR_DRAW if wins.get(team, 0) == wins.get(other, 0) else WAR_LOSS
+                results[team] = result
+                self.connection.execute("INSERT INTO fam_wars (fam, rival, played, result) VALUES (?, ?, ?, ?)", (fams[team], names[other], now, result))
+                self.connection.execute("UPDATE fams SET points = points + ? WHERE id = ?", (WAR_POINTS[result], fams[team]))
+        return dict(fams=fams, results=results)
 
     # --- tablon (2036/2037) ---------------------------------------------------------------------
     def board_pages(self, mode, fam_id):

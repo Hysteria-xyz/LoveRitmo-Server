@@ -25,7 +25,8 @@ Marca cada punto con `[x]` cuando funcione. Si no funciona, escribe debajo qué 
   - Abre la ventana: deben salir los tres primeros de cada pestaña (nivel, popular, pareja y boda).
   - Cambia de página y de pestaña.
   - Busca a un jugador por nombre.
-  - Las pestañas de Fam están vacías (todavía no hay Fam). «Semana pasada» también sale vacía.
+  - Pestaña Fam: las Fam por puntos. Pestaña de guerra: solo las Fam que han jugado alguna guerra. «Semana pasada» sale vacía.
+  - En la fila de Fam salen dos números: comprobar cuál es los puntos y cuál el nivel.
 
 ### Mensajero
 - [ ] **Gritar** gratis. Lo ve todo el mundo conectado, también quien grita, y el segundo grito antes de 2 minutos no sale.
@@ -114,6 +115,7 @@ Hacen falta dos clientes, por ejemplo con Sandboxie.
 - [ ] **«[Fam]»** junto al nombre en la sala.
 - [ ] **Diario de Fam:** la pestaña de la Fam aparece, la asistencia funciona una vez al día y el tablón deja escribir y borrar.
   - Si la pestaña de la Fam nueva no aparece: el nombre de la Fam va en la ficha (554) en un sitio sin confirmar. Avísame.
+- [ ] **Historia de Fam:** jugar con miembros de la Fam hasta cumplir la primera historia (crear la Fam y 10 de lo que pida). Al recoger la recompensa suben los puntos de Fam y pasa a la siguiente historia, también en la pantalla de los demás miembros.
 - [ ] **Salir y expulsar**, y **disolver** cuando solo queda el líder.
 - [ ] **Cambiar líder, marca y nombre** con sus objetos de la tienda (SN 23, 707 y 709).
 - [ ] Al cambiar de canal, al otro le sale «Acaba de conectarse…» (puede salir en cada cambio de canal).
@@ -144,6 +146,7 @@ Hacen falta dos clientes, por ejemplo con Sandboxie.
 - [ ] **Batalla Fam** (22):
   - Pasa de ronda.
   - Todas las canciones del grupo deben estar en el catálogo; si no, ese jugador se queda esperando.
+  - **Guerra de Fam:** si cada equipo es de una Fam distinta, al terminar sale en el historial de guerras del Diario (ganada, empatada o perdida) y en el ranking de guerra.
 
 ---
 
@@ -167,3 +170,6 @@ Estos valores no salen del juego; los decidimos nosotros:
 | Premio aleatorio del jardín | el valor de la tabla como porcentaje |
 | Popularidad en el ranking | número de amigos |
 | Experiencia de pareja por canción | 100 + 5 × la experiencia de canción de los dos |
+| Puntos de Fam | +10 por asistencia al día y +1 por canción de cada miembro |
+| Guerra de Fam | 30 puntos de Fam si gana, 10 si empata y 5 si pierde |
+| Ranking de guerra | 3 por victoria y 1 por empate |

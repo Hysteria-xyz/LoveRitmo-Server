@@ -42,7 +42,6 @@ from servidor.juego import fam
 CS_HOROSCOPE, SC_HOROSCOPE, HOROSCOPE_HEARTS = 298, 299, 1
 CS_SN_EMOTION, SC_SN_EMOTION = 1504, 1505
 CS_EVENT_REWARD, SC_EVENT_REWARD = 211, 212
-CS_FAM_STORY = 2083
 CS_VISIT_FRIEND, SC_VISIT_FRIEND, VISIT_NO_ROOM = 562, 563, 303
 from servidor.juego.couple import CoupleStore
 from servidor.juego import rings
@@ -465,6 +464,15 @@ class LabServer:
         """Al terminar una partida: puntos de Fam por cada miembro que jugo (regla propia)."""
         for seat in list(room.seats.values()):
             self.fams.add_points(seat.account, fam.SONG_POINTS)
+        session = room.session
+        if session.mode == 22 and getattr(session, "round_state", None):
+            # Batalla Fam: si cada equipo es de una Fam distinta, cuenta como guerra de Fam.
+            teams = {}
+            for slot, human in session.humans.items():
+                teams.setdefault(session.teams.get(slot, 0), []).append(human["account"])
+            war = self.fams.record_war({team: teams.get(team, []) for team in (1, 2)}, session.round_state.get("wins", {}))
+            if war is not None:
+                self.event("fam_war", room_id=room.id, **war)
 
     async def manito_results(self, room):
         """Al terminar una partida: puntos para quien jugo en la misma sala que su amigo secreto."""
@@ -1341,8 +1349,6 @@ class LabServer:
                 elif identifier == CS_EVENT_REWARD and logged_in and len(body) == 5:
                     # Tienda de evento: no hay eventos activos (nunca se envia 208), asi que falta cantidad (texto 244).
                     await send(SC_EVENT_REWARD, b"\x01")
-                elif identifier == CS_FAM_STORY and logged_in:
-                    pass    # historia Fam: el cliente no espera respuesta y no hay Fam
                 elif identifier == 2018 and logged_in and len(body) == 6:
                     # Barra de tiempo de un evento: el boton espera el 2019. 3 = "No es tiempo del evento".
                     await send(2019, bytes((body[5], 3)))

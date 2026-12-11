@@ -2,7 +2,7 @@
 
 Notación: **R** = leído en el desensamblado (con dirección); **I** = inferido.
 Todos los cuerpos van tras la cabecera de 0xd bytes, en little endian. «sel» = primer byte de 272/273.
-Implementado en `servidor/juego/wedding.py` (extras de boda, tablas en `wedding_tables.json`) y `servidor/main.py` (298, 1504, 211, 2083). La caja aleatoria y la combinación quedan pendientes: el juego no trae qué dan.
+Implementado en `servidor/juego/wedding.py` (extras de boda, tablas en `wedding_tables.json`) y `servidor/main.py` (298, 1504, 211); 2083 en `servidor/juego/fam.py`. La caja aleatoria y la combinación quedan pendientes: el juego no trae qué dan.
 Envío: 0x40150f sobre [0xd58d40]. Las cadenas de texto se buscan en [0xd5c6c4] (systemmsg, clave N = fila SN N).
 
 ## A1. 208–224: evento de tienda, palabras y cupones

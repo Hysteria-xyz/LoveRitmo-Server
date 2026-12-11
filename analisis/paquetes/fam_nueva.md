@@ -81,7 +81,7 @@ Por defecto, «res» es un u8: 1 = éxito.
 | 2 | `[2][res][si 1: u8 opción]` | `[0xd5c6d4]+0xbd` = opción; UserInfo_Update; Close_FamOption | R 0x5efbe9 |
 | 3 | `[3][res][si 1: u32 ignorado][u16 año][u8 mes][u8 día][u8 hora][u8 min]` | mi miembro +0x2a..+0x2f (última asistencia) y +0x30=1; Attend_Result(1), con condiciones de Fam story 0x101/0x102; res≠1: Attend_Result(0) | R 0x5ef38f |
 | 4 | `[4][res]` | res=1: `[0xd5c6d4]+0xa5`++ y grado = ese valor (0x839a4f); siempre libera 0xd59bc3; res≠1: **no muestra nada** | R 0x5efe8a |
-| 6 | `[6][u8 n] n×{u32; char20 nombre; u16 año; u8 mes; u8 día; u8 resultado}` (32 B; **sin byte res**) | historial; resultado 1 = FAM_RECORD_WIN, 2 = DRAW, 3 = LOSE (0x65b823); Set_Record | R 0x5f0118 |
+| 6 | `[6][u8 n] n×{u32; char20 nombre; u16 año; u8 mes; u8 día; u8 resultado}` (29 B; **sin byte res**; comprobado en 0x5f01e8–0x5f0261) | historial; resultado 1 = FAM_RECORD_WIN, 2 = DRAW, 3 = LOSE (0x65b823); Set_Record | R 0x5f0118 |
 | 7 | `[7][res][si 1: 6×u32]` | guarda en comp+0x30,+0x38,+0x40,+0x34,+0x3c,+0x44 (I: récord de batalla) | R 0x5e5bf0 |
 | 9 | `[9][u8 estado][char20 nombreFam]` | `[0xd5c6d8]+0x9a` = estado; +5 = nombre. Estado 1 = solicitud pendiente (0x664b8d → FAM_CANCEL_AND_ADMISSION) | R 0x5ee93f |
 | 0xa | `[0xa][res][si 1: char20]` | 1: Admission_Confirm (FAM_ADMISSION_CONFIRM); si no, JoinUserError(res) | R 0x5ee400 |
