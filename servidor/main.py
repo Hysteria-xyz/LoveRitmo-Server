@@ -46,6 +46,7 @@ CS_VISIT_FRIEND, SC_VISIT_FRIEND, VISIT_NO_ROOM = 562, 563, 303
 from servidor.juego.couple import CoupleStore
 from servidor.juego import rings
 from servidor.juego.rings import RingStore
+from servidor.comun.protocol import CS_REQ_ECONOMIC, CS_REQ_INSTANCE, CS_REQ_QUICKMATCH, EXTENDED_PACKETS, SC_ANS_INSTANCE, SC_ANS_QUICKMATCH, SC_SEND_ECONOMIC, SHOP_ECONOMY_PACKETS
 from servidor.comun.protocol import CS_CHANGE_EQUIPCOMPOSITION, EQUIP_COMPOSITION_SIZE, SC_CHANGE_EQUIPCOMPOSITION, encode_equip_composition_result
 from servidor.juego.avatar_inventory import change_composition, body_starter_items, inventory_record
 from servidor.juego.lobby import Lobby
@@ -82,7 +83,7 @@ def diagnostic_body(identifier, body, in_room=False):
     if identifier in {CS_REQ_KEY, CS_INTERIMKEY, SC_INTERIMKEY, SC_SEND_KEY, 1, 2, 5, 6, 0x259, 0x25b, CS_CREATE_ROOM, 38, SC_SEND_ROOMINFO} or (rooms.CS_JOIN_ROOM is not None and identifier == rooms.CS_JOIN_ROOM):
         return {"body_redacted": True}
     # LOVERITMO_LOG_BODIES=1 (lo activa Consola_en_vivo.bat) registra tambien el resto de cuerpos.
-    if in_room or os.environ.get("LOVERITMO_LOG_BODIES") == "1" or identifier in ROOM_LOGGED_BODY_IDS or identifier in {CS_REQ_MUSICDATA, SC_SEND_MUSICDATA,104,105,109,110,183,184,2009,2010,1500}:
+    if in_room or os.environ.get("LOVERITMO_LOG_BODIES") == "1" or identifier in ROOM_LOGGED_BODY_IDS or identifier in {CS_REQ_MUSICDATA, SC_SEND_MUSICDATA,104,105,109,110,183,184,2009,2010,1500,*SHOP_ECONOMY_PACKETS,*EXTENDED_PACKETS}:
         return {"body_hex": body[:4096].hex(), "body_truncated": len(body) > 4096}
     return {}
 
@@ -1360,8 +1361,8 @@ class LabServer:
                     await send(284, b"\1\0\0")
                 elif identifier == 294 and logged_in and body in (b"\0", b"\1"):
                     await send(295, body + b"\0\0")
-                elif identifier == 182 and logged_in:
-                    await send(136, self.characters.economic(account))
+                elif identifier == CS_REQ_ECONOMIC and logged_in:
+                    await send(SC_SEND_ECONOMIC, self.characters.economic(account))
                 elif identifier == CS_CHANGE_EQUIPCOMPOSITION and logged_in:
                     # Guardar conjunto: el cliente espera 110 con un byte (1 = aplicado).
                     saved, detail = change_composition(self.characters, body, account)
@@ -1459,6 +1460,23 @@ class LabServer:
                             await send(17, bytes((len(starters),)) + b''.join(starters))
                             event('body_starter_clothing_sent', count=len(starters), avatar_class=detail.get('avatar_class'))
                     await send(shop.SC_ITEM_BUY, reply)
+                elif identifier == CS_REQ_QUICKMATCH and logged_in and body:
+                    sub = body[0]
+                    event("quickmatch_request", account_id=account, subcommand=sub)
+                    if sub == 5:
+                        await send(SC_ANS_QUICKMATCH, bytes((4, 1)) + struct.pack("<IHI", 0, 0, 0) + bytes(8))
+                    else:
+                        await send(SC_ANS_QUICKMATCH, bytes((sub, 0)))
+                elif identifier == CS_REQ_INSTANCE and logged_in and len(body) == 9:
+                    selector = body[0]
+                    target_id, = struct.unpack_from("<Q", body, 1)
+                    target_acc = target_id & 0xffffffff
+                    found = self.characters.get(target_acc) is not None
+                    event("instance_request", account_id=account, selector=selector, target_id=target_id, found=found)
+                    if selector == 3 and found:
+                        await send(SC_ANS_INSTANCE, bytes((3, 1)) + struct.pack("<Q", target_id))
+                    else:
+                        await send(SC_ANS_INSTANCE, bytes((selector, 0)))
                 elif identifier == shop.CS_REQ_USEITEM and logged_in:
                     coupon = self.shouts.coupon(account, self.player_name(account), body)
                     if coupon is not None:
