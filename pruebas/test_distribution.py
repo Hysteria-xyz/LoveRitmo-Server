@@ -49,7 +49,19 @@ class DisplayTests(unittest.TestCase):
                 save_settings(d, "900p", "turbo")
 
 
+def fixed_bot_settings(value):
+    """Bots de prueba que no leen data/shop-items.json (lo genera el juego y no esta en git)."""
+    profiles = [{"name": f"Bot{i}", "form": "Form_00_Female", "level": 10 * i, "accuracy": 100,
+                 "appearance": [0] * 5} for i in range(1, 6)]
+    return {"count": int(value.get("count", 0)), "profiles": profiles}
+
+
 class RealtimeOpcodeConsoleTests(unittest.TestCase):
+    def setUp(self):
+        patcher = patch("servidor.juego.bots.validate_settings", fixed_bot_settings)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_format_event_includes_direction_hex_and_name(self):
         from herramientas.live_console import format_event
         recv_line, recv_style = format_event({"time": 1700000000, "event": "received", "identifier": 25, "name": "CS_CREATE_ROOM", "payload_bytes": 33})

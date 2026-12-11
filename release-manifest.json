@@ -80,7 +80,7 @@
     "herramientas/live_console.py": "f13812e123185b17ce808b7db35b6d9b30608b73469702d25dc7e471c8dbbb27",
     "herramientas/make_report.py": "220831a885811d53cf48388b635c5d90c9bd3e7cd984202e6321a9bbe13d8c39",
     "pruebas/__init__.py": "2ead6527806dfb2772af5dc8ca329f0d11c40386f22e9963e82c5b3a3221a18e",
-    "pruebas/test_distribution.py": "99cc9831e9e53df6bbc0f076cbc7052e1c0ee304a803568ce3729eb5afc5ae70",
+    "pruebas/test_distribution.py": "a00756d7cf1ff6ce189180e1dea3e788fe9e7e0c230fe275cea067214923bca0",
     "pruebas/test_private_server.py": "d1e4f66c781d774b5efe9e6cc4203f557d7dd48b349de6a45dc45398744888b6",
     "requirements.txt": "ac19cd45d9dbb7d2e01ceb794be93616a9a12e6443c34003f500816f452ba913",
     "server.example.json": "3fe1a85b52f55e1ff89abc5800e971d8917d1ab7f2ffc12665b0c81c86861115",
