@@ -348,6 +348,126 @@ class RealtimeOpcodeConsoleTests(unittest.TestCase):
             title.finish()
             self.assertEqual(title.result_extras, [])
 
+    def test_battle_tournament_18b_packets_and_bots(self):
+        import json, struct
+        from servidor.juego import room_runtime
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            songs_path = Path(d) / "songs.json"
+            songs_path.write_text(json.dumps([{"ID": 2124, "BPM": 120, "StartDelayTime": 0, "Second": 120}]), encoding="utf-8")
+            catalog = mock.Mock(entries={"0:2124": {}})
+            tour = room_runtime.RoomSession(catalog, mode=27, songs_path=songs_path, bot_count=2)
+            tour.start()
+            # Paquete real de LoveRitmo.exe: 18 bytes (0x12, dos bytes de relleno al final).
+            pkt_18 = bytes.fromhex("1b00010019000032010200042fbae83f0000")
+            [(pid, body)] = tour.handle(186, pkt_18, slot=0)
+            self.assertEqual((pid, len(body)), (187, 28))
+            mode, sub, players, balance, npc, npc_judge, count = struct.unpack_from("<HBIBIBB", body)
+            self.assertEqual((mode, sub, players, count), (27, 1, 6400, 1))
+            self.assertTrue(1 <= balance <= 100 and npc_judge in range(5))
+            # WOW vs WOW mantiene balance sin bajarlo y empata en el incremento; WOW vs BIEN sube rojo y suma menos al NPC.
+            from unittest.mock import patch as _patch
+            tour2 = room_runtime.RoomSession(catalog, mode=27, songs_path=songs_path, bot_count=0)
+            tour2.start()
+            pkt_wow = struct.pack("<HBIHHBfHH", 27, 1, 10000, 0x0132, 2, 4, 0.5, 0, 0)[:18]
+            with _patch.object(tour2.rng, "choices", return_value=[3]):
+                [(_, b_win)] = tour2.handle(186, pkt_wow, slot=0)
+            _, _, p1, bal1, n1, nj1, _ = struct.unpack_from("<HBIBIBB", b_win)
+            self.assertEqual((nj1, n1), (3, 7500))
+            self.assertGreater(p1, n1)
+            self.assertGreater(bal1, 50)
+            with _patch.object(tour2.rng, "choices", return_value=[4]):
+                [(_, b_tie)] = tour2.handle(186, pkt_wow, slot=0)
+            _, _, p2, bal2, n2, nj2, _ = struct.unpack_from("<HBIBIBB", b_tie)
+            self.assertEqual((nj2, n2 - n1, bal2), (4, 10000, bal1))
+            pkt_bien = struct.pack("<HBIHHBfHH", 27, 1, 7500, 0x0132, 2, 3, 1.0, 0, 0)[:18]
+            with _patch.object(tour2.rng, "choices", return_value=[4]):
+                [(_, b_loss)] = tour2.handle(186, pkt_bien, slot=0)
+            _, _, p3, bal3, n3, nj3, _ = struct.unpack_from("<HBIBIBB", b_loss)
+            self.assertEqual((nj3, n3 - n2), (4, 10000))
+            self.assertLess(bal3, bal2)
+            self.assertEqual(struct.unpack_from("<BIHHB", body, 14), (0, 6400, 0x0132, 2, 4))
+            tour.bot_clock = 0.0
+            bot_pkts = tour.tick_bots(now=4.5)
+            self.assertTrue(bot_pkts)
+            self.assertTrue(all(p == 187 and len(b) == 28 and b[:3] == b"\x1b\x00\x01" for p, b in bot_pkts))
+            last_players = struct.unpack_from("<I", bot_pkts[-1][1], 3)[0]
+            self.assertGreater(last_players, 6400)
+
+    def test_ladder_sub1_rung_beat_reward_and_bots(self):
+        import json, struct
+        from servidor.juego import room_runtime
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            songs_path = Path(d) / "songs.json"
+            songs_path.write_text(json.dumps([{"ID": 2124, "BPM": 120, "StartDelayTime": 0, "Second": 120}]), encoding="utf-8")
+            catalog = mock.Mock(entries={"0:2124": {}})
+            lad = room_runtime.RoomSession(catalog, mode=21, songs_path=songs_path, bot_count=2)
+            lad.start()
+            # 186 21/1 antes del 89 se acepta sin error y el 89 siguiente no duplica el intro.
+            intro_pkts = lad.handle(186, struct.pack("<HB", 21, 1), slot=0)
+            self.assertEqual(len(intro_pkts), 1)
+            self.assertEqual(intro_pkts[0][0], 187)
+            self.assertEqual(lad.handle(89, b"", slot=0), [(90, bytes(4))])
+            # Nota WOW -> habilita lapiz -> colocar peldano da tipoBonus 1 (Beat) y suma a pair_beat.
+            [(pid5, body5)] = lad.handle(186, struct.pack("<HBIHHHBfBH", 21, 5, 5000, 0, 0, 0, 4, 0.5, 0, 0), slot=0)
+            self.assertEqual((pid5, struct.unpack_from("<HBBI", body5)), (187, (21, 5, 0, 5000)))
+            a = 1 if lad.teams[0] == 1 else 25
+            [(pid3, body3)] = lad.handle(186, struct.pack("<HBBBBBB", 21, 2, 0, a, 0, a, 1), slot=0)
+            self.assertEqual((pid3, body3[9]), (187, 1))
+            beat_bonus, = struct.unpack_from("<H", body3, 10)
+            self.assertIn(beat_bonus, room_runtime.LADDER_RUNG_BEATS)
+            self.assertEqual(lad.pair_beat[0], beat_bonus)
+            lad.bot_clock = 0.0
+            bot_pkts = lad.tick_bots(now=4.5)
+            self.assertTrue(bot_pkts)
+            self.assertTrue(all(p == 187 and len(b) == 19 and b[:3] == b"\x15\x00\x05" for p, b in bot_pkts))
+
+    def test_wow_fighter_initial_stars_uy_safe_and_f1_even_steal(self):
+        import json, struct
+        from servidor.juego import room_runtime
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            songs_path = Path(d) / "songs.json"
+            songs_path.write_text(json.dumps([{"ID": 2124, "BPM": 120, "StartDelayTime": 0, "Second": 120}]), encoding="utf-8")
+            catalog = mock.Mock(entries={"0:2124": {}})
+            wf = room_runtime.RoomSession(catalog, mode=23, songs_path=songs_path, bot_count=2)
+            wf.start()
+            pkts_89 = wf.handle(89, b"", slot=0)
+            self.assertEqual(pkts_89[0], (90, bytes(4)))
+            init_pid, init_body = pkts_89[1]
+            self.assertEqual((init_pid, init_body[3]), (187, 3))
+            for idx in range(3):
+                rec = init_body[4 + idx * 24:4 + (idx + 1) * 24]
+                self.assertEqual(struct.unpack_from("<Hi", rec, 18), (100, 0))
+            # Paquete 0xFF (progreso/frase) con f=1: ni quita estrellas ni emite BONE_RSTAR impar.
+            tick_f1 = struct.pack("<HBIHBHHBfB", 23, 1, 0, 0, 100, 0xFFFF, 0, 0xFF, 1.0, 1)
+            [(pid, body)] = wf.handle(186, tick_f1, slot=0)
+            self.assertEqual((pid, body[3]), (187, 1))
+            self.assertEqual(struct.unpack_from("<Hi", body[4:], 18), (100, 0))
+            # Ambos bots sacan BIEN (3) y solo el humano saca WOW (4) en f=1 -> quita 1 a cada bot (+2 al humano, RSTAR_2 par).
+            bien_tail = struct.pack("<HBHHBfB", 0, 10, 1, 0, 3, 1.5, 0)
+            wf.wow_fighter_step(1, 3, bien_tail)
+            wf.wow_fighter_step(2, 3, bien_tail)
+            wow_f1 = struct.pack("<HBIHBHHBfB", 23, 1, 1000, 0, 100, 1, 0, 4, 2.0, 1)
+            [(p, b)] = wf.handle(186, wow_f1, slot=0)
+            self.assertEqual((p, b[3]), (187, 3))
+            thief_rec, v1_rec, v2_rec = b[4:28], b[28:52], b[52:76]
+            self.assertEqual(struct.unpack_from("<Hi", thief_rec, 18), (102, 2))
+            self.assertEqual(struct.unpack_from("<Hi", v1_rec, 18), (99, -1))
+            self.assertEqual(struct.unpack_from("<Hi", v2_rec, 18), (99, -1))
+            # Si luego el humano saca BIEN (3) frente a bots que sacaron WOW (4), pierde 1 estrella; si tambien saca WOW, no pierde.
+            wf.wow_fighter_step(1, 4, bien_tail)
+            wf.wow_fighter_step(2, 4, bien_tail)
+            bien_pkt = struct.pack("<HBIHBHHBfB", 23, 1, 500, 0, 100, 2, 0, 3, 2.5, 0)
+            [(p_lost, b_lost)] = wf.handle(186, bien_pkt, slot=0)
+            self.assertEqual((p_lost, b_lost[3]), (187, 2))
+            self.assertEqual(wf.mode_state["stars"][0], 101)
+            wf.bot_clock = 0.0
+            bot_pkts = wf.tick_bots(now=4.5)
+            self.assertTrue(bot_pkts)
+            self.assertTrue(all(p == 187 and b[:3] == b"\x17\x00\x01" for p, b in bot_pkts))
+
 
 class MusicPorterTests(unittest.TestCase):
     def test_find_compatible_packets_exact_and_codebook_splice(self):
@@ -468,6 +588,55 @@ class MusicPorterRepairTests(unittest.TestCase):
         self.assertEqual(result["status"], "shared_audio")
         self.assertEqual((self.overlay / "Sound" / "BKG" / "s01.snb").read_bytes(), b"original")
         self.assertEqual(self.ctx["catalog"]["entries"], {})
+
+
+class BotBalanceTests(unittest.TestCase):
+    """Equilibrio con bots en Capturar WOW (23) y Torneo de batalla (27)."""
+
+    def session(self, mode, directory):
+        import json
+        from unittest import mock
+        from servidor.juego import bots, room_runtime
+        songs = Path(directory) / "songs.json"
+        songs.write_text(json.dumps([{"ID": 1, "BPM": 120, "Second": 120, "StartDelayTime": 0}]), encoding="utf-8")
+        profiles = [{"name": f"B{i}", "level": 1, "accuracy": 100, "appearance": [0] * 5, "form": "Form_00_Female"} for i in range(2)]
+        with mock.patch.object(bots, "validate_settings", lambda settings: {"count": 2, "profiles": profiles}):
+            session = room_runtime.RoomSession(mock.Mock(entries={"0:1": {}}), mode=mode, songs_path=songs, bot_count=2)
+        session.song_id = 1
+        session.start()
+        session.bot_clock = 0.0
+        return session
+
+    def test_wow_fighter_one_star_per_rival_wow(self):
+        import struct
+        with tempfile.TemporaryDirectory() as d:
+            s = self.session(23, d)
+            s.tick_bots(now=2.1)                     # un compas: los dos bots sacan WOW
+            note = struct.pack("<HBIHBHHBfB", 23, 1, 10, 0, 0, 0xFFFF, 0, 3, 0.5, 0)
+            for _ in range(10):
+                s.handle(186, note, slot=0)
+            # Cada WOW cobra como mucho una estrella a cada rival: 2 bots -> 2 estrellas, no una por nota.
+            self.assertEqual(s.mode_state["stars"][0], 98)
+            self.assertEqual((s.mode_state["stars"][1], s.mode_state["stars"][2]), (101, 101))
+
+    def test_tournament_bot_notes_play_against_rival(self):
+        import struct
+        with tempfile.TemporaryDirectory() as d:
+            s = self.session(27, d)
+            packets = s.tick_bots(now=20.0)
+            judges = {struct.unpack_from("<HBIBIBB", b)[5] for p, b in packets if p == 187}
+            self.assertGreater(s.mode_state["npc"], 0)
+            self.assertGreater(len(judges), 1)
+
+    def test_tournament_balance_clamp_is_not_stored(self):
+        import struct
+        with tempfile.TemporaryDirectory() as d:
+            s = self.session(27, d)
+            s.mode_state.update(balance=30, npc=0)
+            s.scores[0] = 5000
+            body = s.tournament_packet(0, 5000, bytes(9), 2)
+            self.assertEqual(struct.unpack_from("<HBIB", body)[3], 51)   # se envia del lado de quien va ganando
+            self.assertEqual(s.mode_state["balance"], 30)                # pero la barra guardada no salta
 
 
 if __name__ == "__main__": unittest.main()

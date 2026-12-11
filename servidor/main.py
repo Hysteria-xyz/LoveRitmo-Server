@@ -102,6 +102,12 @@ def load_registry(path):
 LOCAL_ACCOUNT = 1
 
 
+# Objetos de sala VIP: columna ItemSN de PARAM/waitingroomthemetable (el cliente envia este SN al crear o
+# editar la sala). Cualquier otro objeto general (p. ej. corazones) no es un tema.
+VIP_ROOM_ITEMS = frozenset({111, 115, 131, 157, 168, 176, 182, 183, 192, 251, 252, 359, 367, 396, 420, 424, 444,
+                            479, 493, 504, 567, 624, 631, 704, 705, 716, 753, 763, 979, 1406})
+
+
 class LabServer:
     def __init__(self, registry, game_port=16102, log=None, database=":memory:", layout=None, bkg_hosts=(), tutorial_ids=(), music_catalog=None, room_stage="info", room_theme=None, tutorial_replay=False, config=None, accounts=None, base=None):
         self.records, self.modes = load_registry(registry)
@@ -143,6 +149,7 @@ class LabServer:
         self.invites = invites.Invites()
         self.rooms.on_results = self.room_results
         self.rooms.on_title_award = self.award_title
+        self.rooms.resolve_theme = self.resolve_room_theme
         self.rooms.wallet = self
         self.layout = layout
         self.bkg_hosts = tuple(bkg_hosts)
@@ -153,6 +160,15 @@ class LabServer:
             raise ValueError("room_stage must be 'info' or 'full'")
         self.room_stage = room_stage
         self.room_theme = room_theme
+
+    def resolve_room_theme(self, account, requested=0):
+        """Tema VIP elegido al crear o editar la sala (si el jugador posee ese objeto general)."""
+        if self.room_theme is not None:
+            return self.room_theme
+        if requested not in VIP_ROOM_ITEMS:
+            return 0
+        owned = {sn for _, sn, *_ in shop.owned_items(self.characters, 8, account)}
+        return requested if requested in owned else 0
 
     def award_title(self, seat, title_id):
         """Concede el titulo ganado en Titulo arriba (14) si el jugador tiene hueco."""
@@ -826,21 +842,23 @@ class LabServer:
                                         room.id if room else 0, bool(room and room.session.started)))
         return players
 
-    async def announce_room(self, send, room, room_id, account=LOCAL_ACCOUNT):
+    async def announce_room(self, send, room, room_id, account=LOCAL_ACCOUNT, theme_id=0):
         """Informacion de la sala tras SC_CREATE_ROOM (receptores 0x005453f0, 0x005438b5, 0x005356f1)."""
         # El uint32 de este campo es la clave de WaitingRoomThemeTable (0xd5c730), no un id de cancion
         # ni de musica de lobby; room_theme permite probar un id real de esa tabla.
-        music_id = self.room_theme if self.room_theme is not None else 0
-        # El uint32 es el numero de sala: el cliente trata 301 y 302 como salas especiales.
-        await send(SC_SEND_ROOMINFO, encode_room_info(room_id, room.name[:19], room.mode, room.password, music_id))
-        self.event("room_state", room_id=room_id, theme_id=music_id, stage=self.room_stage)
+        music_id = self.room_theme if self.room_theme is not None else theme_id
         creation = self.characters.get(account)
         if self.room_stage == "full" and creation is not None:
             name = creation[:20].split(b"\0", 1)[0][:19]
             appearance = self.characters.current_appearance(account)
             titles, keep_title = self.characters.titles(account)
+            # 34 y 86 van antes que 39: en 0x00535a46, SC_BROADCAST_ROOMMASTER devuelve la sala a la
+            # basica (envia 38 con tema 0) si el cliente local recibe el rango de dueño con un tema VIP ya activo.
             await send(SC_BROADCAST_JOIN_ROOM, encode_room_player(account, name, appearance, level=self.characters.level(account), experience=self.characters.profile(account)["experience"], fam=self.fams.tag(account), titles=titles, keep_title=keep_title))
             await send(SC_BROADCAST_ROOMMASTER, encode_room_master(0, 0, account))
+        # El uint32 es el numero de sala: el cliente trata 301 y 302 como salas especiales.
+        await send(SC_SEND_ROOMINFO, encode_room_info(room_id, room.name[:19], room.mode, room.password, music_id))
+        self.event("room_state", room_id=room_id, theme_id=music_id, stage=self.room_stage)
 
     async def authenticate(self, identifier, body, ip, event):
         """Comprueba el paquete de login contra la base de cuentas; devuelve (cuenta o None, motivo)."""
@@ -1203,7 +1221,8 @@ class LabServer:
                         except (OSError, ValueError, TypeError) as error:
                             event("bots_config_rejected", detail=str(error))
                             bot_settings = {"count": 0}
-                    room_session = RoomSession(self.music_catalog, request.mode, character_name=creation[:20] if creation else b"Jugador", level=self.characters.level(account), results=self.results, experience=max(1, self.characters.profile(account)["experience"]), room_name=request.name, password=request.password, theme_id=self.room_theme if self.room_theme is not None else 0, bot_count=bot_settings["count"] if self.room_stage == "full" else 0, bot_profiles=bot_settings.get("profiles"), account=account, songs_path=self.songs_path)
+                    theme_id = self.resolve_room_theme(account, request.music_id)
+                    room_session = RoomSession(self.music_catalog, request.mode, character_name=creation[:20] if creation else b"Jugador", level=self.characters.level(account), results=self.results, experience=max(1, self.characters.profile(account)["experience"]), room_name=request.name, password=request.password, theme_id=theme_id, bot_count=bot_settings["count"] if self.room_stage == "full" else 0, bot_profiles=bot_settings.get("profiles"), account=account, songs_path=self.songs_path)
                     profile = self.characters.profile(account) if creation is not None else {"level": 1, "experience": 1}
                     titles, keep_title = self.characters.titles(account) if creation is not None else ((0, 0, 0), 0)
                     seat = Seat(account, 0, send, (creation[:20] if creation else b"Jugador").split(b"\0", 1)[0][:19] or b"Jugador",
@@ -1211,10 +1230,10 @@ class LabServer:
                                 self.characters.level(account), max(1, profile["experience"]), fam=self.fams.tag(account),
                                 titles=titles, keep_title=keep_title)
                     room = self.rooms.create(room_session, seat)
-                    self.event("create_room", room_id=room.id, name=request.name.decode("latin-1"), mode=request.mode, option=request.option, has_password=any(request.password), music_id=request.music_id)
+                    self.event("create_room", room_id=room.id, name=request.name.decode("latin-1"), mode=request.mode, option=request.option, has_password=any(request.password), music_id=request.music_id, theme_id=theme_id)
                     await send(SC_CREATE_ROOM, encode_create_room_result(room.id))
                     self.lobby.set_in_room(account, True)
-                    await self.announce_room(send, request, room.id, account)
+                    await self.announce_room(send, request, room.id, account, theme_id=theme_id)
                     if self.room_stage == "full" and creation is not None:
                         for response, payload in room_session.bot_join_packets(self.characters.current_appearance(account)):
                             await send(response, payload)
@@ -1404,6 +1423,13 @@ class LabServer:
                         await send(*packet)
                 elif identifier == 283 and logged_in and body == b"\1":
                     await send(284, b"\1\0\0")
+                elif identifier == 283 and logged_in and len(body) == 3 and body[0] == 2:
+                    # CS_REQ_BATTLETOURNAMENT: solo tiene sentido en Torneo de batalla (27); fuera de el, solo a quien pide.
+                    reply = b"\x02\x01" + body[1:3]
+                    if room is not None and room.session.mode == 27:
+                        await room.deliver(room.members(), [(284, reply)])
+                    else:
+                        await send(284, reply)
                 elif identifier == 294 and logged_in and body in (b"\0", b"\1"):
                     await send(295, body + b"\0\0")
                 elif identifier == CS_REQ_ECONOMIC and logged_in:

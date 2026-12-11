@@ -712,8 +712,8 @@ class FakeCatalog:
         return None
 
 
-def create_room_body(name=b"Sala de prueba", mode=1, password=bytes(8)):
-    return bytes((len(name),)) + name + bytes((mode, 0)) + password + struct.pack("<I", 0)
+def create_room_body(name=b"Sala de prueba", mode=1, password=bytes(8), theme_id=0):
+    return bytes((len(name),)) + name + bytes((mode, 0)) + password + struct.pack("<I", theme_id)
 
 
 TEST_JOIN = 0x7F00
@@ -781,7 +781,7 @@ class RoomTests(LobbyTests):
         bob = await self.enter("bob_2", "secret2", "Roberto")
         await alice.send(25, create_room_body())
         created = [identifier for identifier, _ in await drain(alice)]
-        self.assertEqual(created[:4], [26, 39, 34, 86])
+        self.assertEqual(created[:4], [26, 34, 86, 39])
         await bob.send(TEST_JOIN, struct.pack("<I", 1) + bytes(8))
         joined = await drain(bob)
         announced = await drain(alice)
@@ -1130,19 +1130,29 @@ class RoomTests(LobbyTests):
     async def test_second_batch_solo_modes(self):
         # Torneo (27), Capturar WOW (23), Titulo arriba (14) y los subcomandos 4/5 del monstruo (30).
         alice, = await self.started_room(27)
+        await alice.send(283, b"\x02\x01\x00")
+        self.assertEqual(await alice.receive(), (284, b"\x02\x01\x01\x00"))
         await alice.send(186, struct.pack("<HBIHHBf", 27, 1, 100, 0, 0, 4, 0.5))
         identifier, body = await alice.receive()
         mode, sub, players, balance, npc, npc_judge, count = struct.unpack_from("<HBIBIBB", body)
         self.assertEqual((identifier, mode, sub, players, count, len(body)), (187, 27, 1, 100, 1, 28))
         self.assertTrue(1 <= balance <= 100 and npc_judge in range(5))
         self.assertEqual(struct.unpack_from("<BI", body, 14), (0, 100))
+        await alice.send(186, struct.pack("<HBIHHBfH", 27, 1, 50, 1, 1, 3, 1.0, 0))
+        identifier2, body2 = await alice.receive()
+        self.assertEqual((identifier2, len(body2), struct.unpack_from("<BI", body2, 14)), (187, 28, (0, 150)))
         alice.close()
 
     async def test_wow_fighter_title_and_monster_subcommands(self):
         alice, = await self.started_room(23)
+        await alice.send(89, b"")
+        r90, intro = await alice.receive(), await alice.receive()
+        self.assertEqual(r90, (90, bytes(4)))
+        self.assertEqual(intro[0], 187)
+        self.assertEqual(struct.unpack_from("<Hi", intro[1], 22), (room_runtime.STARS_START, 0))
         note = struct.pack("<HBIHBHHBfB", 23, 1, 10, 0, 0, 0xFFFF, 0, 4, 0.5, 0)
         await alice.send(186, note)
-        self.assertEqual(await alice.receive(), (187, struct.pack("<HBBBI", 23, 1, 1, 0, 10) + note[7:20] + struct.pack("<Hi", 0xFFFF, 3)))
+        self.assertEqual(await alice.receive(), (187, struct.pack("<HBBBI", 23, 1, 1, 0, 10) + note[7:20] + struct.pack("<Hi", room_runtime.STARS_START, 0)))
         await alice.send(30, b"")
         await drain(alice)
         await alice.send(25, create_room_body(mode=14))
@@ -1384,8 +1394,16 @@ class RoomTests(LobbyTests):
         await drain(bob)
         await alice.send(186, rung)
         self.assertEqual(await alice.receive(), (187, struct.pack("<HBB", 21, 2, 1)))
-        self.assertEqual(await alice.receive(), (187, struct.pack("<HBBB", 21, 3, 0, 0) + rung[4:8] + bytes(3)))
-        self.assertEqual(await bob.receive(), (187, struct.pack("<HBBB", 21, 3, 0, 0) + rung[4:8] + bytes(3)))
+        alice_rung = await alice.receive()
+        bob_rung = await bob.receive()
+        self.assertEqual(alice_rung, bob_rung)
+        self.assertEqual(alice_rung[0], 187)
+        self.assertEqual(alice_rung[1][:9], struct.pack("<HBBB", 21, 3, 0, 0) + rung[4:8])
+        bonus_type = alice_rung[1][9]
+        bonus_val, = struct.unpack_from("<H", alice_rung[1], 10)
+        self.assertEqual(bonus_type, 1)
+        self.assertIn(bonus_val, room_runtime.LADDER_RUNG_BEATS)
+        self.assertEqual(session.pair_beat[0], bonus_val)
         await bob.send(186, rung)  # Roberto no tiene WOW
         self.assertEqual(await drain(bob), [(187, struct.pack("<HBB", 21, 2, 0))])
         await alice.send(186, struct.pack("<HB", 21, 4))
@@ -2393,6 +2411,67 @@ class RoomTests(LobbyTests):
         self.assertEqual(await drain(bob), [(2052, struct.pack("<BBQ", 3, 1, note_id))])
         await bob.send(2051, struct.pack("<BQ", 3, note_id))
         self.assertEqual(await drain(bob), [(2052, b"\x03\x00")])
+        alice.close()
+        bob.close()
+
+    async def test_vip_room_theme_persists_in_room_info_and_lobby_list(self):
+        with self.server.characters.connection:
+            self.server.characters.connection.execute(
+                "INSERT INTO character_shop_items VALUES (3000099, ?, 8, 1406, 4, 0, 0, 0, 'cash', 1)",
+                (self.alice,),
+            )
+        bob = await self.enter("bob_2", "secret2", "Roberto")
+        await drain(bob)
+        await bob.send(rooms.CS_ROOMLIST_LISTEN, b"")
+        await drain(bob)
+        alice = await self.enter("alice", "secret1", "Alicia")
+        await drain(alice)
+        await alice.send(25, create_room_body(b"Navidad VIP", theme_id=1406))
+        packets = await drain_until(alice, lambda batch: any(pid == 39 for pid, _ in batch))
+        pids = [pid for pid, _ in packets]
+        self.assertLess(pids.index(86), pids.index(39))
+        room_info = next(body for pid, body in packets if pid == 39)
+        self.assertEqual(struct.unpack_from("<I", room_info, 34)[0], 1406)
+
+        lobby_packets = await drain_until(bob, lambda batch: any(pid == 96 for pid, _ in batch))
+        room_list_entry = [body for pid, body in lobby_packets if pid == 96][-1]
+        self.assertEqual(struct.unpack_from("<I", room_list_entry, 27)[0], 1406)
+
+        await bob.send(TEST_JOIN, struct.pack("<I", 1) + bytes(8))
+        bob_packets = await drain_until(bob, lambda batch: any(pid == 39 for pid, _ in batch))
+        bob_info = next(body for pid, body in bob_packets if pid == 39)
+        self.assertEqual(struct.unpack_from("<I", bob_info, 34)[0], 1406)
+        await drain(alice)
+
+        # Editar la sala (38) a un tema no poseido revierte a 0 y a uno poseido vuelve a 1406.
+        edit_header = bytes((2,)) + b"Navidad VIP".ljust(20, b"\0") + bytes((1,)) + bytes(8)
+        await alice.send(38, edit_header + struct.pack("<I", 9999))
+        updated = await drain_until(alice, lambda batch: any(pid == 39 for pid, _ in batch))
+        self.assertEqual(struct.unpack_from("<I", next(body for pid, body in updated if pid == 39), 34)[0], 0)
+        await drain(bob)
+
+        await alice.send(38, edit_header + struct.pack("<I", 1406))
+        restored = await drain_until(alice, lambda batch: any(pid == 39 for pid, _ in batch))
+        self.assertEqual(struct.unpack_from("<I", next(body for pid, body in restored if pid == 39), 34)[0], 1406)
+
+        # Un objeto general que no es tema (Corazon x10) no sirve como sala VIP aunque se tenga.
+        with self.server.characters.connection:
+            self.server.characters.connection.execute(
+                "INSERT INTO character_shop_items VALUES (3000100, ?, 8, 34, 4, 0, 0, 0, 'cash', 1)", (self.alice,))
+        await alice.send(38, edit_header + struct.pack("<I", 34))
+        hearts = await drain_until(alice, lambda batch: any(pid == 39 for pid, _ in batch))
+        self.assertEqual(struct.unpack_from("<I", next(body for pid, body in hearts if pid == 39), 34)[0], 0)
+        await drain(bob)
+
+        await bob.send(30, b"")
+        await alice.send(30, b"")
+        await drain(bob)
+        await drain(alice)
+
+        # Quien no posee el VIP crea sala normal (theme_id=0) aunque envie 1406.
+        await bob.send(25, create_room_body(b"Sin VIP", theme_id=1406))
+        no_vip_packets = await drain_until(bob, lambda batch: any(pid == 39 for pid, _ in batch))
+        self.assertEqual(struct.unpack_from("<I", next(body for pid, body in no_vip_packets if pid == 39), 34)[0], 0)
         alice.close()
         bob.close()
 
