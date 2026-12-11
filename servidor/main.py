@@ -29,6 +29,7 @@ from servidor.juego.bots import load_settings as load_bots
 from servidor.juego.match_results import MatchResults
 from servidor.juego.lobby_replies import is_notice, lobby_reply
 from servidor.juego import manito
+from servidor.juego import fam_quickmatch
 from servidor.juego.manito import ManitoStore
 from servidor.juego import messenger
 from servidor.juego.messenger import MessengerStore
@@ -46,7 +47,7 @@ CS_VISIT_FRIEND, SC_VISIT_FRIEND, VISIT_NO_ROOM = 562, 563, 303
 from servidor.juego.couple import CoupleStore
 from servidor.juego import rings
 from servidor.juego.rings import RingStore
-from servidor.comun.protocol import CS_REQ_ECONOMIC, CS_REQ_INSTANCE, CS_REQ_QUICKMATCH, EXTENDED_PACKETS, SC_ANS_INSTANCE, SC_ANS_QUICKMATCH, SC_SEND_ECONOMIC, SHOP_ECONOMY_PACKETS
+from servidor.comun.protocol import CS_REQ_ECONOMIC, CS_REQ_INSTANCE, CS_REQ_QUICKMATCH, EXTENDED_PACKETS, SC_ANS_QUICKMATCH, SC_SEND_ECONOMIC, SHOP_ECONOMY_PACKETS
 from servidor.comun.protocol import CS_CHANGE_EQUIPCOMPOSITION, EQUIP_COMPOSITION_SIZE, SC_CHANGE_EQUIPCOMPOSITION, encode_equip_composition_result
 from servidor.juego.avatar_inventory import change_composition, body_starter_items, inventory_record
 from servidor.juego.lobby import Lobby
@@ -137,6 +138,7 @@ class LabServer:
         self.rankings = ranking.Rankings(self.characters, self.messenger)
         self.shouts = shout.Shouts(self.characters, self.item_prices)
         self.fams = fam.FamStore(self.characters)
+        self.quickmatch = fam_quickmatch.FamQuickMatch(self.fams, self.is_online)
         self.wedding = wedding.WeddingExtras(self.couples, self.characters, self.mail, gender=self.gender_name)
         self.invites = invites.Invites()
         self.rooms.on_results = self.room_results
@@ -172,6 +174,14 @@ class LabServer:
             return None
         profile["beat"] -= beat
         profile["hearts"] -= hearts
+        self.characters.update_profile(profile, account)
+        return 136, self.characters.economic(account)
+
+    def give(self, account, beat=0, hearts=0):
+        """Suma Beat y corazones (caja de la suerte) y devuelve el 136 con los saldos nuevos."""
+        profile = self.characters.profile(account)
+        profile["beat"] = min(2147483647, profile["beat"] + beat)
+        profile["hearts"] = min(2147483647, profile["hearts"] + hearts)
         self.characters.update_profile(profile, account)
         return 136, self.characters.economic(account)
 
@@ -638,6 +648,8 @@ class LabServer:
         # El cliente no pide el buzon: un 526 por correo (0x00450400).
         for packet in self.mail.packets(account):
             await send(*packet)
+        for packet in self.mail.notes(account):
+            await send(*packet)
 
     async def mail_packet(self, account, identifier, body, send, event):
         """Correo del mensajero y regalos (servidor/juego/mail.py)."""
@@ -728,12 +740,14 @@ class LabServer:
             event("msn_whisper", delivered=bool(delivered), length=len(text))
             await send(messenger.SC_REQWHISPER, b"\x01" if delivered else b"\x02")
         elif identifier == messenger.CS_REQINSTANCE and messenger.decode_instance(body) is not None:
-            names, text = messenger.decode_instance(body)
+            names, text, decoration = messenger.decode_instance(body)
             delivered = 0
             for name in names[:20]:
                 target = m.account_by_name(name)
                 if target is not None and target != account and not m.is_blocked(target, account):
                     delivered += await self.push(target, messenger.SC_SENDINSTANCE, messenger.encode_instance(me, m.name_of(target), text))
+                    # Copia en el buzon de notas del destinatario (2052 sub 2): le llega ahora o al entrar.
+                    await self.push(target, *self.mail.note(target, me, m.name_of(target) or b"", text, decoration))
             event("msn_instance", recipients=len(names), delivered=delivered)
             await send(messenger.SC_REQINSTANCE, b"\x01")
         elif identifier == messenger.CS_CHARINFORENEW and m.save_profile(account, body, lambda value: self.owns_item(account, value)):
@@ -1303,7 +1317,7 @@ class LabServer:
                     await room.deliver(room.members(), [(2010, bytes(body))])
                 elif identifier == 47 and room is not None and logged_in and not self.lobby.allow_chat(account):
                     event("chat_rejected", detail="antispam", in_room=True)
-                elif room is not None and logged_in and (identifier in (186, 111, 134, 153, 161, 163, 165, 179, rooms.CS_REQ_MONSTERHUNT, rooms.CS_REQ_BAN, rooms.CS_DUAL_EMOTION, rooms.CS_DUAL_EMOTION_ANSWER, rooms.CS_MULTI_EMOTION, 38, 68, 42, 70, 45, 49, 201, 159, 40, 89, 47, 72, 74, 80, 84, 56, 36, rooms.CS_REQ_SLOT, rooms.CS_REQ_MASTERPOWER) or (identifier == 749 and len(body) == 3 and body[0] == 2)):
+                elif room is not None and logged_in and (identifier in (186, 111, 134, 149, 153, 161, 2004, 163, 165, 179, rooms.CS_REQ_MONSTERHUNT, rooms.CS_REQ_BAN, rooms.CS_DUAL_EMOTION, rooms.CS_DUAL_EMOTION_ANSWER, rooms.CS_MULTI_EMOTION, 38, 68, 42, 70, 45, 49, 201, 159, 40, 89, 47, 72, 74, 80, 84, 56, 36, rooms.CS_REQ_SLOT, rooms.CS_REQ_MASTERPOWER) or (identifier == 749 and len(body) == 3 and body[0] == 2)):
                     room_session = room.session
                     try:
                         handled = await room.handle(seat, identifier, body)
@@ -1475,22 +1489,29 @@ class LabServer:
                             event('body_starter_clothing_sent', count=len(starters), avatar_class=detail.get('avatar_class'))
                     await send(shop.SC_ITEM_BUY, reply)
                 elif identifier == CS_REQ_QUICKMATCH and logged_in and body:
+                    # Partida rapida de la Batalla Fam (servidor/juego/fam_quickmatch.py).
                     sub = body[0]
                     event("quickmatch_request", account_id=account, subcommand=sub)
-                    if sub == 5:
-                        await send(SC_ANS_QUICKMATCH, bytes((4, 1)) + struct.pack("<IHI", 0, 0, 0) + bytes(8))
+                    if sub == fam_quickmatch.ROOM and len(body) == 15:
+                        channel, room_id = struct.unpack_from("<HI", body, 1)
+                        room = self.rooms.get(room_id)
+                        master = room.master_seat() if room is not None else None
+                        replies = []
+                        if master is not None and master.account == account and room.session.mode == 22:
+                            # La clave de la sala, no la del paquete (puede traer basura tras el NUL).
+                            replies, teams = self.quickmatch.room(account, channel, room_id, room.session.password)
+                            if teams:
+                                await room.deliver(room.members(), room.fix_teams(teams))
+                                event("quickmatch_room", room_id=room_id, teams=teams)
                     else:
-                        await send(SC_ANS_QUICKMATCH, bytes((sub, 0)))
+                        replies = self.quickmatch.request(account, body)
+                    for target, payload in replies:
+                        await self.push(target, SC_ANS_QUICKMATCH, payload)
                 elif identifier == CS_REQ_INSTANCE and logged_in and len(body) == 9:
-                    selector = body[0]
-                    target_id, = struct.unpack_from("<Q", body, 1)
-                    target_acc = target_id & 0xffffffff
-                    found = self.characters.get(target_acc) is not None
-                    event("instance_request", account_id=account, selector=selector, target_id=target_id, found=found)
-                    if selector == 3 and found:
-                        await send(SC_ANS_INSTANCE, bytes((3, 1)) + struct.pack("<Q", target_id))
-                    else:
-                        await send(SC_ANS_INSTANCE, bytes((selector, 0)))
+                    # 2051 no son instancias: borra una nota del buzon (servidor/juego/mail.py).
+                    reply = self.mail.delete_note(account, body)
+                    event("note_delete", account_id=account, deleted=reply[1][1] == 1)
+                    await send(*reply)
                 elif identifier == shop.CS_REQ_USEITEM and logged_in:
                     coupon = self.shouts.coupon(account, self.player_name(account), body)
                     if coupon is not None:

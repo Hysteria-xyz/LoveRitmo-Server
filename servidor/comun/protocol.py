@@ -333,9 +333,11 @@ LOBBY_GROUPS = {"Principiantes": 1, "Normal 1": 2, "Profesional": 4, "FAM": 5}
 # tipo de canal; no esta confirmada contra un servidor original.
 CHANNEL_CATEGORY_GROUPS = {1: 1, 2: 2, 3: 2, 4: 2, 5: 2, 6: 2, 14: 2, 7: 4, 8: 4, 9: 4, 10: 4, 11: 4, 12: 5, 13: 5}
 # Canales por categoria en el diseno por defecto. El orden fija los ids dentro de cada grupo.
-# Un solo canal ("Libre 1", niveles 1..10): el juego no dice en que canal entra, asi que separar
-# canales exige un puerto por canal. --layout permite otro diseno (ej. 1:3,2:4,14:1,7:3,8:4,12:2,13:2).
-CHANNEL_CATEGORY_COUNTS = {8: 1}
+# Un canal "Libre 1" (niveles 1..10) y un "Fam batalla 1": el juego no dice en que canal entra, asi
+# que los dos llevan al mismo servidor y comparten salas. El de Fam hace falta para la partida rapida
+# de la Batalla Fam: quien crea la sala busca un canal de categoria 12 y, sin el, se queda parado
+# (0x0060ee4b). --layout permite otro diseno (ej. 1:3,2:4,14:1,7:3,8:4,12:2,13:2).
+CHANNEL_CATEGORY_COUNTS = {8: 1, 12: 1}
 
 
 def default_channels(port, address=b"127.0.0.1", layout=None):

@@ -15,10 +15,17 @@ from servidor.juego.messenger import NAME, name_field, read_name
 CS_CHECK_MAILITEM, CS_REQ_PRESENTITEM, SC_SEND_PRESENTITEM = 137, 138, 139
 SC_MSN_MAIL, CS_MSN_ADDMAIL, SC_MSN_ADDMAIL = 526, 527, 528
 CS_MSN_SUBMAIL, CS_MSN_CHECKMAIL, CS_MSN_MAILITEM, SC_MSN_MAILITEM = 529, 530, 531, 532
+# Buzon de notas (4.a pestaña del buzon, CNoteBox [0xd5c860]): copia de cada mensaje instantaneo (541).
+# 2052 sub 2 la da de alta (receptor 0x004512dd; el cliente nunca la pide) y 2051 <3, u64 id> la borra
+# -> 2052 <3, 1, u64 id>. Se guardan en la tabla del correo con el tipo 9, asi los ids nunca coinciden
+# con los de una carta (al pulsar una nota el cliente tambien la busca en el buzon, 0x00432039).
+CS_REQ_NOTE, SC_ANS_NOTE = 2051, 2052
+NOTE_ADD, NOTE_DELETE = 2, 3
+NOTE_TEXT = 120   # char[120] y char[20] seguidos en la pila y sin NUL forzado: siempre con NUL al final
 HANDLED = {CS_CHECK_MAILITEM, CS_REQ_PRESENTITEM, CS_MSN_ADDMAIL, CS_MSN_SUBMAIL, CS_MSN_CHECKMAIL, CS_MSN_MAILITEM}
 
 # Tipos de correo (CMail+0x10): 1 carta, 3 regalo, 4 deseo (el objeto que se pide, sin cobrar).
-LETTER, GIFT, WISH = 1, 3, 4
+LETTER, GIFT, WISH, NOTE = 1, 3, 4, 9
 # 528: resultado del envio (MAIL_SEND, MAIL_NOUSER, MAIL_BLOCK, MAIL_FULL, MAIL_ITEMFAIL).
 SENT, NO_USER, BLOCKED, FULL, ITEM_FAIL = 1, 2, 3, 4, 5
 # 139: 1 recibido, 3 inventario lleno, 8 "Falla en la obtencion del item".
@@ -98,8 +105,8 @@ class MailStore:
         return dict(zip(columns, row))
 
     def inbox(self, owner):
-        ids = [r[0] for r in self.connection.execute("SELECT id FROM mail WHERE owner = ? AND expires > ? ORDER BY id",
-                                                     (owner, int(clock())))]
+        ids = [r[0] for r in self.connection.execute("SELECT id FROM mail WHERE owner = ? AND expires > ? AND type != ? ORDER BY id",
+                                                     (owner, int(clock()), NOTE))]
         return [self.mail(owner, i) for i in ids]
 
     def packets(self, owner):
@@ -129,6 +136,40 @@ class MailStore:
                  item["kind"], item["sn"], item["duration"], item_state, price, currency))
         return SC_MSN_MAIL, self.encode(self.mail(owner, cursor.lastrowid))
 
+    # --- notas (mensajes instantaneos guardados) -------------------------------------------------
+    def note(self, owner, sender, receiver, text, decoration=0):
+        """Guarda la copia de un 541 y devuelve su 2052 sub 2. La decoracion va en item_sn."""
+        now = int(clock())
+        with self.connection:
+            cursor = self.connection.execute(
+                "INSERT INTO mail (owner, type, sender, receiver, title, text, sent, expires, state, item_sn) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)",
+                (owner, NOTE, bytes(sender), bytes(receiver), b"", bytes(text)[:NOTE_TEXT - 1], now, now + MAIL_DAYS * 86400, decoration))
+        return self.encode_note(self.mail(owner, cursor.lastrowid))
+
+    def notes(self, owner):
+        """Un 2052 sub 2 por nota viva: se mandan al entrar en el mensajero."""
+        rows = self.connection.execute("SELECT id FROM mail WHERE owner = ? AND expires > ? AND type = ? ORDER BY id",
+                                       (owner, int(clock()), NOTE)).fetchall()
+        return [self.encode_note(self.mail(owner, row[0])) for row in rows]
+
+    @staticmethod
+    def encode_note(note):
+        """2052 sub 2 (161 bytes con sub y resultado): u64 id | u32 decoracion | char[20] remitente |
+        char[120] texto | fecha (la caducidad: el buzon muestra los dias que quedan)."""
+        return SC_ANS_NOTE, (struct.pack("<BBQI", NOTE_ADD, 1, note["id"], note["item_sn"]) + name_field(note["sender"])
+                             + bytes(note["text"])[:NOTE_TEXT - 1].ljust(NOTE_TEXT, b"\0") + system_date(note["expires"]))
+
+    def delete_note(self, owner, body):
+        """2051 <3, u64 id> -> 2052 <3, 1, u64 id> si la nota era suya; si no, <sub, 0>."""
+        if len(body) == 9 and body[0] == NOTE_DELETE:
+            note_id, = struct.unpack_from("<Q", body, 1)
+            with self.connection:
+                deleted = self.connection.execute("DELETE FROM mail WHERE id = ? AND owner = ? AND type = ?", (note_id, owner, NOTE)).rowcount
+            if deleted:
+                return SC_ANS_NOTE, struct.pack("<BBQ", NOTE_DELETE, 1, note_id)
+        return SC_ANS_NOTE, bytes((body[0] if body else 0, 0))
+
     def system_mail(self, owner, title, text, kind, sn, duration=4):
         """Correo con un objeto de regalo del propio servidor (premio del jardin)."""
         return self.deliver(owner, GIFT, SYSTEM_NAME, self.messenger.name_of(owner) or b"", title, text,
@@ -154,7 +195,7 @@ class MailStore:
             return reply(NO_USER)
         if self.messenger.is_blocked(target, account):
             return reply(BLOCKED)
-        if self.connection.execute("SELECT COUNT(*) FROM mail WHERE owner = ? AND expires > ?", (target, int(clock()))).fetchone()[0] >= INBOX_MAX:
+        if self.connection.execute("SELECT COUNT(*) FROM mail WHERE owner = ? AND expires > ? AND type != ?", (target, int(clock()), NOTE)).fetchone()[0] >= INBOX_MAX:
             return reply(FULL)
         kind, item = request["type"], request["item"]
         sender = self.messenger.name_of(account) or b""

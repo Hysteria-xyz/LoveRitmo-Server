@@ -42,7 +42,7 @@ Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENT
 
 ## 3. Lobby
 
-- **Un canal (Libre 1)** con su ocupación real. Se pueden configurar más.
+- **Dos canales (Libre 1 y Fam batalla 1)** con su ocupación real; llevan al mismo servidor. Se pueden configurar más.
 - **Chat del lobby** entre todos los jugadores, con antispam: más de 5 mensajes en 5 s silencian durante 30 s. *Probado con el juego.*
 - **Lista de salas** (91 → 95/96, con cambios y cierres en directo). *Probado con el juego.*
 - **Detalles de sala** al elegir una de la lista (196 → 197): quién está, canción, BPM y cuenta atrás. *Probado con el juego.*
@@ -112,6 +112,7 @@ Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENT
 - **Visitar a un amigo** (562 → 563): dice si está conectado y en qué sala.
 - **Perfil del diario:** descripción, cumpleaños y objetos propios.
 - **Correo y regalos:** cartas entre jugadores, regalar objetos de la tienda o corazones, deseos, buzón al entrar y aviso en caliente, leer, borrar y recoger el regalo en el inventario.
+- **Buzón de notas** (2051/2052): cada mensaje instantáneo deja una nota en la 4.ª pestaña del buzón del destinatario, que puede borrarla. Dura 30 días.
 
 ## 7. Parejas
 
@@ -124,6 +125,8 @@ Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENT
 - **Fiesta de parejas** (modo 3): parejas de dos en la sala, no se empieza con una pareja incompleta, marcador y corazones de cada pareja durante la canción y resultados con la puntuación real (antes salía 0).
 - **Escenario amistoso, Parejas al ataque y Salta salta** (modos 9, 15 y 19): parejas en la sala, puntuación durante la canción (combo de pareja y tiempo de Beat en el 15, saltos sincronizados en el 19) y resultados con la puntuación real. Salta salta se puede jugar solo.
 - **Más modos con marcador**: Sin parar (17 y 18), Mucho Beat (13), La rebelión de Rodolfo (20), Escalera del destino (21) y Revientate bomba (4). Batalla Fam (22) ya no se congela y decide las rondas. Arreglado el paquete de Batalla en equipos (2 y 7), que podía cerrar el juego.
+- **Bomba siguiente (149):** tras explotar, el juego pide la bomba y el servidor la da al siguiente jugador.
+- **Caja de la suerte** (2004/2005) en la sala de espera: aparece de vez en cuando, el primero que la pulsa se la queda y gana Beat o corazones.
 - **Segunda tanda de modos**: Torneo de batalla (27) con rival simulado, Equipo Pang Pang (25), Capturar WOW (23) con estrellas, Título ¡Arriba! (14) con votos, la bomba de Revientate bomba (4), Fiesta de encuentros (5) con parejas, eliminaciones en Sobrevivencia (8) y los subcomandos 4/5 de Derrota al monstruo (30).
 - **Tercera tanda de modos**: duelos de Batalla de puntaje (12) y del Baile 1:1 (16), veredicto de las rondas de Rodolfo (20), la Escalera del destino (21) con peldaños y cajas de premio, y la vida del jefe y las cartas de premio de Derrota al monstruo (30).
 - **Derrota al monstruo (30) completo**: ataques del jefe según su vida, racha de WOW de la sala, coste en Beat al empezar y corazones por la segunda carta.
@@ -153,6 +156,7 @@ Estado a 10 de diciembre de 2026. Lo que falta está en [PENDIENTES.md](PENDIENT
 - **Puntos de Fam:** 1 por cada canción que juega un miembro. Aviso a los demás al conectarse.
 - **Historia de Fam:** las 200 historias del juego; el progreso se guarda y la recompensa da los puntos de Fam de la tabla y pasa a la siguiente.
 - **Guerra de Fam:** una Batalla Fam entre dos Fam distintas queda en el historial (ganada, empatada o perdida), da puntos de Fam y cuenta para el ranking de guerra.
+- **Partida rápida de la Batalla Fam** (2040/2041): registrar 2, 3 o 4 jugadores de la Fam, emparejar con otra Fam del mismo tamaño, el líder crea la sala en el canal «Fam batalla 1» y los demás entran solos, cada Fam en su equipo.
 - **Ganadores de la Batalla Fam** (470/0x18): una temporada por semana (de lunes a domingo); gana la Fam con más puntos de guerra (3 por victoria y 1 por empate). Salen las 20 últimas semanas terminadas.
 - **«[Fam]»** junto al nombre en la sala.
 

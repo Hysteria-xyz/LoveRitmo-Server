@@ -14,14 +14,9 @@ El juego no trae estos datos; hay que elegirlos antes de programarlos.
 
 ## 2. Falta programar
 
+- **Caja de la suerte:** solo da Beat y corazones. Falta el premio de objeto (ITEM_GET, depende de la caja aleatoria) y el de experiencia (EXP_GET, habría que mandar también la subida de nivel).
 - **Música:** `tutorial_mission.snb` (la música del tutorial) no se puede reconstruir: ningún audio del juego tiene una cabecera compatible.
-- **Paquetes que el juego no ha mandado en ninguna prueba;** se harán cuando se prueben esas partes:
-  - bomba: 149 (`CBombEvent_ReqBombMission`, una petición con temporizador). La puntuación (153) y la bomba (151) ya están hechas;
-  - partida rápida de Fam: 2040 (`GameStage_FamQuickMatch`, buscar rival para la Batalla Fam automáticamente);
-  - instancias: 2051.
-
-  La batalla (113, 115 y 118) no tiene envío en el juego: solo aparece en la tabla de nombres.
-- **Sala:** caja de la suerte (2004/2005), solo si el servidor la hace aparecer.
+- La batalla (113, 115 y 118) no tiene envío en el juego: solo aparece en la tabla de nombres.
 - **Otros:**
   - XIGNCODE y GameGuard: 167 y 267;
   - aviso de objetos raros en el chat: 2081 → 2082 (depende de la caja aleatoria).

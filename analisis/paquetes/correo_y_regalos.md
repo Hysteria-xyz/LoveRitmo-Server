@@ -34,7 +34,7 @@ Interfaz: `CUIPopupContent_RenewalMailBox`, `_Mail_Read`, `_Mail_Write`, `_Mail_
 * Tipos de correo (+0x10):
   - 3 = regalo: la lectura pide 531 (R 0x42cb24) y el buzón lo trata como regalo (R 0x4352e8).
   - 4 = deseo, "Wish" (R 0x42cb29).
-  - 9 = mensaje instantáneo guardado: otra pestaña. Se borra con 2051 sub 3 (R 0x42a551, 0x431ed7).
+  - 9 = mensaje instantáneo guardado: otra pestaña (notas, `CNoteBox [0xd5c860]`). No llega por 526: ver «Buzón de notas» al final.
   - Los demás tipos son carta normal (0x422e1c). `Mail_Write` y `Mail_Reply` envían el tipo **1** (R 0x430f97, 0x42d446).
 * El remitente es +0x18: `Read_Wish` lo usa como destinatario del regalo (R 0x427a87–0x427aa7). El segundo nombre debe de ser el destinatario (I).
 
@@ -221,3 +221,15 @@ mail_item(mail_id PK→mail, kind INT, sn_or_amount INT, duration INT, extra_uid
 8. **137**: marcar el deseo como cumplido (opcional).
 9. **Correo del sistema** (premio del jardín): `sender_name = b"Sistema"`, `type = 3` y `mail_item(kind=1/7/8/9/17, SN real, duración, estado 2)`, sin cobrar. Si el jugador está conectado, push 526. Se recoge con el flujo 531 → 138 → 139 sin código nuevo en el cliente.
 10. Siempre: SN existentes en la tabla del kind (si no, el cliente se cierra), texto ≤ 500, nombres ≤ 19 + NUL y fechas válidas.
+
+## Buzón de notas (2051 / 2052)
+
+El 2051 (`CS_REQ_INSTANCE`) no tiene que ver con instancias de juego: es la 4.ª pestaña del buzón, la de los mensajes instantáneos guardados (tipo de correo 9).
+
+* **2051** (único emisor 0x431ea6): `u8 3 | u64 id_nota` (9 B, R 0x431f1b, 0x431d97). Solo desde la pestaña 3 (`[this+0x4d]==3`); en las demás el mismo camino manda 529. Uno por cada nota marcada al pulsar Eliminar (0x433edb → 0x4339c6 → 0x43333c). El cliente no borra nada por su cuenta ni se queda esperando.
+* **2052** (receptor 0x4512dd, registrado en `CGameStage_Community` 0x451d87): `u8 sub | u8 resultado`; con resultado ≠ 1 no hace nada.
+  * sub 2: alta de una nota, 161 B en total: `u64 id | u32 decoración | char[20] remitente | char[120] texto | u16 año, u8 mes, día, hora, min, seg`. Crea un `CMail` tipo 9 ya leído en `CNoteBox`. Un id repetido se ignora. El cliente nunca la pide: la manda el servidor. Texto y nombre van seguidos en la pila sin NUL forzado: texto ≤ 119 y nombre ≤ 19, rellenando con NUL. La fecha se muestra como días restantes (I: es la caducidad).
+  * sub 3: `u64 id`; quita la nota de `CNoteBox` (0x816925) y de la lista de la pestaña (0x432c0e).
+* Los ids de nota no deben coincidir con los de una carta: al pulsar una nota también se busca ese id en `CMailBox` (R 0x432039).
+* El u32 del 541/543/2052 es la decoración del mensaje (se busca en la tabla `[0xd5c6a4]`, R 0x52fb9f).
+* Servidor: cada 541 entregable deja una nota al destinatario (tabla `mail`, tipo 9, sin contar para el límite del buzón ni salir en los 526); se mandan al entrar en el mensajero y al momento si está conectado.

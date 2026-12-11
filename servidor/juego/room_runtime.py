@@ -1256,9 +1256,23 @@ class RoomSession:
             # El 135 no lleva el u8 combo (byte 6) del 134: sin quitarlo todo queda corrido un byte y
             # el carril sale con basura (0x008b4d21 indexa con el sin comprobar).
             return [(135, self.team_score(slot, total, body[4:6] + body[7:16], body[16] if self.mode == 7 else 0))]
+        if identifier == 149:
+            # Tras explotar la bomba (0x0087d7f0), cada cliente programa CBombEvent_ReqBombMission y,
+            # pasada la espera, manda el 149 vacio (0x009131a7) para pedir la siguiente. El primero que
+            # llega la reparte; los demas 149 de la misma explosion no cambian nada.
+            if body or not self.started or self.mode != 4:
+                raise ValueError("Peticion de bomba invalida")
+            state, carrier = self.mode_state, self.mode_state.get("carrier")
+            if not self.humans:
+                return []
+            if carrier is None:
+                return self.bomb_give(sorted(self.humans)[0], None)
+            if carrier not in self.humans or state["exploded"] is not None:
+                return self.bomb_give(self.next_human(carrier), carrier)
+            return []
         if identifier == 153:
             # Revientate bomba (0x0087e0f0): el 72 sin los tres ultimos bytes. 154 (16 bytes, 0x0087dd43):
-            # puesto | u32 total | el resto. Quien lleva la bomba (151) aun no se decide.
+            # puesto | u32 total | el resto. Quien lleva la bomba (151) lo decide bomb_step.
             if len(body) != 15 or not self.started or self.mode != 4:
                 raise ValueError("Juicio de bomba inválido")
             total = self.add_score(slot, struct.unpack_from("<I", body)[0])

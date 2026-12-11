@@ -254,7 +254,8 @@ def decode_whisper(body):
 
 
 def decode_instance(body):
-    """541: char[20] remitente, u8 n, n x char[20], u32, u8 len (<= 120), texto. Devuelve (destinos, texto) o None."""
+    """541: char[20] remitente, u8 n, n x char[20], u32 decoracion, u8 len (<= 120), texto.
+    Devuelve (destinos, texto, decoracion) o None. La decoracion se busca en la tabla [0xd5c6a4] (0x0052fb9f)."""
     if len(body) < 26:
         return None
     count = body[20]
@@ -264,7 +265,8 @@ def decode_instance(body):
     length = body[end + 4]
     if length > 120 or len(body) != end + 5 + length:
         return None
-    return [read_name(body, 21 + NAME * i) for i in range(count)], body[end + 5:]
+    decoration, = struct.unpack_from("<I", body, end)
+    return [read_name(body, 21 + NAME * i) for i in range(count)], body[end + 5:], decoration
 
 
 def encode_instance(sender, target, text):

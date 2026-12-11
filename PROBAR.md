@@ -72,6 +72,10 @@ Hacen falta dos clientes, por ejemplo con Sandboxie.
   - Si está en una sala, a esa sala.
   - Si no es tu amigo o no está conectado, no te lleva a ningún sitio.
 - [ ] **Correo:** una carta, un regalo de la tienda, enviar corazones y un deseo. Al otro le llega el aviso en el momento.
+- [ ] **Buzón de notas** (4.ª pestaña del buzón): un mensaje instantáneo deja una nota al destinatario, también si no estaba conectado (le sale al entrar).
+  - Abrir el buzón: la nota sale con el remitente, el texto y los días que le quedan (30).
+  - Marcarla y Eliminar: desaparece y no vuelve al entrar otra vez.
+  - Si la nota no sale con el buzón abierto, cerrarlo y abrirlo.
 
 ### Sala
 - [ ] **Expulsar:**
@@ -88,6 +92,10 @@ Hacen falta dos clientes, por ejemplo con Sandboxie.
   - El chat del espectador (el grupo del 48 no está comprobado en el cliente).
   - El dueño no puede pasar a mirar.
 - [ ] **Emoción especial** (objeto de la sala de espera): se gasta el objeto y los dos ven el efecto.
+- [ ] **Caja de la suerte** (2004/2005): esperar en la sala de espera (sale cada 4 a 10 minutos y se va al minuto).
+  - Los dos la ven; la grande dice «Ya llegué~~!!!» en el chat.
+  - El primero que la pulsa se la queda: los dos ven la animación y al ganador le sale «Recibiste Beats~~!» o «Recibiste corazones~~!» y le suben.
+  - Si nadie la pulsa, se va; si se empieza la partida, también. Al volver a la sala no reaparece.
 
 ### Parejas
 - [ ] **Diario de pareja:** la cara de la chica sale bien. Guardar el mensaje y las decoraciones.
@@ -144,6 +152,7 @@ Hacen falta dos clientes, por ejemplo con Sandboxie.
   - En Salta salta saltan juntos.
 - [ ] **Modos de la primera tanda** (2, 4, 7, 13, 17, 18, 20, 21 y 22): la puntuación sube durante la canción y llega a los resultados.
 - [ ] **Segunda tanda de modos** (4, 5, 8, 14, 23, 25, 27 y 30): ajustar el rival del torneo, las estrellas, la bomba y la eliminación tras 10 Miss. En Fiesta de encuentros, ver cuándo salen las parejas (166).
+  - En Revientate bomba, tras cada explosión el juego pide la bomba siguiente (149): debe salir una sola vez, en el siguiente jugador.
 - [ ] **Tercera tanda de modos** (12, 16, 20, 21 y 30):
   - Ajustar la duración de duelos y peleas, la vida del jefe y los premios.
   - En la escalera, comprobar el sentido de los carriles.
@@ -154,6 +163,10 @@ Hacen falta dos clientes, por ejemplo con Sandboxie.
   - Pasa de ronda.
   - Todas las canciones del grupo deben estar en el catálogo; si no, ese jugador se queda esperando.
   - **Guerra de Fam:** si cada equipo es de una Fam distinta, al terminar sale en el historial de guerras del Diario (ganada, empatada o perdida) y en el ranking de guerra.
+  - **Partida rápida** (2040, botón de «Mi Fam», dos Fam con dos jugadores conectados cada una): cada Fam se registra con «2 vs 2»; al registrarse la segunda, al líder de la primera le sale el aviso de 10 s y pasa solo al canal «Fam batalla 1» a crear la sala; a los demás, el aviso y entran en ella. Cada Fam queda en un equipo y al acabar cuenta como guerra de Fam.
+    - Cancelar antes de emparejar: sale el aviso de cancelación a los de esa Fam.
+    - Mientras está registrado, el dueño de otra sala no puede empezar la partida (lo bloquea el propio juego).
+    - Si el cambio de canal falla o se queda parado, avísame: es lo que menos se ha podido comprobar.
   - **Ganadores de la Batalla Fam** (470/0x18): la semana después de una guerra, la lista de ganadores muestra la temporada 1 con el nombre de la Fam y las fechas de lunes a domingo. La semana en curso no sale.
 
 ---
@@ -181,3 +194,4 @@ Estos valores no salen del juego; los decidimos nosotros:
 | Puntos de Fam | +10 por asistencia al día y +1 por canción de cada miembro |
 | Guerra de Fam | 30 puntos de Fam si gana, 10 si empata y 5 si pierde |
 | Ranking de guerra | 3 por victoria y 1 por empate |
+| Caja de la suerte | cada 4 a 10 min en la sala de espera, dura 60 s; 300 Beat o 3 corazones; la grande (10 %), 10 corazones |

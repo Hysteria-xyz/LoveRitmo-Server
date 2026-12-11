@@ -10,11 +10,13 @@ numero y 97 la quita. El filtro por modo y las paginas son del cliente. 92 deja 
 27 pide entrar (numero de sala y clave) y 29 responde con un codigo de un byte.
 """
 import asyncio
+import random
 import struct
 import time
 from dataclasses import dataclass
 
 from servidor.comun.protocol import CREATE_ROOM_PASSWORD_SIZE, encode_room_info, encode_room_master, encode_room_player
+from servidor.juego import lucky_box
 from servidor.juego.avatar_inventory import character_gender
 from servidor.juego.room_runtime import MONSTER_COST, PAIR_FLUSH_S, encode_chat
 
@@ -65,7 +67,7 @@ PLAYING_IDLE_S = 30.0
 BOT_TICK_S = 0.05
 
 # Respuestas que ven todos los jugadores de la sala (incluido quien hizo la peticion).
-TO_ALL = {40, 42, 47, 49, 56, 68, 111}
+TO_ALL = {40, 42, 47, 49, 56, 68, 111, 149}
 # Juicios: la respuesta lleva el slot del jugador; los demas la reciben igual para ver su puntuacion.
 SCORES = {72, 74, 134, 153, 163, 179, 186}
 # Fiesta de encuentros (5): orden de cada genero (161 -> 162) y elecciones de pareja (165 -> 166).
@@ -149,6 +151,11 @@ class Room:
         # 136 con los saldos nuevos, o None si no le alcanza. Sin el no se cobra nada.
         self.wallet = None
         self.bot_task = asyncio.create_task(self._run_bots()) if session.bots else None
+        # Caja de la suerte de la sala de espera (2004/2005); la saca start_lucky de vez en cuando.
+        self.lucky = lucky_box.LuckyBox()
+        # Partida rapida de Fam: equipo fijo de cada cuenta (1 la Fam del creador, 2 la otra).
+        self.fixed_teams = {}
+        self.lucky_task = None
 
     # --- consulta -------------------------------------------------------------------------------
     def seat_of(self, account):
@@ -325,6 +332,8 @@ class Room:
         slot = self.open_slot()
         if slot is not None:
             self.session.add_human(slot, seat.account, seat.name, seat.level, seat.experience)
+            if seat.account in self.fixed_teams:
+                self.session.teams[slot] = self.fixed_teams[seat.account]
             seat.slot, seat.group = slot, 0
             self.seats[slot] = seat
         else:
@@ -344,6 +353,9 @@ class Room:
             # Dos sincronizaciones, como al crear la sala (cancion actual y anterior).
             newcomer.extend([(69, self.session.info())] * 2)
         newcomer.extend((112, bytes((s, team))) for s, team in sorted(self.session.teams.items()) if team)
+        box = self.lucky.shown()
+        if box is not None:
+            newcomer.append(box)
         announcement = self.player_packets(seat)
         if seat.group == 0 and self.session.teams.get(slot):
             announcement.append((112, bytes((slot, self.session.teams[slot]))))
@@ -390,13 +402,15 @@ class Room:
         return packets
 
     def close(self):
-        for task in (self.bot_task, self.finish_task, self.pair_task):
+        for task in (self.bot_task, self.finish_task, self.pair_task, self.lucky_task):
             if task is not None and task is not asyncio.current_task():
                 task.cancel()
 
     # --- peticiones durante la sala -----------------------------------------------------------
     async def handle(self, seat, identifier, body):
         """Procesa una peticion de un jugador sentado. Devuelve False si se rechazo."""
+        if identifier == lucky_box.CS_LUCKY_BOX:
+            return await self.lucky_request(seat, body)
         if identifier in MASTER_ONLY and seat.slot != self.master:
             self.event("room_request_rejected", room_id=self.id, identifier=identifier, detail="solo_el_dueño")
             if identifier == 68 and self.session.info() is not None:
@@ -413,6 +427,11 @@ class Room:
             self.finished.clear()
             self.activity.clear()
             self.cancel_finish_timer()
+        if identifier == 42 and not self.session.started:
+            # Se empieza la partida: la caja que quede se va (si no, volveria al acabar).
+            gone = self.lucky.vanish()
+            if gone is not None:
+                await self.deliver(self.members(), [gone])
         if seat.group == 1:
             return await self.handle_watcher(seat, identifier, body)
         if identifier == CS_TOGGLE_PLAYER_WATCHER and not body:
@@ -641,6 +660,59 @@ class Room:
             # Saldos absolutos: da igual si el cliente ya lo habia descontado por su cuenta.
             await self.deliver([target], [packet])
 
+    def fix_teams(self, teams):
+        """Partida rapida de Fam: cada Fam en su equipo. Devuelve los 112 de quien ya estaba sentado."""
+        self.fixed_teams = dict(teams)
+        packets = []
+        for slot, seat in sorted(self.seats.items()):
+            team = self.fixed_teams.get(seat.account)
+            if team and self.session.teams.get(slot) != team:
+                self.session.teams[slot] = team
+                packets.append((112, bytes((slot, team))))
+        return packets
+
+    # --- caja de la suerte ------------------------------------------------------------------------
+    def start_lucky(self):
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        self.lucky_task = asyncio.create_task(self._lucky_loop())
+
+    async def _lucky_loop(self):
+        while True:
+            await asyncio.sleep(random.uniform(lucky_box.LUCKY_MIN_S, lucky_box.LUCKY_MAX_S))
+            if self.session.started or not self.seats:
+                continue
+            await self.deliver(self.members(), [self.lucky.appear()])
+            self.event("lucky_box_appeared", room_id=self.id, box=dict(self.lucky.box))
+            await asyncio.sleep(lucky_box.LUCKY_LIFE_S)
+            gone = self.lucky.vanish()
+            if gone is not None:
+                await self.deliver(self.members(), [gone])
+
+    async def lucky_request(self, seat, body):
+        """2004 <3> pulsar la caja (el primero gana) y 2004 <4, caja> del ganador para cobrar el premio."""
+        if body == bytes((lucky_box.CLICK,)):
+            packet = self.lucky.click(seat.account)
+            if packet is None:
+                return False
+            await self.deliver(self.members(), [packet])
+            return True
+        if len(body) == 2 and body[0] == lucky_box.OPEN:
+            opened = self.lucky.open(seat.account, body[1])
+            if opened is None:
+                return False
+            (beat, hearts), mine, gone = opened
+            packets = [mine]
+            if self.wallet is not None:
+                packets.insert(0, self.wallet.give(seat.account, beat, hearts))
+            self.event("lucky_box_opened", room_id=self.id, account_id=seat.account, beat=beat, hearts=hearts)
+            await self.deliver([seat], packets)
+            await self.deliver(self.members(), [gone])
+            return True
+        return False
+
     async def charge_all(self, beat):
         for slot in sorted(self.session.humans):
             await self.charge(slot, beat, 0)
@@ -786,6 +858,7 @@ class RoomRegistry:
         room.on_change = self.refresh
         room.on_title_award = self.on_title_award
         room.wallet = self.wallet
+        room.start_lucky()
         self.rooms[room_id] = room
         return room
 

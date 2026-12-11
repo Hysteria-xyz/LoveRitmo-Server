@@ -1446,6 +1446,50 @@ class RoomTests(LobbyTests):
         await bob.send(153, note(500, 2))
         self.assertEqual([i for i, _ in await drain(alice)], [154])
         self.assertEqual(self.server.rooms.get(1).session.scores[1], 400)
+        # Tras la explosion los dos piden la siguiente (149): sale una sola vez, para Alicia.
+        await drain(bob)
+        await bob.send(149, b"")
+        await alice.send(149, b"")
+        for client in (alice, bob):
+            self.assertEqual(await drain(client), [(151, bytes((0, 1, 0)) + bytes(5))])
+        alice.close()
+        bob.close()
+
+    async def test_lucky_box_in_waiting_room(self):
+        from servidor.juego import lucky_box
+        alice = await self.enter("alice", "secret1", "Alicia")
+        bob = await self.enter("bob_2", "secret2", "Roberto")
+        await alice.send(25, create_room_body(mode=1))
+        await drain(alice)
+        await bob.send(TEST_JOIN, struct.pack("<I", 1) + bytes(8))
+        await drain(bob)
+        await drain(alice)
+        room = self.server.rooms.get(1)
+        bob_account = room.seats[1].account
+        room.lucky.rng = mock.Mock(random=lambda: 0.5, choice=lambda kinds: lucky_box.KIND_BEAT)
+        await room.deliver(room.members(), [room.lucky.appear()])
+        for client in (alice, bob):
+            self.assertEqual(await client.receive(), (2005, bytes((1, 0, 1, 0))))
+        # Roberto la pulsa primero: todos ven que es suya; lo que pulse despues Alicia no cuenta.
+        await bob.send(2004, b"\x03")
+        for client in (alice, bob):
+            self.assertEqual(await client.receive(), (2005, b"\x03" + struct.pack("<I", bob_account)))
+        await alice.send(2004, b"\x03")
+        await alice.send(2004, b"\x04\x01")
+        self.assertEqual(await drain(alice), [])
+        beat = self.server.characters.profile(bob_account)["beat"]
+        await bob.send(2004, b"\x04\x01")
+        packets = await drain(bob)
+        self.assertEqual([i for i, _ in packets], [136, 2005, 2005])
+        self.assertEqual(packets[1:], [(2005, b"\x04\x01"), (2005, b"\x02\x00\x01")])
+        self.assertEqual(self.server.characters.profile(bob_account)["beat"], beat + 300)
+        self.assertEqual(await drain(alice), [(2005, b"\x02\x00\x01")])
+        # Una caja sin abrir se va al empezar la partida.
+        await room.deliver(room.members(), [room.lucky.appear()])
+        await drain(bob)
+        await drain(alice)
+        await alice.send(42, b"")
+        self.assertEqual((await drain(bob, 1.5))[0], (2005, bytes((2, 0, 0))))
         alice.close()
         bob.close()
 
@@ -2309,19 +2353,36 @@ class RoomTests(LobbyTests):
         await room.handle(room.watchers[0], 159, b"\x03")
         self.assertEqual(sent, [(160, bytes((1, 0, 3)))] * 2)
 
-    async def test_quickmatch_and_instance_handlers(self):
+    async def test_quickmatch_and_note_box(self):
         alice = await self.enter("alice", "secret1", "Alicia")
-        await self.enter("bob_2", "secret2", "Roberto")
+        bob = await self.enter("bob_2", "secret2", "Roberto")
         await drain(alice)
+        await drain(bob)
+        # Partida rapida de Fam sin Fam: la ventana falla, cancelar no puede y el sondeo se para.
+        await alice.send(2040, b"\x01")
+        self.assertEqual(await drain(alice), [(2041, b"\x01\x00")])
         await alice.send(2040, b"\x04" + bytes(14))
-        self.assertEqual(await drain(alice), [(2041, b"\x04\x00")])
         await alice.send(2040, b"\x05")
-        self.assertEqual(await drain(alice), [(2041, b"\x04\x01" + bytes(18))])
-        await alice.send(2051, struct.pack("<BQ", 3, self.bob))
-        self.assertEqual(await drain(alice), [(2052, struct.pack("<BBQ", 3, 1, self.bob))])
-        await alice.send(2051, struct.pack("<BQ", 3, 999999))
+        await alice.send(2040, b"\x06")
+        self.assertEqual(await drain(alice), [(2041, b"\x05\x00"), (2041, b"\x06\x01")])
+        # Mensaje instantaneo (541): Roberto lo ve (543) y le queda una nota en el buzon (2052 sub 2).
+        name = lambda text: text.ljust(20, b"\0")
+        await alice.send(541, name(b"Alicia") + b"\x01" + name(b"Roberto") + struct.pack("<IB", 7, 4) + b"hola")
+        packets = await drain(bob)
+        self.assertEqual([i for i, _ in packets], [543, 2052])
+        note = packets[1][1]
+        note_id, decoration = struct.unpack_from("<QI", note, 2)
+        self.assertEqual((note[:2], decoration, note[14:20], note[34:39], len(note)), (b"\x02\x01", 7, b"Alicia", b"hola\0", 161))
+        self.assertEqual(await drain(alice), [(542, b"\x01")])
+        # Solo el dueño la borra (2051 sub 3), y una sola vez.
+        await alice.send(2051, struct.pack("<BQ", 3, note_id))
         self.assertEqual(await drain(alice), [(2052, b"\x03\x00")])
+        await bob.send(2051, struct.pack("<BQ", 3, note_id))
+        self.assertEqual(await drain(bob), [(2052, struct.pack("<BBQ", 3, 1, note_id))])
+        await bob.send(2051, struct.pack("<BQ", 3, note_id))
+        self.assertEqual(await drain(bob), [(2052, b"\x03\x00")])
         alice.close()
+        bob.close()
 
 
 PORTERO_SEED = bytes(range(32))
@@ -2659,6 +2720,57 @@ class FamTests(unittest.TestCase):
         info = self.fam.apply_charinfo(bytes(413), (7, b"Bailarines"))
         self.assertEqual((struct.unpack_from("<I", info, 28)[0], info[32:42]), (7, b"Bailarines"))
         self.assertEqual(self.fam.apply_charinfo(bytes(413), None), bytes(413))
+
+
+class FamQuickMatchTests(unittest.TestCase):
+    def setUp(self):
+        from servidor.juego import fam_quickmatch
+        self.qm_module = fam_quickmatch
+        # Fam 1: cuentas 11, 12, 13; Fam 2: 21, 22; Fam 3: 31, 32. Todas conectadas salvo la 13.
+        fams = mock.Mock()
+        fams.membership = lambda a: {"fam": a // 10} if a // 10 in (1, 2, 3) else None
+        fams.accounts = lambda fam: [a for a in (11, 12, 13, 21, 22, 31, 32) if a // 10 == fam]
+        fams.name_of = lambda a: b"P%d" % a
+        self.now = 0.0
+        self.qm = fam_quickmatch.FamQuickMatch(fams, lambda a: a != 13, clock=lambda: self.now)
+
+    def register(self, *ids):
+        return self.qm.request(ids[0], bytes((2, len(ids))) + struct.pack(f"<{len(ids)}I", *ids))
+
+    def test_register_pair_room_and_teams(self):
+        qm = self.qm
+        self.assertEqual(qm.request(11, b"\x01"), [(11, bytes((1, 1, 0, 1)) + struct.pack("<I", 12))])
+        # No vale: sin conexion (13), de otra Fam (21) o sin ser el primero quien pide.
+        for ids in ((11, 13), (11, 21)):
+            self.assertEqual(self.register(*ids), [(ids[0], b"\x02\x00")])
+        self.assertEqual(qm.request(11, b"\x02\x02" + struct.pack("<II", 12, 11)), [(11, b"\x02\x00")])
+        registered = b"\x02\x01" + b"P11".ljust(20, b"\0")
+        self.assertEqual(self.register(11, 12), [(11, registered), (12, registered)])
+        self.assertEqual(qm.request(12, b"\x06"), [(12, b"\x06\x00")])
+        self.assertEqual(qm.request(11, b"\x01"), [(11, bytes((1, 1, 2)) + struct.pack("<II", 11, 12) + b"\x00")])
+        # Otra Fam de dos: se emparejan y crea la sala quien registro primero.
+        out = self.register(21, 22)
+        self.assertEqual(out[-1], (11, b"\x03\x01"))
+        self.assertEqual(qm.request(22, b"\x06"), [(22, b"\x06\x01")])
+        self.assertEqual(qm.request(22, b"\x05"), [(22, b"\x05\x00")])
+        replies, teams = qm.room(11, 501, 7, b"1234")
+        self.assertEqual(teams, {11: 1, 12: 1, 21: 2, 22: 2})
+        joined = b"\x04\x01" + struct.pack("<IHI", 11, 501, 7) + b"1234".ljust(8, b"\0")
+        self.assertEqual(replies, [(12, joined), (21, joined), (22, joined)])
+        self.assertEqual(qm.room(11, 501, 7, b"1234"), ([], None))
+
+    def test_cancel_and_creator_timeout(self):
+        qm = self.qm
+        self.register(31, 32)
+        self.assertEqual(qm.request(32, b"\x05"), [(31, b"\x05\x01" + struct.pack("<I", 32)), (32, b"\x05\x01" + struct.pack("<I", 32))])
+        self.register(11, 12)
+        self.register(21, 22)
+        # El creador (11) no crea la sala a tiempo: su Fam sale y la otra vuelve a la cola (08).
+        self.now += self.qm_module.WAIT_ROOM_S + 1
+        out = qm.request(21, b"\x06")
+        self.assertIn((21, b"\x08"), out)
+        self.assertIn((12, b"\x05\x01" + struct.pack("<I", 11)), out)
+        self.assertEqual(out[-1], (21, b"\x06\x00"))
 
 
 class AudioOverlayTests(unittest.TestCase):
