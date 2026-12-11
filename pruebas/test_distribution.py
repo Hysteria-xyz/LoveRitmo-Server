@@ -348,4 +348,42 @@ class RealtimeOpcodeConsoleTests(unittest.TestCase):
             self.assertEqual(title.result_extras, [])
 
 
+class MusicPorterTests(unittest.TestCase):
+    def test_find_compatible_packets_exact_and_codebook_splice(self):
+        from herramientas.music_porter import find_compatible_packets
+        donor_path = Path("17tp_2.ogg.spak")
+        prefix = b"P" * 400
+        anchor = bytes(range(64))
+        tail_donor = anchor + b"XYZ" + b"T" * 120
+        donors = [(donor_path, [b"id", b"com", prefix + tail_donor])]
+
+        exact = find_compatible_packets(donors, tail_donor)
+        self.assertEqual(len(exact), 1)
+        self.assertEqual(exact[0][2], "matching_setup_suffix")
+        self.assertEqual(exact[0][1][2], prefix + tail_donor)
+
+        snb_suffix = anchor + b"ABC" + b"T" * 120
+        spliced = find_compatible_packets(donors, snb_suffix)
+        self.assertEqual(len(spliced), 1)
+        self.assertEqual(spliced[0][2], "spliced_setup_codebook")
+        self.assertEqual(spliced[0][1][2], prefix + snb_suffix)
+
+        self.assertEqual(find_compatible_packets(donors, b"wrong" + anchor), [])
+
+    def test_update_soundhashtable_hashes_preserves_other_rows(self):
+        from herramientas.music_porter import update_soundhashtable_hashes
+        body = (
+            'ID;PSCALC3\r\n'
+            'C;X1;Y1;K"Filename"\r\n'
+            'C;X2;Y1;K"MD5"\r\n'
+            'C;X1;Y2;K"bkg995.snb"\r\n'
+            'C;X2;Y2;K"oldhash"\r\n'
+            'C;X1;Y3;K"bkg1000.snb"\r\n'
+            'C;X2;Y3;K"keephash"\r\n'
+        )
+        updated = update_soundhashtable_hashes(body, {"bkg995.snb": "newhash"})
+        self.assertIn('C;X2;Y2;K"newhash"\r\n', updated)
+        self.assertIn('C;X2;Y3;K"keephash"\r\n', updated)
+
+
 if __name__ == "__main__": unittest.main()
