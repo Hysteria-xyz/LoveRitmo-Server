@@ -84,11 +84,18 @@ def selected_form(store, account=1):
     return character_form(store.profile(account)['appearance'])
 
 
-def inventory_record(uid,sn,expires=0,selected=0,duration=0,quantity=1):
+def item_form_id(item_sn, catalog=None):
+    """Indice 1..8 de la clase de cuerpo (0x005e8260 / 0x007fd385) para ropa del inventario."""
+    items = avatar_items() if catalog is None else catalog
+    form = items.get(str(item_sn), {}).get("class")
+    return AVATAR_FORMS.index(form) + 1 if form in AVATAR_FORMS else 1
+
+
+def inventory_record(uid,sn,expires=0,selected=0,duration=0,quantity=1,key64=None):
     from datetime import datetime
     expiry=datetime.fromtimestamp(expires) if expires else None
     date=(expiry.year,expiry.month,expiry.day,expiry.hour,expiry.minute,expiry.second) if expiry else (0,)*6
-    return EVENT_ITEM.pack(uid,sn,expires,selected,duration,quantity,*date)
+    return EVENT_ITEM.pack(uid,sn,expires if key64 is None else key64,selected,duration,quantity,*date)
 
 
 def inventory_packets(records, limit=8188):
@@ -124,7 +131,6 @@ def purchased_inventory(store,kind,account=1):
     extra=store.connection.execute('SELECT fullset_uid,accessories FROM character_equipment_extra WHERE account=?',(account,)).fetchone()
     selected=({extra[0]}|set(struct.unpack(f'<{len(extra[1])//4}I',extra[1]))) if extra else set()
     from datetime import datetime
-    purchased=dict(store.connection.execute('SELECT uid,purchased FROM character_shop_items WHERE account=? AND item_type=?',(account,kind)))
     rings={}
     if kind==7 and store.connection.execute("SELECT 1 FROM sqlite_master WHERE name='ring_couples'").fetchone():
         # Anillos de pareja (rings.py): primer u64 = clave del objeto (la del bloque de miembro de
@@ -139,7 +145,9 @@ def purchased_inventory(store,kind,account=1):
         if kind==7 and uid in rings:
             records.append(ACCESSORY_ITEM.pack(uid,sn,uid,int(uid in selected),duration,rings[uid],*date))
         elif kind==7:
-            records.append(ACCESSORY_ITEM.pack(uid,sn,expires,int(uid in selected),duration,purchased[uid],*date))
+            # Fuera de ring_couples el segundo u64 debe ser 0 (couple_uid): cualquier valor != 0 hace
+            # que 0x0046a55f trate el accesorio como item de pareja y muestre "No puede ser equipado."
+            records.append(ACCESSORY_ITEM.pack(uid,sn,expires,int(uid in selected),duration,0,*date))
         elif kind==9:
             records.append(SET_ITEM.pack(uid,sn,expires,int(uid in selected),duration,*date))
         else:
@@ -258,13 +266,13 @@ def event_inventory(store, account=1):
     uid, item_sn, state = connection.execute("SELECT uid, item_sn, selected FROM character_event_inventory WHERE account = ?", (account,)).fetchone()
     # uid, GeneralItemSN, expiration64, equipped state, duration mode, quantity,
     # expiration year/month/day/hour/minute/second. Basic bodies are permanent.
-    from servidor.juego.shop import owned_items
+    from servidor.juego.shop import consolidate_general_stacks, owned_items, period
+    consolidate_general_stacks(store, account)
     extra=connection.execute('SELECT body_uid FROM character_equipment_extra WHERE account=?',(account,)).fetchone()
     general=owned_items(store,8,account)
     selected_uid=extra[0] if extra and extra[0] in {uid}|{row[0] for row in general} else uid
-    records=[inventory_record(uid,item_sn,selected=int(uid==selected_uid))]
-    from servidor.juego.shop import period
-    records += [inventory_record(u,s,e,int(u==selected_uid),period(d,e),q) for u,s,e,d,q in general]
+    records=[inventory_record(uid,item_sn,selected=int(uid==selected_uid),key64=uid)]
+    records += [inventory_record(u,s,e,int(u==selected_uid),period(d,e),q,key64=u) for u,s,e,d,q in general]
     if len(records)>255:raise ValueError('Inventario general supera contador uint8')
     return bytes((len(records),))+b''.join(records)
 
@@ -296,12 +304,17 @@ def clothing_inventory(store, account=1):
     valid_saved=saved and all((entry:=catalog.get(str(store.item_for_uid(uid,account)),{})).get('part')==part and entry.get('class')==form for uid,part in zip(saved,SLOT_PARTS))
     worn = set(saved) if valid_saved else {uid for uid, _ in entries}
     gender = character_gender(appearance)
-    records = [inventory_record(uid,item_sn,selected=int(uid in worn)) for uid,item_sn in entries if catalog.get(str(item_sn),{}).get('class') in owned_forms]
+    # El receptor 0x005e8260 (17) guarda el cuarto u32 (offset +0x12) como indice de clase/cuerpo 1..8,
+    # no como cantidad; 0x00488a56->0x004889d8 y 0x0048f8ca rechazan equipar si no coincide con el cuerpo.
+    records = [inventory_record(uid,item_sn,selected=int(uid in worn),quantity=item_form_id(item_sn,catalog))
+               for uid,item_sn in entries if catalog.get(str(item_sn),{}).get('class') in owned_forms]
     shop=__import__('servidor.juego.shop', fromlist=['owned_items'])
     typed={uid:(expires,shop.period(duration,expires),quantity) for uid,_,expires,duration,quantity in shop.owned_items(store,1,account)}
-    records += [inventory_record(uid,item_sn,typed.get(uid,(0,0,1))[0],selected=int(uid in worn),duration=typed.get(uid,(0,0,1))[1])
+    records += [inventory_record(uid,item_sn,typed.get(uid,(0,0,1))[0],selected=int(uid in worn),
+                                 duration=typed.get(uid,(0,0,1))[1],quantity=item_form_id(item_sn,catalog))
                 for uid,item_sn in bought if catalog.get(str(item_sn),{}).get('class') in owned_forms]
-    records += [inventory_record(uid, sn, selected=int(uid in worn)) for uid, sn in body_starter_items(store, account)]
+    records += [inventory_record(uid, sn, selected=int(uid in worn), quantity=item_form_id(sn, catalog))
+                for uid, sn in body_starter_items(store, account)]
     if len(records)>255:raise ValueError('Inventario de ropa supera contador uint8; dividir antes de enviar')
     return bytes((len(records),)) + b"".join(records)
 
@@ -313,20 +326,25 @@ def character_info(store, requested_name, account=1):
     profile = store.profile(account)
     # Header level at 53 also gates the receiver's successful path; zero is
     # not-found. Offset 54 is XP, not an unused field.
-    packet = bytearray(413)
+    appearance = store.current_appearance(account)
+    head, face, top, bottom, shoes = appearance
+    whole, accessories = equipped_extra(store, account)
+    accessories = tuple(accessories)[:255]
+    extra_bytes = 4 * len(accessories)
+    packet = bytearray(413 + extra_bytes)
     struct.pack_into("<BI20sHBI20sBBI100s", packet, 0, 0, account, creation[:20],
                      0, 0, 0, b"", 0, profile["level"], profile["experience"], b"")
     # Additional optional profile strings and social information remain empty.
     packet[158:178] = creation[:20]
-    appearance = store.current_appearance(account)
-    head, face, top, bottom, shoes = appearance
     # Receiver builds the appearance in order: header52, A, C, B, D, E, F, G.
     # Slot0=head, slot1=face, slot2=top, slot3=bottom, slot4=shoes; G=whole set.
     # El primer uint32 es el indice de cuerpo (0x0058b9c2 lee [0xd5bf1c + i*4]): 1 chico, 2 chica...
     # Con el numero de cuenta, cualquier cuenta distinta de 1 cerraba el juego al abrir la ficha.
     gender, form = avatar_body(appearance)
     packet[52] = gender  # primer argumento de 0x407a1e (genero); con 0 a una chica le falta la cara
-    struct.pack_into("<7I", packet, 338, form, face, head, top, bottom, shoes, 0xffffffff)
-    packet[366] = 0  # accessory count; no unowned accessories are invented
-    packet[412] = 1  # appearance visible (model+0x95)
+    struct.pack_into("<7I", packet, 338, form, face, head, top, bottom, shoes, whole)
+    packet[366] = len(accessories)
+    if accessories:
+        struct.pack_into(f"<{len(accessories)}I", packet, 367, *accessories)
+    packet[412 + extra_bytes] = 1  # appearance visible (model+0x95)
     return bytes(packet)

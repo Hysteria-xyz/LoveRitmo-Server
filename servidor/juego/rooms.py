@@ -113,6 +113,8 @@ class Seat:
     fam: tuple = None
     titles: tuple = (0, 0, 0)
     keep_title: int = 0
+    whole_set: int = 0xFFFFFFFF
+    accessories: tuple = ()
 
 
 # Salas donde el cliente fuerza el grupo 0 (0x0040cd9d): ahi no hay espectadores.
@@ -259,7 +261,8 @@ class Room:
     def player_packets(seat):
         packets = [(34, encode_room_player(seat.account, seat.name, seat.appearance, slot=seat.slot, level=seat.level,
                                            experience=seat.experience, group=seat.group, fam=seat.fam,
-                                           titles=seat.titles, keep_title=seat.keep_title))]
+                                           titles=seat.titles, keep_title=seat.keep_title,
+                                           whole_set=seat.whole_set, accessories=seat.accessories))]
         if seat.group == 0:
             # El 41 siempre es del grupo 0 y el cliente no comprueba nulo (0x00537fee): nunca de un espectador.
             packets.append((41, bytes((1, seat.slot)) + seat.account.to_bytes(4, "little")))
@@ -278,12 +281,7 @@ class Room:
                     target = self.seats[winner]
                     # Sin hueco libre no se guarda, pero la sala sigue viendo al ganador real.
                     if self.on_title_award(target, title_id):
-                        out.append((34, encode_room_player(
-                            target.account, target.name, target.appearance,
-                            slot=target.slot, level=target.level, experience=target.experience,
-                            group=target.group, fam=target.fam,
-                            titles=target.titles, keep_title=target.keep_title,
-                        )))
+                        out.append(Room.player_packets(target)[0])
             out.append((identifier, payload))
         return out
 

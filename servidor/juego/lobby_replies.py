@@ -4,8 +4,6 @@ Cada contrato se leyo del desensamblado de LoveRitmo.exe; ver evidence/lobby-que
 Ninguna esta confirmada todavia con el cliente real. Los avisos sin respuesta estan en NOTICES.
 """
 
-CS_REQ_ATTENDANCE = 2031
-SC_SEND_ATTENDANCE = 2032
 CS_REQ_COLLECTION = 2022
 SC_SEND_COLLECTION = 2023
 CS_ITEM_BUY = 104
@@ -26,9 +24,6 @@ SC_SEND_NEWCOUPLE = 273
 
 NEWCOUPLE_SELECTOR_INVENTORY = 7
 COLLECTION_SELECTOR_LIST = 1
-ATTENDANCE_SELECTOR_INFO = 1
-ATTENDANCE_TYPE_EVENT = 1
-ATTENDANCE_SELECTOR_CLAIM = 2
 READDESTINY_SELECTOR = 1
 READDESTINY_SELECTOR_TARGET = 2
 READDESTINY_SIZE = 129
@@ -45,6 +40,7 @@ NOTICES = {
     774: "CheckTimeGauge",         # 0x005ce8af: NetComponent_CheckTimeGauge, un byte 1
     1500: "CheckRandBox",          # 0x005ce7a3: NetComponent_CheckRandBox, un byte 1
     170: "CheckPing resultado",    # 0x005ce4b2: latencia medida tras cinco 750, dos uint32
+    2081: "CS_REQ_ITEM_NOTIFY_CAST",  # 0x00469841: aviso local al abrir un premio raro de RandBox
 }
 MANITO_SELECTOR_GAME_START = 5   # 0x0053e480: OnRecv_SC_BROADCAST_GAME_START; el receptor 293 de la sala no lee el cuerpo
 
@@ -55,10 +51,14 @@ def is_notice(identifier, body):
         return body == bytes([MANITO_SELECTOR_GAME_START])
     if identifier == 183:
         return not body
-    if identifier in (774, 1500):
+    if identifier == 774:
         return body == b"\x01"
+    if identifier == 1500:
+        return body == b"\x01" or (len(body) >= 6 and body[0] == 3)
     if identifier == 170:
         return len(body) <= 16
+    if identifier == 2081:
+        return len(body) >= 4
     return False
 
 
@@ -72,22 +72,11 @@ def lobby_reply(identifier, body):
         # NetComponent_Collection (receptor 0x005cf010), selector 1: cantidad de elementos.
         # Cantidad 0 deja la coleccion vacia y completa el componente.
         return SC_SEND_COLLECTION, bytes([COLLECTION_SELECTOR_LIST, 0])
-    if identifier == CS_REQ_ATTENDANCE and body == bytes([ATTENDANCE_SELECTOR_INFO, ATTENDANCE_TYPE_EVENT]):
-        # Receptor 0x00502d5d: el cliente espera el selector, el tipo y dos banderas.
-        # Con ambas a cero no hay asistencia registrada ni premio pendiente.
-        return SC_SEND_ATTENDANCE, bytes([ATTENDANCE_SELECTOR_INFO, ATTENDANCE_TYPE_EVENT, 0, 0])
-    if identifier == CS_REQ_ATTENDANCE and body == bytes([ATTENDANCE_SELECTOR_CLAIM, ATTENDANCE_TYPE_EVENT]):
-        # Mismo receptor 0x00502d5d, selector 2 (reclamar): con resultado 0 guarda ceros,
-        # refresca la ventana y no entrega premio. Sin confirmar con el cliente real.
-        return SC_SEND_ATTENDANCE, bytes([ATTENDANCE_SELECTOR_CLAIM, ATTENDANCE_TYPE_EVENT, 0, 0, 0])
     if identifier == CS_ITEM_BUY and len(body) == 12:
         # Receptor 0x005e996c: byte de resultado; distinto de 1 toma la ruta de error. El codigo 2
         # muestra el mensaje SHOP_NOBUY en lugar de un cartel vacio. No hay economia en el servidor,
         # asi que ninguna compra se concede (los demas receptores de 105 tambien salen por el error).
         return SC_ITEM_BUY, bytes([ITEM_BUY_DENIED]).ljust(ITEM_BUY_SIZE, b"\0")
-    if identifier == CS_REQ_ATTENDANCE and len(body) == 2 and body[0] == ATTENDANCE_SELECTOR_CLAIM and body[1] in (2, 3):
-        # Mismo receptor 0x00502d5d, selector 2 tipo 2 (rama 0x00502f09): resultado 0 guarda ceros.
-        return SC_SEND_ATTENDANCE, bytes([ATTENDANCE_SELECTOR_CLAIM, body[1], 0, 0, 0])
     if identifier == CS_REQ_COLLECTION and len(body) == 5 and body[0] == 2:
         # Receptor 0x005cf010, selector 2 (rama 0x005cf219): uint32 de personaje, un byte con la cantidad
         # del primer listado (pares de bytes) y, siempre, otro byte con la del segundo (0x005cf2c2). Con un
