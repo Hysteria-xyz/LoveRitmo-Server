@@ -258,16 +258,7 @@ def encode_equip_composition_result(ok):
     return b"\x01" if ok else b"\x00"
 
 
-def decode_cody_update(body):
-    """Texto de conjuntos de CS_REQ_CODYUPDATE (228, 7531 bytes en el registro).
-
-    Mismo contenedor que SC_SEND_CODYLOAD: uint8 de bloques y, por bloque, uint16 de longitud
-    mas 500 bytes de relleno fijo (1 + 15 * 502 = 7531). Se acepta tambien la forma compacta
-    (longitud seguida solo de sus bytes). Contrato deducido de una captura, sin confirmar.
-    """
-    if not body or body[0] > CODY_CHUNK_COUNT_MAX:
-        raise ValueError("CODYUPDATE: cantidad de bloques invalida")
-    fixed = len(body) == 1 + CODY_CHUNK_COUNT_MAX * (2 + CODY_CHUNK_MAX)
+def _parse_cody_chunks(body, fixed=False):
     offset, text = 1, bytearray()
     for _ in range(body[0]):
         if offset + 2 > len(body):
@@ -278,6 +269,23 @@ def decode_cody_update(body):
         text += body[offset + 2:offset + 2 + length]
         offset += 2 + (CODY_CHUNK_MAX if fixed else length)
     return bytes(text)
+
+
+def decode_cody_update(body):
+    """Texto de conjuntos de CS_REQ_CODYUPDATE (228, 7531 bytes en el cliente real).
+
+    En 0x006a404e-0x006a4108 el cliente fija la longitud de paquete en 7531 bytes y escribe 15
+    bloques consecutivos (uint16 + sus bytes, sin avanzar 500 bytes por bloque vacio), dejando
+    basura de pila en el relleno final.
+    """
+    if not body or body[0] > CODY_CHUNK_COUNT_MAX:
+        raise ValueError("CODYUPDATE: cantidad de bloques invalida")
+    try:
+        return _parse_cody_chunks(body, fixed=False)
+    except ValueError:
+        if len(body) != 1 + CODY_CHUNK_COUNT_MAX * (2 + CODY_CHUNK_MAX):
+            raise
+        return _parse_cody_chunks(body, fixed=True)
 
 
 def encode_musicdata_body(kind, identifier, key=b"", header=b""):
@@ -634,18 +642,20 @@ def encode_room_master(slot, flag, master_id, value=0):
 SC_SEND_CHANGEEQUIP = 83
 
 
-def encode_change_equip(player_id, name, appearance, whole_set=0xFFFFFFFF):
+def encode_change_equip(player_id, name, appearance, whole_set=0xFFFFFFFF, accessories=()):
     """83 a los demas de la sala tras guardar ropa (receptor 0x00544b77): u32 cuenta | 7 u32 (forma, cabeza,
     cara, torso, pantalon, zapatos, conjunto; como el 34 en 105..129) | u32 0 | u8 0 | nombre[20] |
-    u8 cantidad de accesorios (0). Busca la cuenta sin comprobar nulo: solo a quien la tiene en su sala."""
+    u8 cantidad de accesorios + accesorios (u32[]). Busca la cuenta sin comprobar nulo: solo a quien la tiene en su sala."""
     from servidor.juego.avatar_inventory import avatar_body
     _gender, form = avatar_body(appearance)
     head, face, top, bottom, shoes = appearance
+    acc_list = tuple(accessories)[:255]
     return (struct.pack("<I7IIB", player_id, form, head, face, top, bottom, shoes, whole_set, 0, 0)
-            + fixed_field(name, ROOM_NAME_SIZE) + b"\x00")
+            + fixed_field(name, ROOM_NAME_SIZE)
+            + bytes((len(acc_list),)) + b"".join(struct.pack("<I", sn) for sn in acc_list))
 
 
-def encode_room_player(player_id, name, appearance, slot=0, level=1, experience=0, group=0, fam=None, titles=(0, 0, 0), keep_title=0):
+def encode_room_player(player_id, name, appearance, slot=0, level=1, experience=0, group=0, fam=None, titles=(0, 0, 0), keep_title=0, whole_set=0xFFFFFFFF, accessories=()):
     """SC_BROADCAST_JOIN_ROOM (34), receptor 0x005438b5: un jugador por paquete.
 
     Desplazamientos (cuerpo) verificados en el desensamblado: 0 uint32 identificador del
@@ -654,10 +664,10 @@ def encode_room_player(player_id, name, appearance, slot=0, level=1, experience=
     bytes; 56, 60, 64 tres uint32 de titulos; 68 uint8 conservar titulo; 69 y 73 uint32;
     77 nombre de 20 bytes; 97..132 nueve uint32 de los que 105, 109, 113, 117, 121, 125 y 129
     son, en ese orden, los siete uint32 del avatar (1, cabeza, cara, torso, pantalon, zapatos,
-    0xffffffff); 73 marca de la Fam (con != 0 sale «[Fam]») y 77 su nombre (0x00543afc);
+    conjunto completo); 73 marca de la Fam (con != 0 sale «[Fam]») y 77 su nombre (0x00543afc);
     133 uint32, 137 uint8 y 138 nombre de 20 bytes van a otro gestor (0x00543c8f), no a la Fam;
-    158, 159 uint8; 160 uint32; 164 uint8 con la cantidad de objetos equipados seguido de esa
-    cantidad de uint32 (se envia 0) y una cola de uint32, uint32 y uint8.
+    158, 159 uint8; 160 uint32; 164 uint8 con la cantidad de accesorios seguido de esa
+    cantidad de uint32 y una cola de uint32, uint32 y uint8.
     Nivel en 11 y experiencia en 12: secuencia de argumentos a 0x4074d5.
     El resto de campos no confirmados se mantiene a cero.
     """
@@ -684,5 +694,7 @@ def encode_room_player(player_id, name, appearance, slot=0, level=1, experience=
     # 34 llama con cara de 113 y cabeza de 109 (0x543e7a..0x543e9a).
     for offset, value in zip((109, 113, 117, 121, 125), appearance):
         struct.pack_into("<I", body, offset, value)
-    struct.pack_into("<I", body, 129, 0xFFFFFFFF)
-    return bytes(body) + b"\x00" + struct.pack("<IIB", 0, 0, 0)
+    struct.pack_into("<I", body, 129, whole_set)
+    acc_list = tuple(accessories)[:255]
+    return (bytes(body) + bytes((len(acc_list),))
+            + b"".join(struct.pack("<I", sn) for sn in acc_list) + struct.pack("<IIB", 0, 0, 0))

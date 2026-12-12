@@ -367,19 +367,21 @@ def encode_exp(old_level, new_level, exp):
     return struct.pack("<BBIB", SEL_EXP, new_level, exp, old_level)
 
 
-def encode_member(account, name, appearance):
+def encode_member(account, name, appearance, whole_set=0xFFFFFFFF, accessories=()):
     from servidor.juego.avatar_inventory import avatar_body
     head, face, top, bottom, shoes = appearance
     gender, form = avatar_body(appearance)
+    acc_list = tuple(accessories)[:255]
     # Mismo orden que 554: genero (sin el la chica sale sin cara), indice de cuerpo, ranura 1 (cara),
-    # ranura 0 (cabeza), 2, 3, 4 y conjunto completo.
+    # ranura 0 (cabeza), 2, 3, 4, conjunto completo, 4 bytes de relleno, visible=1 y accesorios.
     return (struct.pack("<I", account) + name_field(name) + bytes((gender,))
-            + struct.pack("<7I", form, face, head, top, bottom, shoes, 0xFFFFFFFF)
-            + struct.pack("<I", 0) + b"\x01\x00")
+            + struct.pack("<7I", form, face, head, top, bottom, shoes, whole_set)
+            + struct.pack("<I", 0) + bytes((1, len(acc_list)))
+            + b"".join(struct.pack("<I", sn) for sn in acc_list))
 
 
 def encode_info(couple, members, owned=None):
-    """273/5 con exito. members: [(cuenta, nombre, apariencia)] de a y b; owned: SN del inventario de
+    """273/5 con exito. members: [(cuenta, nombre, apariencia[, conjunto, accesorios])] de a y b; owned: SN del inventario de
     pareja (una decoracion que ya no se tiene, p. ej. caducada, vuelve a la basica)."""
     body = bytearray(375)
     body[0:2] = bytes((SEL_INFO, 1))
@@ -412,5 +414,6 @@ def encode_info(couple, members, owned=None):
     struct.pack_into("<3I", body, 85, start.year, start.month, start.day)
     body[125:125 + MESSAGE] = couple["message"][:MESSAGE - 1].ljust(MESSAGE, b"\0")
     payload = bytes(body) + b"".join(encode_member(*m) for m in members)
-    assert len(payload) == INFO_SIZE
+    acc_total = sum(min(len(m[4]), 255) for m in members if len(m) > 4)
+    assert len(payload) == INFO_SIZE + 4 * acc_total
     return payload

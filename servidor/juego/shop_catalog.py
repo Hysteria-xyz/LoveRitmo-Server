@@ -15,8 +15,8 @@ BASE = Path(__file__).resolve().parents[2]
 TABLES = {1: 'itemtable', 7: 'itemtable_acc', 8: 'generalitemtable', 9: 'itemtable_set', 11: 'newcoupleiteminfotable'}
 # Sube cuando cambia como se genera el catalogo: el lanzador lo rehace solo (2: el lector SYLK
 # respeta la posicion de los registros F y ya no pierde filas, como el objeto 124 "Solicitar pareja";
-# 3: objetos de pareja).
-VERSION = 3
+# 3: objetos de pareja; 4: precios en Stars (starpointpricetable).
+VERSION = 4
 VERSION_FILE = BASE/'data/shop-items.version'
 
 
@@ -39,12 +39,28 @@ def current():
         return False
 
 
+def _star_prices(game, decode_table):
+    path = game/'MediaPath/PARAM/starpointpricetable.slk.spak'
+    if not path.is_file():
+        return {}
+    table = rows(decode_table(path, game/'LoveRitmo.exe'))
+    prices = {}
+    for row in table[1:]:
+        item = {label: row.get(column, '') for column, label in table[0].items()}
+        if not item.get('Itemtype', '').isdecimal() or not item.get('Itemindex', '').isdecimal():
+            continue
+        cols = ('starprice_day', 'starprice_week', 'starprice_month', 'starPrice_indefinite')
+        prices[(int(item['Itemtype']), int(item['Itemindex']))] = [int(item.get(c, '0') or '0') for c in cols]
+    return prices
+
+
 def build(game):
     from servidor.comun.dump_room_themes import decode_table
     target = BASE/'evidence/shop-audit-20261028'
     target.mkdir(parents=True, exist_ok=True)
     result, avatar = {}, {}
     provenance = {}
+    stars = _star_prices(game, decode_table)
     for kind, name in TABLES.items():
         source = game/'MediaPath/PARAM'/f'{name}.slk.spak'
         text = decode_table(source, game/'LoveRitmo.exe')
@@ -66,9 +82,14 @@ def build(game):
                           fixed=int(item.get('iFixedPrice','0') or '0'),
                           server_sn=int(item.get('ServerSendSN','0') or '0') or sn,
                           max_quantity=int(item.get('limit_total_quantity','0') or '0'),
+                          single_quantity=int(item.get('limit_single_quantity','0') or '0') or 1,
                           minimum_level=int(item.get('limit_level','0') or '0'))
             if kind == 11:
                 record.update(couple_type=item.get('CoupleItemType',''), wedding=item.get('Wedding') == '1')
+            elif kind == 8:
+                record['heart'] = item.get('Heart', 'No')
+            if (kind, sn) in stars:
+                record['star_prices'] = stars[(kind, sn)]
             # Numeric eGender in GeneralItemTable is a different enum. Use the
             # explicit body class for wearable geometry, never infer from SN.
             if record['avatar_class'].endswith(('_Male','_Female')):

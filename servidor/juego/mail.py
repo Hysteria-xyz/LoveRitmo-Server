@@ -279,26 +279,45 @@ class MailStore:
             total = self.characters.profile(account)[field]
             # Formato corto: el valor es el total nuevo, no lo que se suma (0x005f258b).
             return [(SC_SEND_PRESENTITEM, struct.pack("<BBII", TAKEN, kind, sn, total)), (136, self.characters.economic(account))]
+        stackable = False
         if kind in SHOP_KINDS:
             entry = self.prices.get(shop.key(kind, sn)) if self.prices is not None else None
             if entry is None or duration not in (1, 2, 3, 4):
                 return failed  # un SN que el cliente no tiene en su tabla lo cerraria (0x005f2551)
-            expires = shop.expiry(entry, duration, now)
+            from servidor.juego import random_boxes
+            granted_sn, quantity = random_boxes.resolve_pack(kind, sn, entry, shop.HEART_PACKS)
+            granted_entry = self.prices.get(shop.key(kind, granted_sn), entry)
+            expires = shop.expiry(granted_entry, duration, now)
+            stackable = kind == 8 and expires == 0 and granted_entry.get("dates") == "NoneDateType"
             count = len(shop.owned_items(self.characters, kind, account, now)) + (len(self.characters.purchases(account)) if kind == 1 else 0)
         elif kind == GARDEN:
             from servidor.juego import garden
             if sn not in garden.ITEMS:
                 return failed
+            granted_sn, quantity = sn, 1
             expires = 0
             count = len(shop.owned_items(self.characters, kind, account, now))
         else:
             return failed
-        if count >= INVENTORY_MAX:
+        existing = connection.execute(
+            "SELECT uid, quantity FROM character_shop_items "
+            "WHERE account = ? AND item_type = 8 AND item_sn = ? AND expires = 0 ORDER BY uid LIMIT 1",
+            (account, granted_sn),
+        ).fetchone() if stackable else None
+        if existing is None and count >= INVENTORY_MAX:
             return [(SC_SEND_PRESENTITEM, bytes((INVENTORY_FULL,)))]
         with connection:
-            uid = shop.new_uid(connection)
-            connection.execute("INSERT INTO character_shop_items VALUES (?,?,?,?,?,?,?,?,?,?)",
-                               (uid, account, kind, sn, duration, expires, now, mail["price"], mail["currency"] or "regalo", 1))
+            if existing is not None:
+                uid, prev_qty = existing
+                quantity = min(65535, prev_qty + quantity)
+                connection.execute(
+                    "UPDATE character_shop_items SET quantity = ?, purchased = ? WHERE uid = ? AND account = ?",
+                    (quantity, now, uid, account),
+                )
+            else:
+                uid = shop.new_uid(connection)
+                connection.execute("INSERT INTO character_shop_items VALUES (?,?,?,?,?,?,?,?,?,?)",
+                                   (uid, account, kind, granted_sn, duration, expires, now, mail["price"], mail["currency"] or "regalo", quantity))
             connection.execute("UPDATE mail SET item_state = ? WHERE id = ?", (COLLECTED, mail["id"]))
         date = system_date(expires) if expires else bytes(7)
         # Registro largo de 37 bytes, como el del inventario: uid | SN | equipado | duracion | caduca | compra |
@@ -306,5 +325,7 @@ class MailStore:
         # Los objetos del jardin van "guardados" (2), como en la compra (105); el estado 1 los esconde.
         state = 2 if kind == GARDEN else 0
         shown = duration if kind == GARDEN else shop.period(duration, expires)
-        record = struct.pack("<IIBBQQ", uid, sn, state, shown, expires, now) + date + struct.pack("<I", 1)
+        couple_uid = 0 if kind == 7 else now
+        key64 = uid if kind == 8 else expires
+        record = struct.pack("<IIBBQQ", uid, granted_sn, state, shown, key64, couple_uid) + date + struct.pack("<I", quantity)
         return [(SC_SEND_PRESENTITEM, bytes((TAKEN, kind)) + record)]

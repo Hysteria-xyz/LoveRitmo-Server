@@ -21,13 +21,14 @@ from servidor.comun.protocol import CS_REQ_CODYUPDATE, decode_cody_update, TUTOR
 from servidor.comun.protocol import CS_GENERIC_GUILD, GENERIC_GUILD_NEWFAM_INFO, SC_GENERIC_GUILD, encode_newfam_info_none
 from servidor.comun.protocol import CS_MSN_CHARINFO, CS_REQ_ACCESSGAGE, SC_ANS_ACCESSGAGE, SC_MSN_CHARINFO, decode_msn_charinfo_request, encode_accessgage, encode_msn_charinfo_not_found
 from servidor.comun.protocol import encode_login_failure
-from servidor.comun.protocol import CS_CREATE_ROOM, CS_REQ_LOGINEVENT, CS_REQ_STAMP, SC_ANS_LOGINEVENT, SC_ANS_STAMP, SC_CREATE_ROOM, STAMP_SELECTOR_ATTEND, decode_create_room_request, encode_create_room_result, encode_loginevent_none, encode_stamp_attend_unavailable
+from servidor.comun.protocol import CS_CREATE_ROOM, CS_REQ_LOGINEVENT, SC_ANS_LOGINEVENT, SC_CREATE_ROOM, decode_create_room_request, encode_create_room_result, encode_loginevent_none
 from servidor.comun.protocol import ROOM_LOGGED_BODY_IDS, SC_BROADCAST_JOIN_ROOM, SC_BROADCAST_ROOMMASTER, SC_SEND_ROOMINFO, encode_room_info, encode_room_master, encode_room_player
 from servidor.comun.transport import Codec, read_packet
 from servidor.juego.room_runtime import PAIR_MODES, TEAM_MODES, RoomSession, encode_chat
 from servidor.juego.bots import load_settings as load_bots
 from servidor.juego.match_results import MatchResults
 from servidor.juego.lobby_replies import is_notice, lobby_reply
+from servidor.juego import attendance
 from servidor.juego import manito
 from servidor.juego import fam_quickmatch
 from servidor.juego.manito import ManitoStore
@@ -140,6 +141,7 @@ class LabServer:
         self.fams = fam.FamStore(self.characters)
         self.quickmatch = fam_quickmatch.FamQuickMatch(self.fams, self.is_online)
         self.wedding = wedding.WeddingExtras(self.couples, self.characters, self.mail, gender=self.gender_name)
+        self.attendance = attendance.AttendanceStore(self.characters.connection, self.characters, mail=self.mail)
         self.invites = invites.Invites()
         self.rooms.on_results = self.room_results
         self.rooms.on_title_award = self.award_title
@@ -369,7 +371,9 @@ class LabServer:
         if info is None:
             return
         names = lambda a: self.messenger.name_of(a) or b""
-        members = [(m, names(m), self.characters.current_appearance(m)) for m in (info["a"], info["b"])]
+        from servidor.juego.avatar_inventory import equipped_extra
+        members = [(m, names(m), self.characters.current_appearance(m), *equipped_extra(self.characters, m))
+                   for m in (info["a"], info["b"])]
         owned = {item[1] for item in self.couples.inventory(info["a"]) or ()}
         for member in (info["a"], info["b"]):
             await self.push(member, couple.SC_SEND_NEWCOUPLE, self.wedding.apply_info(couple.encode_info(info, members, owned), info["a"]))
@@ -466,7 +470,9 @@ class LabServer:
             if info is None:
                 await send(couple.SC_SEND_NEWCOUPLE, bytes((couple.SEL_INFO, 0)))
             else:
-                members = [(m, names(m), self.characters.current_appearance(m)) for m in (info["a"], info["b"])]
+                from servidor.juego.avatar_inventory import equipped_extra
+                members = [(m, names(m), self.characters.current_appearance(m), *equipped_extra(self.characters, m))
+                           for m in (info["a"], info["b"])]
                 owned = {item[1] for item in c.inventory(target)}
                 await send(couple.SC_SEND_NEWCOUPLE, self.wedding.apply_info(couple.encode_info(info, members, owned), info["a"]))
         elif body[0] == couple.SEL_MODIFY and len(body) == couple.MODIFY_SIZE:
@@ -961,15 +967,19 @@ class LabServer:
             extra = diagnostic_body(identifier, body, in_room)
             event("sent", identifier=identifier, name=self.records.get(identifier, {}).get("name"), payload_bytes=len(body), **extra)
 
-        def make_seat():
+        def make_seat(require_character=True):
+            from servidor.juego.avatar_inventory import equipped_extra
             creation = self.characters.get(account)
-            if creation is None:
+            if creation is None and require_character:
                 raise ValueError("Primero crea un personaje")
-            name = creation[:20].split(b"\0", 1)[0][:19] or b"Jugador"
-            titles, keep_title = self.characters.titles(account)
-            return Seat(account, 0, send, name, self.characters.current_appearance(account),
+            name = (creation[:20] if creation is not None else b"Jugador").split(b"\0", 1)[0][:19] or b"Jugador"
+            titles, keep_title = self.characters.titles(account) if creation is not None else ((0, 0, 0), 0)
+            appearance = self.characters.current_appearance(account) if creation is not None else [0] * 5
+            whole_set, accessories = equipped_extra(self.characters, account) if creation is not None else (0xFFFFFFFF, ())
+            return Seat(account, 0, send, name, appearance,
                         self.characters.level(account), max(1, self.characters.profile(account)["experience"]),
-                        fam=self.fams.tag(account), titles=titles, keep_title=keep_title)
+                        fam=self.fams.tag(account), titles=titles, keep_title=keep_title,
+                        whole_set=whole_set, accessories=tuple(accessories))
 
         async def leave_room():
             nonlocal room, seat, in_room
@@ -1130,6 +1140,7 @@ class LabServer:
                     # SC_GAMELOGIN: [1 ok][genero 0 chico / 1 chica][?] (0x5d5b51). El genero decide el
                     # personaje que ofrece la pantalla de crear; si ya hay personaje, manda el suyo.
                     await send(6, bytes((1, self.account_gender(account), 0)))
+                    self.attendance.sync_on_login(account)
                     self.lobby.join(account, send)
                     await self.fam_presence(account, fam.ONLINE)
                 elif identifier == 8 and logged_in:
@@ -1194,11 +1205,13 @@ class LabServer:
                     # Parte del inicio de sesion: las parejas de anillo del jugador y siempre un 00 final.
                     for page in rings.encode_info(self.rings.records_of(account), self.player_name):
                         await send(rings.SC_ANS_COUPLEINFO, page)
-                elif identifier == 274 and logged_in and body == b"\1":
-                    await send(275, b"\1" + b"\0" * 38)
-                elif identifier == CS_REQ_STAMP and logged_in and len(body) == 2 and body[0] == STAMP_SELECTOR_ATTEND:
-                    # El segundo byte de esta solicitud no esta definido por el emisor (0x005f5e80).
-                    await send(SC_ANS_STAMP, encode_stamp_attend_unavailable())
+                elif identifier == attendance.CS_REQ_STAMP and logged_in:
+                    replies = self.attendance.handle_stamp(account, body)
+                    for packet in replies:
+                        await send(*packet)
+                    if not replies:
+                        extra = diagnostic_body(identifier, body, in_room)
+                        event("unimplemented", identifier=identifier, name=self.records.get(identifier, {}).get("name"), payload_bytes=len(body), **extra)
                 elif identifier == CS_REQ_LOGINEVENT and logged_in and not body:
                     await send(SC_ANS_LOGINEVENT, encode_loginevent_none())
                 elif identifier == CS_CREATE_ROOM and logged_in and body and len(body) == body[0] + 15:
@@ -1217,12 +1230,7 @@ class LabServer:
                             bot_settings = {"count": 0}
                     theme_id = self.resolve_room_theme(account, request.music_id)
                     room_session = RoomSession(self.music_catalog, request.mode, character_name=creation[:20] if creation else b"Jugador", level=self.characters.level(account), results=self.results, experience=max(1, self.characters.profile(account)["experience"]), room_name=request.name, password=request.password, theme_id=theme_id, bot_count=bot_settings["count"] if self.room_stage == "full" else 0, bot_profiles=bot_settings.get("profiles"), account=account, songs_path=self.songs_path)
-                    profile = self.characters.profile(account) if creation is not None else {"level": 1, "experience": 1}
-                    titles, keep_title = self.characters.titles(account) if creation is not None else ((0, 0, 0), 0)
-                    seat = Seat(account, 0, send, (creation[:20] if creation else b"Jugador").split(b"\0", 1)[0][:19] or b"Jugador",
-                                self.characters.current_appearance(account) if creation is not None else [0] * 5,
-                                self.characters.level(account), max(1, profile["experience"]), fam=self.fams.tag(account),
-                                titles=titles, keep_title=keep_title)
+                    seat = make_seat(require_character=False)
                     room = self.rooms.create(room_session, seat)
                     self.event("create_room", room_id=room.id, name=request.name.decode("latin-1"), mode=request.mode, option=request.option, has_password=any(request.password), music_id=request.music_id, theme_id=theme_id)
                     await send(SC_CREATE_ROOM, encode_create_room_result(room.id))
@@ -1324,6 +1332,12 @@ class LabServer:
                 elif identifier == garden.CS_ITEM_SELL and logged_in and len(body) == 5 and body[0] == garden.GARDEN_ITEM:
                     for packet in self.gardens.sell(account, body):
                         await send(*packet)
+                elif identifier == shop.CS_ITEM_DELETE and logged_in and len(body) == 5:
+                    # Borrado directo desde la papelera del inventario (items temporales, repetidos o caducados).
+                    packets, detail = shop.delete_item(self.characters, body, account)
+                    for packet in packets:
+                        await send(*packet)
+                    event("item_deleted", **detail)
                 elif identifier == shop.CS_ITEM_SELL and logged_in and len(body) == 5:
                     # Venta desde la papelera del inventario de la tienda.
                     reply, detail = shop.sell(self.characters, self.item_prices, body, account)
@@ -1438,7 +1452,9 @@ class LabServer:
                         from servidor.juego.avatar_inventory import equipped_extra
                         try:
                             seat.appearance = self.characters.current_appearance(account)
-                            change = encode_change_equip(account, seat.name, seat.appearance, equipped_extra(self.characters, account)[0])
+                            seat.whole_set, acc_list = equipped_extra(self.characters, account)
+                            seat.accessories = tuple(acc_list)
+                            change = encode_change_equip(account, seat.name, seat.appearance, seat.whole_set, seat.accessories)
                         except (OSError, ValueError, KeyError) as error:
                             event("change_equip_skipped", detail=str(error))
                         else:
@@ -1559,7 +1575,7 @@ class LabServer:
                         if everyone is not None:
                             await self.push_all(*everyone)
                     else:
-                        packets, detail = shop.use_item(self.characters, body, account)
+                        packets, detail = shop.use_item(self.characters, body, account, mail=self.mail)
                         event("item_use", **detail)
                         for packet in packets:
                             await send(*packet)
@@ -1567,6 +1583,13 @@ class LabServer:
                             seat.titles, seat.keep_title = self.characters.titles(account)
                             # El 34 actualizado para que el resto de la sala vea los titulos nuevos.
                             await room.deliver(room.members(), rooms.Room.player_packets(seat)[:1])
+                elif identifier == attendance.CS_REQ_ATTENDANCE and logged_in:
+                    replies = self.attendance.handle_event(account, body)
+                    for packet in replies:
+                        await send(*packet)
+                    if not replies:
+                        extra = diagnostic_body(identifier, body, in_room)
+                        event("unimplemented", identifier=identifier, name=self.records.get(identifier, {}).get("name"), payload_bytes=len(body), **extra)
                 elif logged_in and lobby_reply(identifier, body) is not None:
                     await send(*lobby_reply(identifier, body))
                 elif logged_in and is_notice(identifier, body):
