@@ -732,6 +732,7 @@ class RoomSession:
                 "stars": {slot: STARS_START for slot in self.occupied()},
                 "last_judge": {},
                 "charged": {},
+                "credit": {},
                 "bot_gauge": {},
                 "bot_fever": {},
                 "last": {},
@@ -899,9 +900,10 @@ class RoomSession:
         """Paquete 187 sub 1 de Torneo de batalla (28 B, 0x008e43fa)."""
         state = self.mode_state
         players = min(0xffffffff, sum(self.slot_score(s) for s in self.occupied()))
-        state["balance"] = self._clamp_tournament_balance(state["balance"], players, state["npc"])
+        # Solo el valor enviado: la barra guardada sigue moviendose por juicios.
+        shown = self._clamp_tournament_balance(state["balance"], players, state["npc"])
         return (
-            struct.pack("<HBIBIBB", 27, 1, players, state["balance"], state["npc"], npc_judge, 1)
+            struct.pack("<HBIBIBB", 27, 1, players, shown, state["npc"], npc_judge, 1)
             + bytes((slot,)) + struct.pack("<I", total) + tail[:9]
         )
 
@@ -913,23 +915,27 @@ class RoomSession:
         value, = struct.unpack_from("<I", body, 3)
         mision, judge = struct.unpack_from("<HB", body, 9)
         total = self.add_score(slot, value)
+        self.mode_state["mision"] = mision
+        npc = self.tournament_step(value, judge, total / max(1, self.judgement_counts.get(slot, 1)))
+        return [(187, self.tournament_packet(slot, total, body[7:16], npc))]
+
+    def tournament_step(self, value, judge, fallback_base):
+        """Una nota contra el rival (humano o bot): sortea su juicio, le suma puntos y mueve la barra."""
         state = self.mode_state
         npc = self.rng.choices(NPC_JUDGES, NPC_WEIGHTS)[0]
         state["last_npc"] = npc
-        state["mision"] = mision
         mult = TOURNAMENT_MULT.get(judge, 0.0)
         if mult > 0 and value > 0:
             base = value / mult
             state["last_base"] = base
         else:
-            base = state.get("last_base") or (total / max(1, self.judgement_counts.get(slot, 1)))
-        bot_bonus = len(self.bots) * 850
-        state["npc"] = min(0xffffffff, state["npc"] + int(round((base + bot_bonus) * TOURNAMENT_MULT[npc])))
+            base = state.get("last_base") or fallback_base
+        state["npc"] = min(0xffffffff, state["npc"] + int(round(base * TOURNAMENT_MULT[npc])))
         if judge in TOURNAMENT_MULT:
             # Solo cambia la barra si hay diferencia de juicio: WOW vs WOW deja el mismo balance (choque modo 3),
             # WOW vs BIEN sube rojo y BIEN vs WOW baja hacia azul.
             state["balance"] = max(1, min(100, state["balance"] + BALANCE_STEP * (judge - npc)))
-        return [(187, self.tournament_packet(slot, total, body[7:16], npc))]
+        return npc
 
     def team_pang_score(self, sub, body, slot):
         """Equipo Pang Pang (25). 186 como el del 15 -> 187 sin subcomando (0x008e0bfc): puntos rojo y azul,
@@ -998,9 +1004,12 @@ class RoomSession:
             return struct.pack("<HBHHBfB", 0, prev[2], 0xFFFF, 0, 0xFF, 0.0, 0)
 
         rivals = [s for s in sorted(self.occupied()) if s != slot]
+        # credit[ladron] = rivales que ya le pagaron por su WOW actual: un WOW cobra como mucho 1 a cada uno.
+        credit = state.setdefault("credit", {})
         if judge == 4:
             state["last_judge"][slot] = 4
             state["charged"][slot] = False
+            credit[slot] = set()
             victims = [
                 v for v in rivals
                 if state["stars"].get(v, STARS_START) > 0
@@ -1014,15 +1023,17 @@ class RoomSession:
                 for v in victims:
                     state["stars"][v] -= 1
                     state["charged"][v] = True
+                    credit[slot].add(v)
                     records.append(self._wow_fighter_record(v, -1, victim_tail(v)))
                 return [(187, struct.pack("<HBB", 23, 1, len(records)) + b"".join(records))]
             return [(187, struct.pack("<HBB", 23, 1, 1) + self._wow_fighter_record(slot, 0, tail))]
 
         state["last_judge"][slot] = judge
         state["charged"][slot] = False
-        wow_rivals = [r for r in rivals if state["last_judge"].get(r) == 4]
+        wow_rivals = [r for r in rivals if state["last_judge"].get(r) == 4 and slot not in credit.get(r, set())]
         if wow_rivals and state["stars"].get(slot, STARS_START) > 0:
             thief = wow_rivals[0]
+            credit.setdefault(thief, set()).add(slot)
             state["stars"].setdefault(thief, STARS_START)
             state["stars"][slot] -= 1
             state["stars"][thief] += 1
@@ -1317,8 +1328,10 @@ class RoomSession:
                     bot_tail = struct.pack("<HBHHBfB", 0, bot_gauge, 0xFFFF, 1, judge, moment, 0)
                     packets.extend(self.wow_fighter_step(slot, judge, bot_tail))
                 elif self.mode == 27:
+                    # Cada nota de bot tambien juega contra el rival: si no, los bots suben solos el marcador.
+                    npc = self.tournament_step(points, judge, points)
                     tail = struct.pack("<HHBf", 1, self.mode_state.get("mision", 0), judge, moment)
-                    packets.append((187, self.tournament_packet(slot, self.bot_scores[slot], tail, self.mode_state.get("last_npc", 2))))
+                    packets.append((187, self.tournament_packet(slot, self.bot_scores[slot], tail, npc)))
                 elif self.mode == 8:
                     packets.append((180, self.survival_score(slot, self.bot_scores[slot], tail)))
                 elif self.mode in (2, 7):

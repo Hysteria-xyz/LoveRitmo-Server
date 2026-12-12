@@ -103,6 +103,12 @@ def load_registry(path):
 LOCAL_ACCOUNT = 1
 
 
+# Objetos de sala VIP: columna ItemSN de PARAM/waitingroomthemetable (el cliente envia este SN al crear o
+# editar la sala). Cualquier otro objeto general (p. ej. corazones) no es un tema.
+VIP_ROOM_ITEMS = frozenset({111, 115, 131, 157, 168, 176, 182, 183, 192, 251, 252, 359, 367, 396, 420, 424, 444,
+                            479, 493, 504, 567, 624, 631, 704, 705, 716, 753, 763, 979, 1406})
+
+
 class LabServer:
     def __init__(self, registry, game_port=16102, log=None, database=":memory:", layout=None, bkg_hosts=(), tutorial_ids=(), music_catalog=None, room_stage="info", room_theme=None, tutorial_replay=False, config=None, accounts=None, base=None):
         self.records, self.modes = load_registry(registry)
@@ -161,7 +167,7 @@ class LabServer:
         """Tema VIP elegido al crear o editar la sala (si el jugador posee ese objeto general)."""
         if self.room_theme is not None:
             return self.room_theme
-        if not requested:
+        if requested not in VIP_ROOM_ITEMS:
             return 0
         owned = {sn for _, sn, *_ in shop.owned_items(self.characters, 8, account)}
         return requested if requested in owned else 0
@@ -1432,8 +1438,9 @@ class LabServer:
                 elif identifier == 283 and logged_in and body == b"\1":
                     await send(284, b"\1\0\0")
                 elif identifier == 283 and logged_in and len(body) == 3 and body[0] == 2:
+                    # CS_REQ_BATTLETOURNAMENT: solo tiene sentido en Torneo de batalla (27); fuera de el, solo a quien pide.
                     reply = b"\x02\x01" + body[1:3]
-                    if room is not None:
+                    if room is not None and room.session.mode == 27:
                         await room.deliver(room.members(), [(284, reply)])
                     else:
                         await send(284, reply)
