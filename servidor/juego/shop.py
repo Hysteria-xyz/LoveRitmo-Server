@@ -91,17 +91,23 @@ TITLE_ITEMS = {16: "reset_titles", 17: "set_keep_title", 19: "pop_title"}
 CS_REQ_USEITEM, SC_SEND_USEITEM, CS_ITEM_DELETE, SC_ITEM_DELETE, SC_SEND_INVENTORY_EVENT = 184, 185, 127, 128, 24
 
 
-def _consume_general_row(store, account, uid, quantity):
-    """Consume una unidad de un objeto general y devuelve los paquetes para actualizar el cliente."""
-    connection = store.connection
+def _consume_general_row(connection, account, uid, quantity):
+    """Gasta una unidad de un objeto general. Va dentro de la transaccion de quien llama."""
     if quantity > 1:
         connection.execute('UPDATE character_shop_items SET quantity=quantity-1 WHERE uid=? AND account=?', (uid, account))
+    else:
+        connection.execute('DELETE FROM character_shop_items WHERE uid=? AND account=?', (uid, account))
+
+
+def _consumed_packets(store, account, uid, quantity):
+    """Paquetes que actualizan el cliente tras gastar una unidad; quantity es la que habia antes.
+    Fuera de la transaccion: event_inventory confirma la suya y daria por gastado el objeto antes de tiempo."""
+    if quantity > 1:
         from servidor.juego.avatar_inventory import event_inventory
         # El 24 recarga la cantidad en [0xd5d968], pero no dispara refresco de UI; 128 sub (1, 0)
         # salta al refresco de inventario ([0xd5983c]+0xe8 y +0x94 en 0x0046ab7e) sin borrar nada.
         return [(SC_SEND_INVENTORY_EVENT, event_inventory(store, account)),
                 (SC_ITEM_DELETE, b'\x01\x00')]
-    connection.execute('DELETE FROM character_shop_items WHERE uid=? AND account=?', (uid, account))
     return [(SC_ITEM_DELETE, struct.pack('<BBBI', 1, 1, 8, uid))]
 
 
@@ -135,14 +141,8 @@ def use_item(store, body, account=1, now=None, mail=None, rng=None):
         if row is None:
             return failed, dict(item_sn=sn, result='sin_objeto')
         uid, quantity = row
-        consume_packets = _consume_general_row(store, account, uid, quantity)
-        if hearts is not None:
-            connection.execute('INSERT OR IGNORE INTO character_settings(account) VALUES (?)', (account,))
-            connection.execute('UPDATE character_settings SET hearts=MIN(2147483647,hearts+?) WHERE account=?', (hearts, account))
-        elif title_action is not None:
-            # Dentro de la misma transaccion: si falla, el objeto no se pierde.
-            getattr(store, title_action)(account=account)
-        elif package:
+        # El sorteo va antes de gastar la caja: si no hay premio posible, la caja se conserva.
+        if package:
             rewards = random_boxes.package_rewards(sn)
         elif attend_box:
             from servidor.juego.avatar_inventory import selected_form
@@ -150,9 +150,20 @@ def use_item(store, body, account=1, now=None, mail=None, rng=None):
         elif shop_box:
             from servidor.juego.avatar_inventory import selected_form
             cat = mail.prices if (mail is not None and mail.prices is not None) else catalog()
-            rewards = [random_boxes.roll_shop_box(sn, cat=cat, form=selected_form(store, account), rng=rng)]
-        else:
+            form = selected_form(store, account)
+            if not random_boxes.has_rewards(sn, cat, form):
+                return failed, dict(item_sn=sn, uid=uid, form=form, result='sin_premios_para_el_cuerpo')
+            rewards = [random_boxes.roll_shop_box(sn, cat=cat, form=form, rng=rng)]
+        elif xmas:
             rewards = [random_boxes.roll_xmas_box(sn, rng=rng)]
+        _consume_general_row(connection, account, uid, quantity)
+        if hearts is not None:
+            connection.execute('INSERT OR IGNORE INTO character_settings(account) VALUES (?)', (account,))
+            connection.execute('UPDATE character_settings SET hearts=MIN(2147483647,hearts+?) WHERE account=?', (hearts, account))
+        elif title_action is not None:
+            # Dentro de la misma transaccion: si falla, el objeto no se pierde.
+            getattr(store, title_action)(account=account)
+    consume_packets = _consumed_packets(store, account, uid, quantity)
     if is_randbox and rewards:
         if package:
             mail_title, mail_text = random_boxes.PACKAGE_MAIL_TITLE, random_boxes.PACKAGE_MAIL_TEXT
@@ -216,6 +227,11 @@ def check(store,prices,request,account=1):
         if form is None or entry['avatar_class']!=form:return fail('cuerpo_o_genero_incompatible')
     from servidor.juego import random_boxes
     if kind==8 and entry['server_sn']!=sn and sn not in HEART_PACKS and sn not in random_boxes.PACK_ITEMS:return fail('efecto_de_paquete_pendiente')
+    if kind==8 and random_boxes.is_shop_box(sn):
+        # Hay cajas sin ropa para algunos cuerpos: no se cobran si ninguno de los del personaje puede usarlas.
+        from servidor.juego.avatar_inventory import owned_body_forms
+        if not any(random_boxes.has_rewards(sn,prices,owned) for owned in owned_body_forms(store,account) or (None,)):
+            return fail('cuerpo_o_genero_incompatible')
     if store.level(account)<entry.get('minimum_level',0):return fail('nivel_insuficiente')
     return entry,field,price
 

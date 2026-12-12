@@ -426,22 +426,21 @@ def _catalog_items(cat, kind, form=None, part=None, limit=80):
     return tuple(items[:limit])
 
 
-def _fallback_form(form):
-    """Mantiene el mismo genero al buscar un cuerpo equivalente para cajas antiguas."""
-    return "Form_00_Male" if form.endswith("_Male") else "Form_01_Female"
-
-
 def _for_form(mapping, form):
-    """Devuelve entradas para `form`, cayendo al cuerpo equivalente del mismo genero."""
-    return mapping.get(form) or mapping.get(_fallback_form(form)) or ()
+    """Entradas para `form`. Sin ellas no se recurre a otro cuerpo: el cliente no deja equipar esa ropa."""
+    return mapping.get(form) or ()
 
 
-def roll_shop_box(sn, cat=None, form=None, rng=None):
-    """Elige un premio valido (kind, item_sn, duration) para cualquier Starbox o RandBox de tienda."""
+def has_rewards(sn, cat=None, form=None):
+    """Indica si la caja de tienda tiene algun premio que ese cuerpo pueda usar."""
+    return bool(_shop_box_pool(sn, cat, form))
+
+
+def _shop_box_pool(sn, cat=None, form=None):
+    """Premios (kind, sn, weight, timed, fixed_dur) de la caja para ese cuerpo; vacio si no hay ninguno."""
     box_kind = SHOP_BOX_KINDS.get(sn)
     if box_kind is None:
         raise ValueError(f"Caja de tienda desconocida: {sn}")
-    picker = rng or random
     target_form = (
         _HALLOWEEN_BODIES.get(sn)
         or _DEMON_BOX_FORMS.get(sn)
@@ -551,7 +550,16 @@ def roll_shop_box(sn, cat=None, form=None, rng=None):
             add_items(_SKINS, 8, timed=True)
             add_items(_COUPONS + ((8, 8), (8, 254)), 6, timed=False)
         add_items(((8, 35), (8, 36)) + _POWER_ITEMS[:6], 3, timed=False)
+    return pool
 
+
+def roll_shop_box(sn, cat=None, form=None, rng=None):
+    """Elige un premio valido (kind, item_sn, duration) para cualquier Starbox o RandBox de tienda."""
+    pool = _shop_box_pool(sn, cat, form)
+    if not pool:
+        raise ValueError(f"La caja {sn} no tiene premios para {form}")
+    box_kind = SHOP_BOX_KINDS[sn]
+    picker = rng or random
     reward_kind, reward_sn, _, timed, fixed_dur = picker.choices(pool, weights=[e[2] for e in pool], k=1)[0]
     if fixed_dur is not None:
         return reward_kind, reward_sn, fixed_dur
